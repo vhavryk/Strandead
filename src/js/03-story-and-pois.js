@@ -1,0 +1,581 @@
+// ---- story: cryo start, quests, survivors, POIs ----
+const Q = { s: 0 };
+inv.sample = 0;
+let INF = false,
+  nestCore = null,
+  dq = [],
+  dcb = null,
+  dlgOpen = false,
+  nearNpcV = null,
+  ambush = false;
+const ob = (g, dx, dz, r, id) =>
+  obstacles.push({ x: g.position.x + dx, z: g.position.z + dz, r, c: "poi:" + id });
+const glass = new THREE.MeshPhongMaterial({
+  color: 0x9ad8ff,
+  transparent: true,
+  opacity: 0.35,
+  flatShading: true,
+  shininess: 0,
+});
+function human(col, sick) {
+  const o = G();
+  A(o, Bx(0.8, 1.1, 0.5), col, 0, 1, 0);
+  A(o, Ic(0.4), sick ? 0xc9d6a8 : 0xffe0c0, 0, 1.95, 0);
+  for (const s of [-1, 1]) {
+    A(o, Bx(0.25, 0.7, 0.25), 0x4a4a6a, s * 0.2, 0.35, 0);
+    A(o, Bx(0.2, 0.8, 0.2), col, s * 0.55, 1, 0);
+  }
+  return o;
+}
+// cryo pod next to the spawn point
+function mkPod(g, x, z, openLid) {
+  const o = G();
+  A(o, Bx(1.7, 0.5, 3.1), 0x9aa7b8, 0, 0.25, 0);
+  const gm = new THREE.Mesh(Bx(1.5, 1.2, 2.8), glass);
+  gm.position.y = openLid ? 2.4 : 1.1;
+  if (openLid) gm.rotation.z = 0.8;
+  o.add(gm);
+  A(o, Bx(0.3, 0.15, 0.15), 0x6aff9a, 0, 0.7, 1.6, 0x2aff6a);
+  o.position.set(x, 0, z);
+  g.add(o);
+  obstacles.push({ x: g.position.x + x, z: g.position.z + z, r: 1.3, c: "poi:cryoin" });
+}
+$("intro").onpointerdown = () => {
+  $("intro").style.opacity = 0;
+  setTimeout(() => ($("intro").style.display = "none"), 2100);
+};
+$("endb").onclick = () => ($("end").style.display = "none");
+
+// named survivors
+const NPCS = [
+  { id: "mira", name: "Dr. Mira", x: 1006, z: -70, col: 0xf2f2f2 },
+  { id: "oleg", name: "Biochemist Oleg", x: 70, z: 1017, col: 0x7ec850 },
+  { id: "tess", name: "Engineer Tess", x: -83, z: -110, col: 0xff9f45 },
+  { id: "aid", name: "Armorer Aid", x: 560, z: -29, col: 0xb0443a },
+  { id: "rex", name: "Sergeant Rex", x: -496, z: -119, col: 0x4a6a3a },
+  { id: "sapper", name: "Sapper Bohdan", x: -540, z: 1862, col: 0x7a6a3a },
+];
+for (const n of NPCS) {
+  n.m = human(n.col, true);
+  n.m.position.set(n.x, 0, n.z);
+  scene.add(n.m);
+  obstacles.push({ x: n.x, z: n.z, r: 0.5, v: n.m });
+  const d = document.createElement("div");
+  d.className = "tag";
+  d.textContent = n.name;
+  document.body.appendChild(d);
+  n.tag = d;
+}
+// sick wandering survivors in the park (aliens hunt them)
+const SURV = [
+  [-8, -6, 0x6a8fd1],
+  [8, -8, 0xd16a8f],
+  [-9, 8, 0xd1c46a],
+  [6, 10, 0x8f6ad1],
+].map(([x, z, c]) => {
+  const m = human(c, true);
+  m.position.set(x, 0, z);
+  scene.add(m);
+  return { m, hx: x, hz: z, tx: x, tz: z, t: 0, eat: 0 };
+});
+
+// dialogue
+const DRH = [
+  "By the way: if you kill three of them in one place, a drone comes. Hide inside a building and it loses you.",
+  "Listen, the aliens send a drone when someone makes noise. Three kills in one spot is enough. Get indoors fast.",
+  "Do not fight too long in one place. After three kills a drone flies in. Houses hide you from it.",
+  "A drone hunts whoever kills a lot of them nearby. Run into any building and wait a few seconds.",
+];
+function droneDone() {
+  const U = window.UNL;
+  if (U.t_drone != 1) return;
+  U.t_drone = 2;
+  unlock("energy", "Energy drink");
+  say("Task done: you hid from the drone. New recipe: Energy drink");
+}
+function talkLines(name, lines, cb) {
+  if (Q.s < 13) {
+    const U = window.UNL;
+    U.talks = (U.talks || 0) + 1;
+    if ((U.t_drone == null && U.talks >= 3) || (U.t_drone == 1 && Math.random() < 0.15)) {
+      lines = lines.concat([DRH[Math.floor(Math.random() * DRH.length)]]);
+      if (U.t_drone == null) {
+        U.t_drone = 1;
+        const c0 = cb;
+        cb = () => {
+          say("Task: kill 3 enemies in one place, then hide indoors from the drone");
+          if (c0) c0();
+        };
+      }
+    }
+  }
+  dq = lines.slice();
+  dcb = cb || null;
+  dlgOpen = true;
+  $("dn").textContent = name;
+  $("dlg").style.display = "block";
+  dlgNext();
+}
+function dlgNext() {
+  if (dq.length) {
+    $("dt").textContent = dq.shift();
+  } else {
+    dlgOpen = false;
+    $("dlg").style.display = "none";
+    const c = dcb;
+    dcb = null;
+    if (c) c();
+  }
+}
+$("dlg").addEventListener("pointerdown", (e) => {
+  e.stopPropagation();
+  dlgNext();
+});
+const nearNpc = () => nearNpcV;
+const VAC = { aid: 0, oleg: 0, tess: 0 },
+  TOLD = {},
+  TALKED = {};
+inv.dose = 0;
+let PV = 0,
+  REC = false,
+  KILLS = 0;
+const KILLP = [];
+const VACL = {
+  aid: [
+    "Mira sent you with a dose? Then the virus really can be beaten.",
+    "…It burns a little. But the cough is gone. I feel strong again.",
+    "I will make you the weapons you need. Come to me whenever you have the parts.",
+    "And take this: the plans for a rocket launcher. When the big monster hatches, only rockets will bring it down. It takes 100 crystals, so start collecting.",
+  ],
+  oleg: [
+    "A dose… from Mira? Then she succeeded.",
+    "Hold still. …There. The haze in my head is gone.",
+    "Now I can work properly. Come to me when all of us are vaccinated.",
+  ],
+  tess: [
+    "A vaccine? Give it here, quickly.",
+    "…Done. My hands stopped shaking. I can work again.",
+    "Once the mass batch is ready, I will mount a sprayer on my old plane.",
+  ],
+};
+function vaccinate(n, k) {
+  if (Q.s >= 3 && inv.dose > 0 && !VAC[k]) {
+    talkLines(n.name, VACL[k], () => {
+      VAC[k] = 1;
+      inv.dose--;
+      ui();
+      const c = VAC.aid + VAC.oleg + VAC.tess;
+      say(n.name + " is vaccinated (" + c + "/3)");
+      if (k == "aid") setTimeout(() => unlock("rocket", "Rocket launcher"), 1600);
+      if (c == 3 && Q.s == 3) {
+        Q.s = 4;
+        setTimeout(() => say("All three are vaccinated. Now Oleg can make the mass vaccine"), 2800);
+      }
+    });
+    return true;
+  }
+  return false;
+}
+const SURVL = [
+  [
+    "Cough… You are awake? Nobody wakes up from the cryo vaults anymore.",
+    "The virus they made to cure cancer killed the cancer — and kept going. Everyone grows weak and sick.",
+  ],
+  [
+    "Something came from the sky. The aliens smell sickness and eat the sick. I only live because I hide.",
+    "Keep that axe close. The small ones leap at you in packs, and the ghostly ones blink right behind you.",
+  ],
+  [
+    "There was a doctor, Mira. She works in the hospital far to the east. She is trying to make a cure.",
+    "Follow the road east. About a kilometer.",
+  ],
+  [
+    "The hospital is white, with a red cross on the roof. East along the road.",
+    "If anyone can end this, it is Mira. Hurry.",
+  ],
+];
+function talkSurv(sv) {
+  let k = SURV.indexOf(sv) % 4;
+  if (k < 0) k = 0;
+  talkLines("Sick survivor", SURVL[k], () => {
+    if (Q.s == 0 && !TALKED[k]) {
+      TALKED[k] = 1;
+      const n = Object.keys(TALKED).length;
+      if (n >= 3) {
+        Q.s = 1;
+        say("You learned where the hospital is: east, Dr. Mira");
+      } else say("People talked to: " + n + "/3");
+    }
+  });
+}
+function talk(n) {
+  const N = n.name;
+  if (n.id == "aid") return talkAid(n);
+  if (n.id == "rex") return talkRex(n);
+  if (n.id == "sapper") return talkSapper(n);
+  if (n.id == "mira") {
+    if (Q.s <= 1)
+      talkLines(
+        N,
+        [
+          "You… you breathe evenly. No cough. That should be impossible.",
+          "My name is Mira, I am a doctor. They froze you so you could be cured of cancer. But the virus made for that killed the cancer — and kept going.",
+          "People grow weak and the aliens come for the smell of sickness. You are healthy, so I can make a vaccine.",
+          "I need alien tissue. Kill three of them and bring me the samples.",
+        ],
+        () => {
+          Q.s = 2;
+          say("Task: 3 alien samples");
+        },
+      );
+    else if (Q.s == 2) {
+      if (inv.sample >= 3)
+        talkLines(
+          N,
+          [
+            "Excellent… I can see the weak spot of the virus now.",
+            "Hold out your arm. …Done. You are vaccinated.",
+            "Here are three more doses. One each for the armorer Aid, the biochemist Oleg and the engineer Tess. They can help us if they are healthy.",
+          ],
+          () => {
+            inv.sample -= 3;
+            inv.dose = 3;
+            PV = 1;
+            Q.s = 3;
+            ui();
+            say("You are vaccinated. Take 3 doses to Aid, Oleg and Tess");
+          },
+        );
+      else talkLines(N, ["I need three alien tissue samples. So far you have " + inv.sample + "."]);
+    } else if (Q.s == 3)
+      talkLines(N, [
+        "Doses left: " +
+          inv.dose +
+          ". Aid is at the armory on the east road, Oleg at the biolab in the south, Tess at the workshop in the west.",
+      ]);
+    else if (REC)
+      talkLines(N, [
+        "People are getting better. Thank you.",
+        "But the aliens are still taking the weak. Find where they are taking them.",
+      ]);
+    else talkLines(N, ["Keep going. We are counting on you."]);
+  } else if (n.id == "oleg") {
+    if (vaccinate(n, "oleg")) return;
+    if (Q.s < 3)
+      talkLines(N, [
+        "Quiet… who are you? I cough, but I am still alive.",
+        "Dr. Mira in the east is the only one working on a cure. Talk to her first.",
+      ]);
+    else if (Q.s == 3)
+      talkLines(N, [
+        "Thank you for the dose. Vaccinate the others as well; then we will make enough for everyone.",
+      ]);
+    else if (Q.s == 4) {
+      if (inv.crystal >= 4 && inv.gland >= 2 && inv.spore >= 2)
+        talkLines(
+          N,
+          [
+            "There they are. Give me a minute…",
+            "Done. The mass vaccine is harmless to people and cures the sick.",
+            "Take it to Tess. She is mounting a sprayer on her old plane at the workshop.",
+          ],
+          () => {
+            inv.crystal -= 4;
+            inv.gland -= 2;
+            inv.spore -= 2;
+            Q.s = 5;
+            ui();
+            say("Mass vaccine ready. Take it to Tess");
+          },
+        );
+      else if (!TOLD.oleg)
+        talkLines(
+          N,
+          [
+            "The vaccine works for the four of us. To cure everyone I need a mass batch that can be sprayed from the air.",
+            "I need four crystals, two brute glands and two spores. The glands and spores only come from the creatures.",
+          ],
+          () => {
+            TOLD.oleg = 1;
+          },
+        );
+      else
+        talkLines(N, [
+          "Needed: crystals " + inv.crystal + "/4, glands " + inv.gland + "/2, spores " + inv.spore + "/2.",
+        ]);
+    } else if (REC)
+      talkLines(N, ["It worked. I can hear people laughing in the street… for the first time in a year."]);
+    else talkLines(N, ["Take the vaccine to Tess. The plane is at the workshop."]);
+  } else {
+    if (vaccinate(n, "tess")) return;
+    if (Q.s < 3) talkLines(N, ["Mira in the east is our only hope. Go to her."]);
+    else if (Q.s < 5)
+      talkLines(N, [
+        "I am fixing an old crop-duster plane next to the workshop. When the mass vaccine is ready, I will mount a sprayer on it.",
+      ]);
+    else if (Q.s == 5) {
+      if (inv.wood >= 6 && inv.stone >= 6)
+        talkLines(
+          N,
+          [
+            "Wood, stone… that will do. Give me a minute.",
+            "Done. The sprayer is installed. The plane is ready.",
+            "Here is the first spray canister, the plane fills up from it by itself. I am also teaching you the recipe for spray canisters, so you will not have to come back to me. Climb in: stand by the plane next to the workshop and press Hit. You fly it yourself. Fly over every known place and spray it. One tank lasts a few minutes. When it runs dry, bring me materials and I will make spray canisters.",
+          ],
+          () => {
+            inv.wood -= 6;
+            inv.stone -= 6;
+            inv.tank = (inv.tank || 0) + 1;
+            Q.s = 6;
+            unlock("canister", "Spray canister");
+            ui();
+            say("Board the plane next to the workshop");
+          },
+        );
+      else
+        talkLines(N, [
+          "The sprayer needs six wood and six stone. You have: wood " +
+            inv.wood +
+            ", stone " +
+            inv.stone +
+            ".",
+        ]);
+    } else if (Q.s == 6) {
+      const nn = Math.min(
+        3,
+        Math.floor(Math.min(inv.wood / TKC.wood, inv.stone / TKC.stone, inv.crystal / TKC.crystal)),
+      );
+      if (nn >= 1)
+        talkLines(
+          N,
+          [
+            "Out of spray? I can make spray canisters. Give me a minute…",
+            "Done: " +
+              nn +
+              " canister" +
+              (nn > 1 ? "s" : "") +
+              ". The plane takes a canister from your supplies by itself when the spray runs out. One canister is one refill of spray.",
+          ],
+          () => {
+            inv.wood -= TKC.wood * nn;
+            inv.stone -= TKC.stone * nn;
+            inv.crystal -= TKC.crystal * nn;
+            inv.tank = (inv.tank || 0) + nn;
+            ui();
+            say("Received " + nn + " spray canister" + (nn > 1 ? "s" : ""));
+          },
+        );
+      else
+        talkLines(N, [
+          "One canister costs " +
+            TKC.wood +
+            " wood, " +
+            TKC.stone +
+            " stone and " +
+            TKC.crystal +
+            " crystals. You have wood " +
+            inv.wood +
+            ", stone " +
+            inv.stone +
+            ", crystals " +
+            inv.crystal +
+            ". You have " +
+            (inv.tank || 0) +
+            " canister" +
+            ((inv.tank || 0) == 1 ? "" : "s") +
+            ".",
+        ]);
+    } else if (Q.s == 11) {
+      if (ktDone())
+        talkLines(
+          N,
+          [
+            "Ten of each… disgusting, but it works. Give me a minute.",
+            "Done. The cloak makes you invisible to the ship guards. Plant the bomb in the ship, 2 km east of the supermarket, and run. You will have thirty seconds.",
+          ],
+          () => {
+            gear.cloak = (gear.cloak || 0) + 3;
+            Q.s = 12;
+            ui();
+            say("3 cloaks received. Plant the bomb in the alien ship");
+          },
+        );
+      else
+        talkLines(N, [
+          "I need ten of each: crawlers " +
+            WAR.kt.crawler +
+            "/10, phantoms " +
+            WAR.kt.phantom +
+            "/10, brutes " +
+            WAR.kt.brute +
+            "/10, spitters " +
+            WAR.kt.spitter +
+            "/10, bursters " +
+            WAR.kt.burster +
+            "/10.",
+        ]);
+    } else if (Q.s >= 12) talkLines(N, ["Stay alive out there. The cloak will not stop a monster."]);
+    else talkLines(N, ["They are recovering! The plane did it. Rex knows what comes next."]);
+  }
+}
+function obj() {
+  const a = obj0();
+  if (a && a[1] != null)
+    for (const s of OBJSH) {
+      const ic = INTC[s.k];
+      if (
+        Math.hypot(a[1] - s.ex[0], a[2] - s.ex[1]) < 20 &&
+        Math.hypot(pl.position.x - ic[0], pl.position.z - ic[1]) < 45
+      )
+        return [a[0], a[1] + ic[0] - s.ex[0], a[2] + ic[1] - s.ex[1]];
+    }
+  return a;
+}
+const OBJSH = [
+  { k: "hospital", ex: [1000, 0] },
+  { k: "biolab", ex: [0, 1016] },
+  { k: "workshop", ex: [-80, -40] },
+  { k: "armory", ex: [496, 48] },
+  { k: "demo", ex: [-540, 1941] },
+  { k: "military", ex: [-496, -48] },
+];
+const PLANE = { x: -108, z: -26, g: null },
+  LISNE = { x: -496, z: 2048 };
+function obj0() {
+  if (CRS && CRS.on && BOSSES.length) {
+    const b0 = nearestBoss();
+    if (b0)
+      return [
+        "Kill the monsters: " + BOSSES.length + " alive · people left " + Math.ceil(CRS.ppl),
+        b0.m.position.x,
+        b0.m.position.z,
+      ];
+  }
+  if (!gear.pipe) return ["Find an axe near the cryo center", PICK.x, PICK.z];
+  switch (Q.s) {
+    case 0:
+      return ["Look around: talk to the people in the park (" + Object.keys(TALKED).length + "/3)", null];
+    case 1:
+      return ["Go east to the hospital and find Dr. Mira", 1006, 0];
+    case 2:
+      return inv.sample >= 3
+        ? ["Bring the 3 samples to Dr. Mira", 1006, 0]
+        : ["Tissue samples (crawlers and phantoms): " + inv.sample + "/3", null];
+    case 3: {
+      const T3 = [
+        ["aid", 496, 48],
+        ["oleg", 0, 1017],
+        ["tess", -83, -40],
+      ]
+        .filter((t) => !VAC[t[0]])
+        .sort(
+          (a, b) =>
+            Math.hypot(a[1] - pl.position.x, a[2] - pl.position.z) -
+            Math.hypot(b[1] - pl.position.x, b[2] - pl.position.z),
+        )[0];
+      const PL = {
+        aid: "Aid at the armory (east road)",
+        oleg: "Oleg at the biolab (south)",
+        tess: "Tess at the workshop (west)",
+      };
+      return [
+        T3
+          ? "Take a vaccine dose to " + PL[T3[0]] + " (" + (VAC.aid + VAC.oleg + VAC.tess) + "/3)"
+          : "Deliver vaccine doses",
+        T3 ? T3[1] : null,
+        T3 ? T3[2] : null,
+      ];
+    }
+    case 4:
+      return inv.crystal >= 4 && inv.gland >= 2 && inv.spore >= 2
+        ? ["Take the components to Oleg", 0, 1017]
+        : [
+            "Mass vaccine: crystals " +
+              inv.crystal +
+              "/4, glands " +
+              inv.gland +
+              "/2, spores " +
+              inv.spore +
+              "/2",
+            null,
+          ];
+    case 5:
+      return ["Tess at the workshop: wood " + inv.wood + "/6, stone " + inv.stone + "/6", -83, -40];
+    case 6: {
+      if (tankTask()) return ["Out of spray: craft a spray canister (" + tankNeed() + ") or ask Tess", null];
+      if (!FLYING)
+        return ["Board the plane next to the workshop and spray every known place", PLANE.x, PLANE.z];
+      const nt = sprayNext(),
+        nd = nt ? Math.hypot(nt.x - pl.position.x, nt.z - pl.position.z) : 0;
+      return [
+        "Spray " +
+          (nt ? nt.id + " · " + Math.round(nd) + " m" : "done") +
+          " · tank " +
+          Math.round((FLY.tank / TANK) * 100) +
+          "%" +
+          (FLY.sp ? " (spraying)" : ""),
+        nt ? nt.x : PLANE.x,
+        nt ? nt.z : PLANE.z,
+      ];
+    }
+    case 7:
+      return ["Talk to Sergeant Rex at the police station", -496, -50];
+    case 8:
+      return ["Go to the village of Diana (2 km south) and find Sapper Bohdan", -540, 1941];
+    case 9:
+      return ["Take the detonation magazine from the crate in Bohdan's shop in Diana", -540, 1941];
+    case 10:
+      return [
+        "Bring Bohdan crystals " + inv.crystal + "/5 and wood " + inv.wood + "/4 (shop in Diana)",
+        -540,
+        1941,
+      ];
+    case 11:
+      return ktDone()
+        ? ["Bring the materials to Engineer Tess", -83, -40]
+        : [
+            "Kill 10 of each: crawler " +
+              WAR.kt.crawler +
+              " · phantom " +
+              WAR.kt.phantom +
+              " · brute " +
+              WAR.kt.brute +
+              " · spitter " +
+              WAR.kt.spitter +
+              " · burster " +
+              WAR.kt.burster,
+            null,
+          ];
+    case 12:
+      return ["Plant the bomb in the alien ship (2 km east of the supermarket)", 4000, -40];
+    case 13:
+      return ["RUN! The bomb detonates in " + Math.ceil(COUNT) + " s", null];
+    case 14: {
+      swInit();
+      const L = SWZ.filter((z) => !z.done).sort(
+        (a, b) =>
+          Math.hypot(a.x - pl.position.x, a.z - pl.position.z) -
+          Math.hypot(b.x - pl.position.x, b.z - pl.position.z),
+      );
+      if (!L.length) return ["Kill all enemies", null];
+      const z = L[0];
+      return [
+        "Clear the " + z.nm + ": " + z.killed + "/" + z.need + " killed · " + L.length + " places left",
+        z.x,
+        z.z,
+      ];
+    }
+    case 15: {
+      const b = nearestBoss();
+      return [
+        "Kill the monster" + (b ? " · HP " + Math.max(0, Math.round((b.hp / b.maxhp) * 100)) + "%" : ""),
+        b ? b.m.position.x : null,
+        b ? b.m.position.z : null,
+      ];
+    }
+    default:
+      return ["The monster is dead. It is over.", null];
+  }
+}
+
+// points of interest (fixed places in the endless world)

@@ -10,18 +10,18 @@
 html,body{height:100%;margin:0;overflow:hidden;background:var(--bg);color:var(--tx);font:600 17.5px system-ui,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none}
 canvas{display:block;touch-action:none}
 .tag{position:fixed;transform:translate(-50%,-100%);font:700 15px system-ui,sans-serif;background:var(--ui);padding:2px 8px;border-radius:8px;pointer-events:none;white-space:nowrap;display:none}
-#dlg{left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 152px);width:min(560px,92vw);display:none;z-index:5;line-height:1.4}
+#dlg{left:50%;top:50%;transform:translate(-50%,-50%);max-height:calc(100vh - 40px);max-height:calc(100dvh - 40px);overflow-y:auto;box-sizing:border-box;width:min(560px,92vw);display:none;z-index:5;line-height:1.4}
 .dbig #dlg{font-size:24px}#dlg b{color:var(--ac)} #dlg small{display:block;opacity:.6;margin-top:4px}
 #intro,#end{position:fixed;inset:0;background:#000;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;font-size:22.5px;line-height:1.6;z-index:9;transition:opacity 2s;white-space:pre-line}
 #end{display:none;background:#0b1a0f;z-index:10}#dot{position:fixed;left:50%;top:50%;width:26px;height:26px;margin:-13px;pointer-events:none;opacity:.95;background:linear-gradient(#fff,#fff) center/3px 100% no-repeat,linear-gradient(#fff,#fff) center/100% 3px no-repeat;filter:drop-shadow(0 0 1px #000) drop-shadow(0 0 1.5px #000) drop-shadow(0 0 2px rgba(0,0,0,.6))}
 .p{position:fixed;background:var(--ui);border-radius:14px;padding:8px 12px}
 #hud{top:calc(env(safe-area-inset-top,0px) + 10px);left:10px}
 #bar{flex:0 0 auto;width:34px;height:34px;background:#0006;overflow:hidden;margin:0;display:flex;align-items:flex-end;-webkit-mask:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z'/></svg>") center/contain no-repeat;mask:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z'/></svg>") center/contain no-repeat}#bar.low{animation:hbeat .7s ease-in-out infinite}@keyframes hbeat{0%,100%{transform:scale(1)}20%{transform:scale(1.25)}40%{transform:scale(1)}60%{transform:scale(1.15)}}
-#hp{height:100%;width:100%;background:#ff6b8a;transition:height .25s}
+#hrow{display:flex;align-items:center;gap:8px}#hpn{font:700 18px/34px system-ui,sans-serif;color:#fff;text-shadow:0 1px 3px #000c;pointer-events:none;white-space:nowrap;min-width:2.2em}#hp{height:100%;width:100%;background:#ff6b8a;transition:height .25s}
 #top{position:fixed;z-index:6;top:calc(env(safe-area-inset-top,0px) + 10px);right:10px;display:flex;flex-direction:column;gap:6px;align-items:flex-end}
 button{font:inherit;color:var(--tx);background:var(--ui);border:2px solid var(--ac);border-radius:12px;padding:8px 12px;min-height:50px;box-sizing:border-box}
 button:disabled{opacity:.4;border-color:#888}
-#craft,#dbg,#tpl,#rsp{display:none;flex-direction:column;gap:6px}#dbg{position:static}#tpl,#rsp{background:#0003;border-radius:10px;padding:6px}
+#craft,#dbg,#tpl,#rsp,#tkp{display:none;flex-direction:column;gap:6px}#dbg{position:static}#tpl,#rsp,#tkp{background:#0003;border-radius:10px;padding:6px}
 #exv{display:none;right:82px;bottom:calc(env(safe-area-inset-bottom,0px) + 10px);width:50px;height:50px;border-radius:50%;background:#d1292f;color:#fff;border:0;font-size:17.5px}#land{display:none;right:82px;bottom:calc(env(safe-area-inset-bottom,0px) + 66px);width:50px;height:50px;border-radius:50%;background:#2a9d4a;color:#fff;border:0;font-size:17.5px}#med{display:none;right:82px;bottom:calc(env(safe-area-inset-bottom,0px) + 10px);width:50px;height:50px;border-radius:50%;background:#d1292f;color:#fff;border:0;font-size:12px;line-height:1.1;padding:0}#hit{right:14px;bottom:calc(env(safe-area-inset-bottom,0px) + 10px);width:58px;height:58px;border-radius:50%;background:var(--ac);color:#2a1b45;font-size:17.5px;border:0}#hit.sp{width:74px;height:74px;line-height:1.05;padding:0;background:radial-gradient(closest-side,var(--ac) 78%,#5e7f4e 79.5% 85%,transparent 86.5%),conic-gradient(var(--ac) calc(var(--p,100)*1%),#46603a 0)}#hit.sp b{display:block;font-weight:800;font-size:20px;letter-spacing:-.3px}#hit.sp i{display:block;font-style:normal;font-weight:700;font-size:14px;margin-top:2px}
 #stick{left:10px;bottom:calc(env(safe-area-inset-bottom,0px) + 10px);width:clamp(100px,max(25vh,15.6vw),228px);height:clamp(100px,max(25vh,15.6vw),228px);border-radius:50%;background:var(--ui);padding:0;opacity:.8}
 #knob{position:absolute;left:calc(50% - max(25px,19%));top:calc(50% - max(25px,19%));width:max(50px,38%);height:max(50px,38%);border-radius:50%;background:var(--ac)}
@@ -29,8 +29,7 @@ button:disabled{opacity:.4;border-color:#888}
 
 #hud #inv{display:none}#hud{display:flex;flex-direction:column;align-items:flex-start;gap:0;width:fit-content}#hud #cmp{display:none;margin:0;width:calc(100vw - 150px);max-width:420px;font:600 17.5px/1.4 system-ui,sans-serif;color:#fff;text-shadow:0 1px 3px #000,0 0 6px #000}
 #msg{left:50%;top:auto;bottom:calc(env(safe-area-inset-bottom,0px) + 160px);transform:translateX(-50%);max-width:86vw}
-#drt{top:auto!important;bottom:calc(env(safe-area-inset-bottom,0px) + 205px)!important}
-@media (min-width:820px){#msg{bottom:calc(env(safe-area-inset-bottom,0px) + 40px);max-width:calc(100vw - 480px)}#drt{bottom:calc(env(safe-area-inset-bottom,0px) + 100px)!important}}
+@media (min-width:820px){#msg{bottom:calc(env(safe-area-inset-bottom,0px) + 40px);max-width:calc(100vw - 480px)}}
 #ld,#mm,#st{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:#eaf8ff;font-family:system-ui,sans-serif;transition:opacity .7s}
 #ld{z-index:50;background:radial-gradient(ellipse at 50% 38%,#2a2160 0,#150f33 55%,#07061a 100%)}
 #mm{z-index:45;display:none;opacity:0;background:#07061a;transition:opacity .8s}
@@ -95,7 +94,7 @@ button:disabled{opacity:.4;border-color:#888}
 .dd-k{font:500 16.2px system-ui,sans-serif;opacity:.65;max-width:min(380px,86vw)}.dd-b{display:flex;flex-direction:column;gap:10px;width:min(300px,84vw);margin-top:10px}
 #bhd{display:none;margin-top:6px;width:fit-content;background:#b0182ccc;border:1px solid #ff8a98;border-radius:10px;padding:4px 10px;font:700 16.2px system-ui,sans-serif;color:#fff;text-shadow:0 1px 2px #000;animation:bhp .8s ease-in-out infinite alternate}@keyframes bhp{from{opacity:.75}to{opacity:1}}
 </style></head><body>
-<div id="hud" class="p"><div id="bar"><div id="hp"></div></div><div id="bhd"></div><div id="inv"></div><div id="cmp"></div></div>
+<div id="hud" class="p"><div id="hrow"><div id="bar"><div id="hp"></div></div><div id="hpn"></div><div id="hmode"></div></div><div id="bhd"></div><div id="inv"></div><div id="cmp"></div></div>
 <div id="top"><button id="cfg" aria-label="Menu" style="display:none"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M4 6.5h16M4 12h16M4 17.5h16"/></svg></button><button id="cb">Craft</button><div id="craft" class="p"></div><button id="dbgb">Debug</button><div id="dbg" class="p"></div></div>
 <div id="stick" class="p"><div id="knob"></div></div>
 <button id="hit" class="p">Hit</button><button id="med" class="p">Heal</button><button id="exv" class="p">Exit</button><button id="land" class="p">Land</button>
@@ -182,7 +181,7 @@ scene.add(sun);
 const M = (c, e) =>
   new THREE.MeshPhongMaterial({ color: c, flatShading: true, shininess: 0, emissive: e || 0 });
 const H = () => 0,
-  UG = -140;
+  UG = -500; // interior halls: 500 m below the surface, far beyond every view distance
 
 // terrain
 let g = new THREE.PlaneGeometry(170, 170, 85, 85);
@@ -442,9 +441,13 @@ const PF = {
   },
   lamp() {
     const o = G();
+    // street lamps are hidden in the plane
+    LAMPS.push(o);
+    o.visible = !FLYING;
     A(o, Cy(0.2, 0.25, 0.3, 6), 0x44445a, 0, 0.15, 0);
-    A(o, Cy(0.08, 0.1, 3.2, 5), 0x44445a, 0, 1.6, 0);
-    A(o, Ic(0.3), 0xfff2a8, 0, 3.3, 0, 0xffd45a);
+    A(o, Cy(0.08, 0.11, 5.6, 5), 0x44445a, 0, 2.8, 0); // a taller pole: 5.6 m
+    A(o, Bx(0.9, 0.08, 0.08), 0x44445a, 0.35, 5.55, 0);
+    A(o, Ic(0.32), 0xfff2a8, 0.75, 5.4, 0, 0xffd45a);
     return o;
   },
   fountain() {
@@ -502,6 +505,17 @@ const PF = {
     return o;
   },
 };
+var LAMPS = [];
+function lampsFly(fly) {
+  for (let i = LAMPS.length - 1; i >= 0; i--) {
+    const o = LAMPS[i];
+    if (!inScene(o)) {
+      if (!o.parent || !inScene(o.parent)) LAMPS.splice(i, 1); // gone with its place
+      continue;
+    }
+    o.visible = !fly;
+  }
+}
 function mk2(t) {
   return t == "wood" ? PF[["pine", "oak", "birch"][Math.floor(R() * 3)]]() : PF[t]();
 }
@@ -726,9 +740,27 @@ function inInt(x, z) {
 }
 const SHIP = { x: -1700, z: 1600 };
 var SHIPACT = false;
+// places where enemies were killed: no new enemy appears within KZR m of them for KZT seconds
+var KZ = [],
+  FARBAD = false;
+const KZR = 70,
+  KZT = 180;
+function kzAdd(x, z) {
+  for (const k of KZ)
+    if (Math.hypot(k.x - x, k.z - z) < 30) {
+      k.t = KZT;
+      return;
+    }
+  KZ.push({ x, z, t: KZT });
+}
+function inKZ(x, z) {
+  for (const k of KZ) if (Math.abs(k.x - x) < KZR && Math.abs(k.z - z) < KZR && Math.hypot(k.x - x, k.z - z) < KZR) return true;
+  return false;
+}
 function far(f) {
   let x = 0,
     z = 0;
+  FARBAD = false;
   if (f && f.gn) {
     if (f.gn.R) {
       let q = null;
@@ -749,13 +781,18 @@ function far(f) {
       d = R() < 0.75 ? 6 + R() * 26 : 40 + R() * 30;
     return [SHIP.x + Math.cos(a) * d, SHIP.z + Math.sin(a) * d];
   }
+  let ok = false;
   for (let i = 0; i < 14; i++) {
     const a = R() * 6.283,
       d = 45 + R() * 35;
     x = pl.position.x + Math.cos(a) * d;
     z = pl.position.z + Math.sin(a) * d;
-    if (!inWater(x, z) && !inInt(x, z) && !inCleared(x, z)) break;
+    if (!inWater(x, z) && !inInt(x, z) && !inCleared(x, z) && !inKZ(x, z)) {
+      ok = true;
+      break;
+    }
   }
+  FARBAD = !ok && KZ.length > 0 && inKZ(x, z); // only spots in a fresh kill zone: the enemy waits
   return [x, z];
 }
 
@@ -859,6 +896,7 @@ const rec = [
   { id: "medkit", n: "Medkit", c: { crystal: 3 }, lock: 1 },
   { id: "collector", n: "Crystal collector", c: { wood: 2, stone: 4, crystal: 2 }, lock: 1 },
   { id: "magcharge", n: "Magnet charge (90 s)", c: { crystal: 3 }, lock: 1 },
+  { id: "batt", n: "Harvester battery", c: { crystal: 2, stone: 2 }, lock: 1 },
   { id: "rocket", n: "Rocket (+1)", c: { crystal: 10 }, lock: 1 },
   { id: "energy", n: "Energy drink (90 s)", c: { wood: 1, crystal: 2 }, lock: 1 },
   { id: "canister", n: "Spray canister", c: { wood: 4, stone: 4, crystal: 2 }, lock: 1 },
@@ -1250,6 +1288,8 @@ function wsShow() {
       SIGNC.turn,
     "Houses: pads " +
       HPADS.length +
+      ", footprints " +
+      (typeof FPR != "undefined" ? FPR.length : 0) +
       ", nearest " +
       (() => {
         let b = 1e9,
@@ -1348,7 +1388,7 @@ function ui() {
     (gear.bomb ? "  Bomb" + (gear.bomb > 1 ? " x" + gear.bomb : "") : "") +
     (gear.cloak > 0 ? "  Cloak" + (gear.cloak > 1 ? " x" + gear.cloak : "") : "") +
     (gear.launcher ? "  Rockets " + (inv.rkt || 0) : "");
-  $("hp").style.height = Math.max(0, (hp / MAXHP) * 100) + "%";
+  $("hp").style.height = Math.max(0, (hp / MAXHP) * 100) + "%"; $("hpn").textContent = Math.max(0, Math.ceil(hp));
   if (MEDCR > 0 && !MEDS.some((q) => q.craft && q.m && q.m.parent)) MEDCR = 0;
   if (COLCR > 0 && !CDROP.length) COLCR = 0;
   [...$("craft").children].forEach((b, i) => {
@@ -1400,6 +1440,12 @@ rec.forEach((r) => {
       dropCollector();
       COLCR++;
       say("Crystal collector crafted. It dropped in front of you");
+      ui();
+      return;
+    }
+    if (r.id == "batt") {
+      inv.batt = (inv.batt || 0) + 1;
+      say("Harvester battery crafted (" + inv.batt + ")");
       ui();
       return;
     }
@@ -1491,6 +1537,7 @@ rec.forEach((r) => {
       CL = {
         collector: "Crystal collector (dropped in front of you)",
         magcharge: "+1 Magnet charge",
+        batt: "+1 Harvester battery",
         canister: "+1 Spray canister",
         energy: "+1 Energy drink",
         shield: "Shield: 5 hits",
@@ -1635,6 +1682,90 @@ rec.forEach((r) => {
   d.appendChild(rs);
   mk("\u2190 Back", rtg, rs).style.cssText = "background:#d1292f;color:#fff";
   for (const b of [...d.children]) if (b.tagName == "BUTTON" && RSN.includes(b.textContent)) rs.appendChild(b);
+  // Taskpoints: jump the story to a saved point (state as if everything before it was done)
+  const tk = document.createElement("div");
+  tk.id = "tkp";
+  const ktg = () => {
+    const on = tk.style.display != "flex";
+    tk.style.display = on ? "flex" : "none";
+    [...d.children].forEach((e) => {
+      if (e !== tk) e.style.display = on ? "none" : "";
+    });
+  };
+  mk("Taskpoints", ktg);
+  d.appendChild(tk);
+  mk("\u2190 Back", ktg, tk).style.cssText = "background:#d1292f;color:#fff";
+  const tkGo = () => {
+    if (FLYING) return say("Land first"), false;
+    if (DRIVE) return say("Exit the vehicle first"), false;
+    if (HOUSE.cur) exitHouse();
+    return true;
+  };
+  // in front of the military base gate, looking in
+  const toBase = () => {
+    pl.position.set(-400 - 64, 0, -5040);
+    INSIDE = false;
+    yaw = Math.PI / 2;
+  };
+  const tp1 = () => {
+      // stages 0-6 done: axe, people talked to, samples, vaccinated (you + Aid, Oleg, Tess), mass vaccine, sprayer, spraying
+      gear.pipe = 1;
+      for (let i = 0; i < 3; i++) TALKED[i] = 1;
+      PV = 1;
+      VAC.aid = VAC.oleg = VAC.tess = 1;
+      TOLD.oleg = 1;
+      inv.dose = 0;
+      window.UNL.medkit = 1;
+      window.UNL.canister = 1;
+      PLFIND = false;
+      if (PLANE.g) PLANE.g.visible = true;
+      REC = true;
+      Q.s = 7;
+      WAR.left = 1000;
+      warBoost();
+      SURV.forEach((s) => (s.m.visible = false));
+      INSIDE = false;
+      pl.position.set(PLANE.x + 8, 0, PLANE.z + 6);
+      yaw = 0;
+  };
+  mk(
+    "1. After spraying",
+    () => {
+      if (!tkGo()) return;
+      tp1();
+      ktg();
+      ui();
+      say("Debug taskpoint: the vaccine is sprayed. Talk to Sergeant Rex at the police station");
+    },
+    tk,
+  );
+  mk(
+    "2. Find John",
+    () => {
+      if (!tkGo()) return;
+      tp1();
+      // Rex told about the ship, Bohdan sent you to the military base
+      REX = 1;
+      Q.s = 9;
+      JOHN.s = 0;
+      WAR.jb = 0;
+      inv.mag = 0;
+      MAGTAKEN = 0;
+      const bp = POIS.find((q) => q.id == "base"),
+        bi = POIS.find((q) => q.id == "hqin");
+      if (bi && bi.g && !bi.g.userData.crate) baseCrate(bi.g); // the crate back if it was taken
+      // the gate blocked again, no harvester
+      GBLK = { r: [3, 3, 3], pw: 1, seen: 0 };
+      RHQ = 0;
+      gear.rh = 0;
+      if (bp && bp.g) blkSync(bp.g);
+      toBase();
+      ktg();
+      ui();
+      say("Debug taskpoint: find Captain John at the military base");
+    },
+    tk,
+  );
   const tl = document.createElement("div");
   tl.id = "tpl";
   const tgl = () => {
@@ -1665,6 +1796,15 @@ rec.forEach((r) => {
       INSIDE = false;
       yaw = 0;
       say("Debug: teleported to the alien ship");
+    },
+    tl,
+  );
+  mk(
+    "Military base",
+    () => {
+      if (!tkGo()) return;
+      toBase();
+      say("Debug: teleported to the military base gate");
     },
     tl,
   );
@@ -1888,6 +2028,10 @@ function hit() {
     return;
   }
   if (podHit() || nestHit()) return;
+  if (GUN.cur == "harv") {
+    harvHit();
+    return;
+  }
   if (GUN.cur == "magnet") {
     useMagnet();
     return;
@@ -1912,6 +2056,7 @@ function hit() {
   meleeDmg();
 }
 function meleeDmg() {
+  if (typeof blkHit == "function" && blkHit()) return;
   let best = null,
     bd = 4.6;
   for (const n of nodes)
@@ -2039,6 +2184,7 @@ function loop() {
         if (!inScene(r.g)) FPR.splice(i, 1);
         continue;
       }
+      if (r.nh) continue; // a footprint only for the drone and the aliens (its entrance is open)
       const cx = r.g.position.x + r.lx,
         cz = r.g.position.z + r.lz,
         qx = px - cx,
@@ -2184,11 +2330,20 @@ function loop() {
         n.m.visible = !FLYING && !(DRIVE && n.type != "wood");
       }
     }
+  for (let i = KZ.length - 1; i >= 0; i--) if ((KZ[i].t -= dt) <= 0) KZ.splice(i, 1);
   for (const f of FLYING ? [] : foes) {
     if (f.dead > 0) {
+      // a kill (not a hidden or waiting enemy): that place stays empty for 3 minutes
+      if (!f.kzr && !f.boss && !f.gn && !f.ship && !f.ns) kzAdd(f.m.position.x, f.m.position.z);
+      f.kzr = 1;
       f.dead -= dt;
       if (f.dead <= 0) {
         const [x, z] = far(f);
+        if (FARBAD) {
+          f.dead = 2; // try again in 2 s
+          continue;
+        }
+        f.kzr = 0;
         f.m.position.set(x, 0, z);
         retype(f);
         f.hp = f.maxhp || 3;
@@ -2209,6 +2364,7 @@ function loop() {
       d = Math.hypot(dx, dz);
     if (f.boss) bossTick(f, dt);
     if (!f.gn && !f.ship && !f.boss && !f.ns && SWZ && inCleared(p.x, p.z)) {
+      f.kzr = 1;
       f.dead = 30;
       f.m.visible = false;
       continue;
@@ -2218,6 +2374,13 @@ function loop() {
         if (d > 110) continue;
       } else {
         const q = far(f);
+        if (FARBAD) {
+          // nowhere to stand outside the kill zones: wait hidden
+          f.kzr = 1;
+          f.dead = 2;
+          f.m.visible = false;
+          continue;
+        }
         p.x = q[0];
         p.z = q[1];
         continue;
@@ -2288,12 +2451,13 @@ function loop() {
           f.m.scale.setScalar(f.bsc);
           if (f.mt) for (const m of f.mt) m.emissive.setHex(0);
           boom(p.x, p.z, f.boss ? BCOL.m : undefined, f.boss ? 5 : 2);
+          slam(f, f.boss ? 100 : 50); // the visible blast wave
           for (let i = 0; i < 24; i++) {
             const a = (i / 24) * 6.283;
             sparks(p.x + Math.cos(a) * (f.boss ? 15 : 10), 1, p.z + Math.sin(a) * (f.boss ? 15 : 10), f.boss ? (i % 2 ? BCOL.m : BCOL.l) : i % 2 ? 0xff9a1a : 0xffe04a, 2);
           }
-          // blast: 10 m and 10 damage (boss: 32.5 m and 40 damage)
-          if (d < (f.boss ? 32.5 : 10) && inInt(p.x, p.z) == inInt(pl.position.x, pl.position.z)) {
+          // blast wave: 50 m and 10 damage (boss: 100 m and 40 damage)
+          if (d < (f.boss ? 100 : 50) && inInt(p.x, p.z) == inInt(pl.position.x, pl.position.z)) {
             DIEBY = "burster";
             DIET = T;
             hurt(f.boss ? 40 : 10);
@@ -2311,7 +2475,7 @@ function loop() {
             continue;
           }
         }
-      } else if (d < 5.2 && !INF && !DRIVE) {
+      } else if (d < (f.boss ? 50 : 20) && !INF && !DRIVE) { // the fuse starts 20 m from the hero (boss 50 m)
         f.fz = 1.4;
         f.wd = 1.4;
       }
@@ -2329,11 +2493,11 @@ function loop() {
     let wx = 0,
       wz = 0,
       CH = 0;
-    // they notice the hero from 30 m (all kinds) until the ship is blown up, then from 50 m; bosses from far away
+    // they notice the hero from 50 m (all kinds), bosses from 100 m
     // no chase when the hero is in another world (inside a building hall / outside) or when it got stuck on something
     const sameW = f.boss || inInt(p.x, p.z) == inInt(pl.position.x, pl.position.z);
     if (f.stk > 0) f.stk -= dt;
-    if (sameW && !(f.stk > 0) && d < (cloakOn() ? 0 : Q.s >= 13 ? Math.max(f.agro || 14, 50) : Math.max(f.agro || 14, 30))) {
+    if (sameW && !(f.stk > 0) && d < (cloakOn() ? 0 : f.boss ? 100 : 50)) {
       CH = 1;
       if (!f.seen && !f.boss) {
         // message when an alien notices the hero (at most one every 4 s)
@@ -2481,13 +2645,17 @@ function loop() {
     }
     {
       // face where it is going; close to the hero (attacking) or standing still: face the hero. Turning is smooth
-      const mx = p.x - fx0,
-        mz = p.z - fz0,
-        mv = mx * mx + mz * mz > 0.0004 && d > 4,
-        ty = mv ? Math.atan2(mx, mz) : Math.atan2(dx, dz);
+      // the movement direction is smoothed over ~0.4 s so steering jitter does not flip the body, and the turn speed is capped
+      const ik = Math.min(1, dt * 2.5),
+        idt = dt > 0 ? 1 / dt : 0;
+      f.mvx = (f.mvx || 0) + ((p.x - fx0) * idt - (f.mvx || 0)) * ik;
+      f.mvz = (f.mvz || 0) + ((p.z - fz0) * idt - (f.mvz || 0)) * ik;
+      const mv = f.mvx * f.mvx + f.mvz * f.mvz > 0.25 && d > 4,
+        ty = mv ? Math.atan2(f.mvx, f.mvz) : Math.atan2(dx, dz);
       let da = ty - f.m.rotation.y;
       da = Math.atan2(Math.sin(da), Math.cos(da));
-      f.m.rotation.y += da * Math.min(1, dt * 8);
+      const st = Math.min(Math.abs(da) * Math.min(1, dt * 4), (f.boss ? 2 : 3.5) * dt);
+      f.m.rotation.y += Math.sign(da) * st;
     }
     if (
       !INF &&
@@ -2517,7 +2685,7 @@ function loop() {
     msgT -= dt;
     if (msgT <= 0) $("msg").style.opacity = 0;
   }
-  $("hp").style.height = Math.max(0, (hp / MAXHP) * 100) + "%";
+  $("hp").style.height = Math.max(0, (hp / MAXHP) * 100) + "%"; $("hpn").textContent = Math.max(0, Math.ceil(hp));
   $("hp").style.background = bleed ? "#a45bff" : "#ff6b8a";
   $("bar").classList.toggle("low", hp > 0 && hp / MAXHP < 0.25);
   if (FLYING) flyCam();
@@ -3073,7 +3241,8 @@ function decoCull() {
       for (const o of p.g.children)
         if (o.userData && o.userData.small)
           cull(o, o, false, p.g.position.x + o.position.x, p.g.position.z + o.position.z, lp);
-  for (const v of VEH) if (!v.used && v.c) cull(v, v.g, false, v.x, v.z, DRIVE ? 32400 : lp);
+  // parked cars, and cars you drove and left somewhere (not the one you are in)
+  for (const v of VEH) if ((!v.used && v.c) || (v.used && v !== VAN)) cull(v, v.g, false, v.x, v.z, DRIVE ? 32400 : lp);
 }
 let FRN = 0,
   PBF = 0;
@@ -3134,7 +3303,8 @@ function stream() {
     FVIS = fv;
     signQ(fv);
     for (const o of KP) o.visible = !fv;
-    ren.setPixelRatio(AQS * (fv || QLOW ? 1 : Math.min(devicePixelRatio, 3)));
+    ren.setPixelRatio(pxRatio(fv));
+    lampsFly(fv);
     ren.setSize(innerWidth, innerHeight);
   }
   if (FLYING) {
@@ -3401,6 +3571,7 @@ const NPCS = [
   { id: "aid", name: "Armorer Aid", x: 560, z: -29, col: 0xb0443a },
   { id: "rex", name: "Sergeant Rex", x: -496, z: -119, col: 0x4a6a3a },
   { id: "sapper", name: "Sapper Bohdan", x: -540, z: 1862, col: 0x7a6a3a },
+  { id: "john", name: "Captain John", x: -400, z: -5197, col: 0x556b2f }, // in the headquarters hall
 ];
 for (const n of NPCS) {
   n.m = human(n.col, true);
@@ -3457,7 +3628,10 @@ function talkLines(name, lines, cb) {
   // characters and healthy people remind you of the current task (talks that give a task have a callback: no reminder)
   if (!cb && name != "Me" && Q.s < 18)
     try {
-      const T = openTasks(), t = T[Math.floor(Math.random() * T.length)];
+      let T = openTasks();
+      if (T.length > 1) T = T.filter((x) => x != window.LREM); // not the same reminder twice in a row
+      const t = T[Math.floor(Math.random() * T.length)];
+      window.LREM = t;
       if (t) lines = lines.concat(["Don't forget your task: " + t.charAt(0).toLowerCase() + t.slice(1)]);
     } catch (e) {}
   dq = lines.slice();
@@ -3592,9 +3766,11 @@ function talk(n) {
       },
     );
   }
+  if (n.id == "tess" && talkTessRH(n)) return;
   if (n.id == "aid") return talkAid(n);
   if (n.id == "rex") return talkRex(n);
   if (n.id == "sapper") return talkSapper(n);
+  if (n.id == "john") return talkJohn(n);
   if (n.id == "mira") {
     if (Q.s <= 1)
       talkLines(
@@ -3822,6 +3998,7 @@ const OBJSH = [
   { k: "armory", ex: [496, 48] },
   { k: "demo", ex: [-540, 1941] },
   { k: "military", ex: [-496, -48] },
+  { k: "hq", ex: [-385, -5062] },
 ];
 const PLANE = { x: -108, z: -26, g: null },
   LISNE = { x: -496, z: 2048 };
@@ -3858,6 +4035,19 @@ function openTasks() {
     NOOVR = false;
   }
   if (Q.s == 16 && NESTS.some((n) => n.alive && nestEmpty(n))) L.push("Blow up the empty nest");
+  // side tasks from the Tasks tab
+  try {
+    const U = window.UNL || {};
+    if (U.t_drone == 1) L.push("Drone drill: kill 3 enemies in one place, then hide indoors");
+    else if (U.t_drone == 2 && !U.energy) L.push("Visit the supermarket for the energy drink recipe");
+    for (const id of ["pistol", "shotgun", "rifle"])
+      if (U["t_" + id] && !gear[id]) {
+        const r = rec.find((q) => q.id == id);
+        if (r) L.push("Bring " + armNeed(r.c) + " to Aid at the armory for the " + r.n.toLowerCase());
+      }
+    if (U.t_rocket && !U.rktTaken && !gear.launcher) L.push("Collect 100 crystals for the rocket launcher next to Aid (" + Math.min(100, inv.crystal) + "/100)");
+    if (tankTask()) L.push("Craft a spray canister: " + tankNeed());
+  } catch (e) {}
   return L.filter((t, i) => L.indexOf(t) == i);
 }
 function objStage() {
@@ -3932,7 +4122,25 @@ function objStage() {
     case 8:
       return ["Go to the village of Diana (2 km south) and find Sapper Bohdan", -540, 1941];
     case 9:
-      return ["Take the detonation magazine from the crate in Bohdan's shop in Diana", -540, 1941];
+      if (JOHN.s == 0 && GBLK.seen && (blkRocksLeft() || GBLK.pw)) {
+        if (!gear.rh && !RHQ) return ["Ask Tess at the workshop how to break the hard rock at the base gate", -83, -110];
+        if (!gear.rh)
+          return [
+            "Bring Tess " + Object.keys(RHN).map((k) => Math.min(inv[k] || 0, RHN[k]) + "/" + RHN[k] + " " + k).join(", ") + " for the rock harvester",
+            -83,
+            -110,
+          ];
+        if (blkRocksLeft()) {
+          if (!(inv.batt > 0) && !(HVT > 0)) return ["Craft a harvester battery (2 crystals, 2 stone)", null];
+          return ["Drill the rubble at the base gate: rock harvester (Swap), press Use next to it", -457, -5040];
+        }
+        return ["Cut the fence power: the switch on the base gate pillar", -456, -5034];
+      }
+      return JOHN.s == 0
+        ? ["Find Captain John in the military base headquarters (5 km north of the police station)", -385, -5062]
+        : (WAR.jb || 0) >= 20
+          ? ["Go back to Captain John in the base headquarters", -385, -5062]
+          : ["Kill brutes for Captain John: " + (WAR.jb || 0) + "/20", -385, -5062]; // the arrow points to John
     case 10:
       return [
         "Bring Bohdan crystals " + inv.crystal + "/5 and wood " + inv.wood + "/4 (shop in Diana)",
@@ -4106,6 +4314,7 @@ const EXT = {
   armory: { m: "com-h", fp: 18, face: [0, 1] },
   demo: { m: "com-sky-c", fp: 18, face: [0, -1] },
   military: { m: "com-e", fp: 22, face: [0, -1], flip: 1 },
+  hq: { m: "com-a", fp: 18, face: [0, -1] }, // Captain John's headquarters at the military base, door to the south
 };
 const INTC = {
   cryo: [-1000, -70],
@@ -4116,6 +4325,7 @@ const INTC = {
   demo: [-540, 1858],
   market: [2000, -300],
   military: [-496, -120],
+  hq: [-400, -5200],
 };
 const YAWIN = {
   cryo: Math.PI / 2,
@@ -4126,6 +4336,7 @@ const YAWIN = {
   demo: Math.PI,
   market: Math.PI,
   military: Math.PI,
+  hq: Math.PI,
 };
 const NPCIN = {
   hospital: "mira",
@@ -4134,6 +4345,7 @@ const NPCIN = {
   armory: "aid",
   demo: "sapper",
   military: "rex",
+  hq: "john",
 };
 function solidDoor(g, axis, pos) {
   const P = (w, h, d, c, t, y, s) =>
@@ -4177,6 +4389,7 @@ const EXTD = {
   armory: [15.8, 23.1, 18],
   demo: [16.6, 52.9, 18],
   military: [22, 12, 13.5],
+  hq: [18, 12, 12],
 };
 function extDims(key) {
   const e = EXT[key];
@@ -4475,7 +4688,8 @@ function buildDemo(g) {
   sg.position.set(0, 3.1, 9.6);
   sg.rotation.y = Math.PI;
   g.add(sg);
-  if (!MAGTAKEN) {
+  if (false) {
+    // the magazine crate moved to the military base (Captain John)
     const o = G(),
       bm = A(o, Cy(0.9, 0.9, 5, 14), 0xff9a30, 0, 2.5, 0, 0xc05a10);
     bm.material.transparent = true;
@@ -4795,7 +5009,7 @@ function boomUpd(dt) {
   }
 }
 const WAVES = [];
-function slam(f) {
+function slam(f, R) { // R: a burster's blast wave of that radius (only shown: its damage is dealt at once)
   const p = f.m.position,
     it = inInt(p.x, p.z),
     y = (it ? UG : H(p.x, p.z)) + 0.15,
@@ -4835,8 +5049,9 @@ function slam(f) {
     z: p.z,
     it,
     bs: f.boss ? 1 : 0,
+    R: R || 0,
     t: 0,
-    hit: false,
+    hit: !!R,
     a: mk(f.boss ? BCOL.m : 0xffb050, 0.85, 0.78),
     b: mk(f.boss ? BCOL.l : 0xfff0c8, 0.55, 0.9),
     c: wl(f.boss ? BCOL.d : 0xff9a30, 0.55, 2.4),
@@ -4849,8 +5064,8 @@ function waveUpd(dt) {
     const w = WAVES[i];
     w.t += dt;
     const k = Math.min(1, w.t / 1.1),
-      SC = w.bs ? 5 : 1, // boss waves are 5x wider
-      r = 0.6 + k * ((w.bs ? 50 : 25) - 0.6), // slam reach: 25 m, boss 50 m
+      SC = w.R ? 2 : w.bs ? 5 : 1, // boss waves are 5x wider
+      r = 0.6 + k * ((w.R || (w.bs ? 50 : 25)) - 0.6), // slam reach: 25 m, boss 50 m
       fd = Math.max(0, 1 - Math.max(0, w.t - 0.7) / 0.8);
     w.a.scale.setScalar(r);
     w.b.scale.setScalar(Math.max(0.3, r - 1.4));
@@ -5927,7 +6142,32 @@ function rocketProc() {
   A(o, Bx(0.1, 0.08, 0.1), 0xff4a2a, 0.4, 0.14, 0.45, 0xff2010);
   return o;
 }
+// rock harvester: a handheld power cutter - yellow body, black rubber grip on top, a round steel blade
+// in a half guard at the front and a steel shoe under it
+function harvProc() {
+  const o = G(),
+    X = 0.35,
+    Y = 0.12,
+    Z = 0.6;
+  A(o, Bx(0.2, 0.2, 0.62), 0xf2b51d, X, -0.12 + Y, 0.0 + Z); // body
+  A(o, Bx(0.21, 0.08, 0.5), 0x1e1f22, X, 0.0 + Y, -0.04 + Z); // black grip on top
+  A(o, Bx(0.18, 0.06, 0.34), 0x1e1f22, X, -0.24 + Y, -0.08 + Z); // grip underside
+  A(o, Bx(0.16, 0.14, 0.12), 0xf2b51d, X, -0.12 + Y, -0.36 + Z); // rear end
+  const head = A(o, Cy(0.17, 0.17, 0.22, 14), 0xf2b51d, X, -0.2 + Y, 0.32 + Z); // rounded nose
+  head.rotation.z = Math.PI / 2;
+  const gd = A(o, new THREE.CylinderGeometry(0.2, 0.2, 0.05, 16, 1, false, 0, Math.PI), 0xc9ced4, X + 0.13, -0.26 + Y, 0.36 + Z); // half guard
+  gd.rotation.z = Math.PI / 2;
+  const bl = A(o, Cy(0.16, 0.16, 0.03, 12), 0x9aa1aa, X + 0.16, -0.3 + Y, 0.38 + Z); // blade
+  bl.rotation.z = Math.PI / 2;
+  const hub = A(o, Cy(0.05, 0.05, 0.05, 8), 0xe8edf2, X + 0.18, -0.3 + Y, 0.38 + Z);
+  hub.rotation.z = Math.PI / 2;
+  A(o, Bx(0.05, 0.03, 0.42), 0xd5dade, X + 0.15, -0.45 + Y, 0.4 + Z).rotation.x = -0.15; // steel shoe
+  A(o, Bx(0.05, 0.05, 0.05), 0x40ff70, X - 0.105, 0.02 + Y, 0.18 + Z, 0x20c040); // power light
+  o.userData.drum = bl;
+  return o;
+}
 const TOOLX = {
+  harv: harvProc(),
   rocket: rocketProc(),
   axe: axeProc(),
   pistol: pistolProc(),
@@ -6211,6 +6451,7 @@ const HSZ = {
   demo: [16, 12],
   market: [20, 14],
   military: [18, 12],
+  hq: [16, 12],
 };
 function intVis() {
   for (const key in TP) {
@@ -6615,6 +6856,7 @@ function refTool() {
   if (GUN.cur == "magnet" && !(gear.collector || MAGT > 0)) GUN.cur = "melee";
   if (GUN.cur == "mine" && !hasMine()) GUN.cur = "melee";
   if (GUN.cur == "rocket" && !gear.launcher) GUN.cur = "melee";
+  if (GUN.cur == "harv" && !gear.rh) GUN.cur = "melee";
   mineFix();
   magFix();
   const m = GUN.cur == "melee",
@@ -6631,7 +6873,8 @@ function refTool() {
       gear.collector ||
       MAGT > 0 ||
       hasMine() ||
-      gear.launcher
+      gear.launcher ||
+      gear.rh
     );
   th.visible = tb.visible = m && mel;
   TOOLX.axe.visible = m && !mel && !!gear.pipe;
@@ -6641,10 +6884,11 @@ function refTool() {
   TOOLX.magnet.visible = GUN.cur == "magnet";
   TOOLX.mine.visible = GUN.cur == "mine" && gear.bomb > 0;
   TOOLX.rocket.visible = GUN.cur == "rocket" && !!gear.launcher;
+  TOOLX.harv.visible = GUN.cur == "harv" && !!gear.rh;
   const sw = $("sw");
   if (sw)
     sw.style.display =
-      (GUN.pistol || GUN.shotgun || GUN.rifle || gear.collector || MAGT > 0 || hasMine() || gear.launcher) &&
+      (GUN.pistol || GUN.shotgun || GUN.rifle || gear.collector || MAGT > 0 || hasMine() || gear.launcher || gear.rh) &&
       !DRIVE &&
       !FLYING &&
       !INSIDE &&
@@ -6659,13 +6903,18 @@ function setW(w) {
     (w == "rifle" && !GUN.rifle) ||
     (w == "magnet" && !(gear.collector || MAGT > 0)) ||
     (w == "mine" && !hasMine()) ||
-    (w == "rocket" && !gear.launcher)
+    (w == "rocket" && !gear.launcher) ||
+    (w == "harv" && !gear.rh)
   )
     return;
   GUN.cur = w;
   ui();
   say(
-    w == "mine"
+    w == "harv"
+      ? HVT > 0
+        ? "Rock harvester paused: " + Math.ceil(HVT) + " s left. Press Use to resume"
+        : "Rock harvester: press Use to run it for 45 s (" + (inv.batt || 0) + " batteries)"
+      : w == "mine"
       ? MINES.length
         ? "Mine armed: " + mineLeft() + " s left"
         : "Mine: press Mine to throw it, 60 s to blast"
@@ -6691,6 +6940,7 @@ function swapW() {
   if (gear.collector || MAGT > 0) l.push("magnet");
   if (hasMine()) l.push("mine");
   if (gear.launcher) l.push("rocket");
+  if (gear.rh) l.push("harv");
   setW(l[(l.indexOf(GUN.cur) + 1) % l.length]);
 }
 addEventListener("keydown", (e) => {
@@ -7348,6 +7598,7 @@ const DEST = [
   ["Biolab", 0, 1016],
   ["Supermarket", 2000, -40],
   ["Demolition shop", -540, 1928],
+  ["Military base", -400, -5040],
 ];
 const ARR = ["↑", "↗", "→", "↘", "↓", "↙", "←", "↖"],
   SGT = new Map();
@@ -7453,7 +7704,7 @@ function signList(P, hx, hz, ref) {
   const ah = all.filter((d) => d.vx * hx + d.vz * hz > 0.2 * d.dist);
   if (ah.length) all = ah;
   all.sort((p, q) => p.rd - q.rd);
-  const PIN = ["Hospital", "Supermarket", "Biolab", "Demolition shop"];
+  const PIN = ["Hospital", "Supermarket", "Biolab", "Demolition shop", "Military base"];
   return all.length
     ? [
         all[0],
@@ -7744,7 +7995,7 @@ function ksBoard(g, line, wid, bottom, back) {
 }
 var SIGNC = { large: 0, turn: 0 },
   SIGDBG = null,
-  PINN = ["Hospital", "Supermarket", "Biolab", "Demolition shop"];
+  PINN = ["Hospital", "Supermarket", "Biolab", "Demolition shop", "Military base"];
 // Sign placement algorithm. Road graph = junction cells (>=3 neighbours) joined by straight segments (segInfo: length L, owner end).
 // TURN sign: on every approach to a junction, 30 m before it, over the road; two lines: nearest place to the left / to the right.
 // LARGE sign: on every segment (owner end only) with L>=260: c=floor((L-260)/100)+1 signs spaced exactly 100 m, centred on the segment,
@@ -8322,7 +8573,34 @@ function spawnCar(name, x, z, yaw, len, tag) {
   VEH.push(v);
   return v;
 }
+// parked cars of a place just built: push each one off lamps, benches, fences, trees, houses and other cars it overlaps
+function carsClear(tag) {
+  for (const v of VEH) {
+    if (v.c != tag || v.used) continue;
+    for (let it = 0; it < 4; it++) {
+      let moved = false;
+      for (const o of obstacles) {
+        if (o === v.ob || (o.n && o.n.t > 0)) continue;
+        const dx = v.x - o.x,
+          dz = v.z - o.z;
+        if (Math.abs(dx) > 30 || Math.abs(dz) > 30) continue;
+        const d = Math.hypot(dx, dz) || 0.01,
+          mm = o.r + v.len * 0.42 + 0.2;
+        if (d >= mm) continue;
+        v.x = o.x + (dx / d) * mm;
+        v.z = o.z + (dz / d) * mm;
+        moved = true;
+      }
+      if (!moved) break;
+    }
+    v.g.position.set(v.x, 0, v.z);
+    v.ob.x = v.x;
+    v.ob.z = v.z;
+  }
+}
 function carAt(g, name, lx, lz, yaw) {
+  // police cars only in the centre (downtown), at the police station and the military base; elsewhere a sedan
+  if (name == "police" && !/^(downtown|military|base)$/.test(g.userData.id)) name = "sedan";
   return spawnCar(name, g.position.x + lx, g.position.z + lz, yaw, 0, "poi:" + g.userData.id);
 }
 function startCars() {
@@ -8995,78 +9273,106 @@ const TOWND = {
   downtown: { axis: "z", seed: 23, models: ["com-a", "com-c", "com-sky-b", "com-c", "com-low-b"] },
   oldtown: { axis: "x", seed: 37, models: ["sub-a", "sub-h", "com-a", "com-c", "com-c"] },
 };
-// the houses buildTown places (name, position, facing, footprint): used for far mockups, so it must draw
-// the random numbers in exactly the same order as buildTown, and apply the same size (szH) and shift
-function townPlan(d, px, pz) {
+// where the houses stand along the street: 10 m between neighbouring houses. The random numbers are drawn in exactly the
+// order buildTown draws them; the house size comes from its original slot, and houses that no longer fit in the street are dropped
+const HGAP = 10;
+function townLay(d, px, pz) {
   const rnd = rng(d.seed),
     slots = d.slots || [-48, -32, -16, 0, 16, 32, 48],
     ax = d.axis == "x",
-    out = [];
+    M = new Map(),
+    S = { "-1": [], 1: [] };
   for (const side of [-1, 1])
-    for (const t of slots) {
-      if (rnd() < 0.2) continue;
+    slots.forEach((t, i) => {
+      if (rnd() < 0.2) return;
       const nm = d.models[Math.floor(rnd() * d.models.length)],
         lat = side * (24 + (rnd() < 0.3 ? 4 : 0)),
-        lx = ax ? t : lat,
-        lz = ax ? lat : t,
-        face = ax ? [0, -side] : [-side, 0];
-      const ok = !!kmodels[nm],
         fb = nm.startsWith("com-sky") ? 14 : 12,
-        kb = szH(px + lx, pz + lz),
-        sh = (kb - 1) * fb * 0.35;
-      if (ok) out.push([nm, lx - face[0] * sh, lz - face[1] * sh, face, fb * kb]);
-      if (nm.startsWith("sub-") && ok && kmodels["sub-fence"]) rnd();
-      if (rnd() < 0.7) {
-        rnd();
-        rnd();
-        rnd();
-        rnd();
-        rnd();
-        rnd();
-      }
-      if (rnd() < 0.9) rnd(); // the street people (buildTown: sickAt)
+        kb = szH(px + (ax ? t : lat), pz + (ax ? lat : t)),
+        h = { i, t, nm, lat, kb, w: fb * kb, T: null };
+      S[side].push(h);
+      M.set(side + ":" + i, h);
+      if (nm.startsWith("sub-") && kmodels[nm] && kmodels["sub-fence"]) rnd();
+      if (rnd() < 0.7) for (let q = 0; q < 6; q++) rnd();
+      if (rnd() < 0.9) rnd();
+    });
+  const lo = slots[0] - 8,
+    hi = slots[slots.length - 1] + 8;
+  for (const side of [-1, 1]) {
+    let pos = lo,
+      end = lo;
+    const L = S[side];
+    for (const h of L) {
+      if (pos + h.w > hi) continue;
+      h.T = pos + h.w / 2;
+      end = pos + h.w;
+      pos = end + HGAP;
     }
+    const sh = (hi - end) / 2; // centre the row in the street
+    for (const h of L) if (h.T != null) h.T += sh;
+  }
+  return M;
+}
+// the houses buildTown places (name, position, facing, footprint): used for far mockups
+function townPlan(d, px, pz) {
+  const ax = d.axis == "x",
+    out = [];
+  for (const [k, h] of townLay(d, px, pz)) {
+    if (h.T == null || !kmodels[h.nm]) continue;
+    const side = +k.split(":")[0],
+      lx = ax ? h.T : h.lat,
+      lz = ax ? h.lat : h.T,
+      face = ax ? [0, -side] : [-side, 0],
+      fb = h.nm.startsWith("com-sky") ? 14 : 12,
+      sh = (h.kb - 1) * fb * 0.35;
+    out.push([h.nm, lx - face[0] * sh, lz - face[1] * sh, face, fb * h.kb]);
+  }
   return out;
 }
 function buildTown(g, d) {
   const rnd = rng(d.seed),
     slots = d.slots || [-48, -32, -16, 0, 16, 32, 48],
     ax = d.axis == "x",
-    id = g.userData.id;
+    id = g.userData.id,
+    LAY = townLay(d, g.position.x, g.position.z);
   for (const side of [-1, 1])
-    for (const t of slots) {
+    for (let si = 0; si < slots.length; si++) {
+      const t0 = slots[si];
       if (rnd() < 0.2) continue;
       const nm = d.models[Math.floor(rnd() * d.models.length)],
         lat = side * (24 + (rnd() < 0.3 ? 4 : 0)),
+        h = LAY.get(side + ":" + si),
+        on = h && h.T != null,
+        t = on ? h.T : t0,
         lx = ax ? t : lat,
         lz = ax ? lat : t,
         face = ax ? [0, -side] : [-side, 0];
-      const fb = nm.startsWith("com-sky") ? 14 : 12,
-        kb = szH(g.position.x + lx, g.position.z + lz),
-        sh = (kb - 1) * fb * 0.35,
-        lx2 = lx - face[0] * sh,
-        lz2 = lz - face[1] * sh,
+      let inf = null;
+      if (on) {
+        const fb = nm.startsWith("com-sky") ? 14 : 12,
+          kb = h.kb,
+          sh = (kb - 1) * fb * 0.35,
+          lx2 = lx - face[0] * sh,
+          lz2 = lz - face[1] * sh;
         inf = bld(g, nm, lx2, lz2, face, fb * kb);
-      if (inf) mkHouseEnt(g, d, id, side, t, lx2, lz2, face, inf);
-      if (nm.startsWith("sub-")) yard(g, id, lx2, lz2, face, inf, Math.abs(lat) + sh, rnd);
+        if (inf) mkHouseEnt(g, d, id, side, t0, lx2, lz2, face, inf); // the key keeps the slot: saves stay valid
+        if (nm.startsWith("sub-")) yard(g, id, lx2, lz2, face, inf, Math.abs(lat) + sh, rnd);
+      } else if (nm.startsWith("sub-") && kmodels[nm] && kmodels["sub-fence"]) rnd(); // the yard's random number
       if (rnd() < 0.7) {
         const cn = CNAMES[Math.floor(rnd() * CNAMES.length)],
           cl = side * (11 + rnd() * 2.5),
           co = (rnd() - 0.5) * 6,
-          ct = t + (co < 0 ? -1 : 1) * (5 + Math.abs(co));
-        carAt(
-          g,
-          cn,
-          ax ? ct : cl,
-          ax ? cl : ct,
-          (ax ? Math.PI / 2 : 0) + (rnd() < 0.5 ? 0 : Math.PI) + (rnd() - 0.5) * (rnd() < 0.3 ? 2.5 : 0.3),
-        );
+          ct = t + (co < 0 ? -1 : 1) * (5 + Math.abs(co)),
+          y1 = rnd() < 0.5 ? 0 : Math.PI,
+          y2 = rnd() - 0.5,
+          y3 = rnd() < 0.3 ? 2.5 : 0.3;
+        if (on) carAt(g, cn, ax ? ct : cl, ax ? cl : ct, (ax ? Math.PI / 2 : 0) + y1 + y2 * y3);
       }
       if (rnd() < 0.9) {
         // half as many people: the random numbers are used as before (the town layout stays the same), every second one is skipped
         const sx = ax ? t + (rnd() - 0.5) * 8 : side * 17.5,
           sz = ax ? side * 17.5 : t + (rnd() - 0.5) * 8;
-        if ((Math.floor(Math.abs(sx * 13 + sz * 7 + g.position.x + g.position.z)) & 1) == 0) sickAt(g, sx, sz);
+        if (on && (Math.floor(Math.abs(sx * 13 + sz * 7 + g.position.x + g.position.z)) & 1) == 0) sickAt(g, sx, sz);
       }
     }
   for (const side of [-1, 1])
@@ -9830,6 +10136,10 @@ const RDESC = {
     ],
     energy: ["\u{26A1}", "Drink it to run 3 times faster than walking for 90 seconds."],
     medkit: ["\u{1FA79}", "Stops bleeding or restores 20% of your health. You can carry one at a time."],
+    batt: [
+      "\u{1F50B}",
+      "A battery for the rock harvester: 45 s of running time. It takes every stone you walk over and drills hard rock (3 s a boulder). Press Use again to pause.",
+    ],
     magcharge: [
       "\u{1F50B}",
       "A charge for the crystal collector. One charge runs the magnet for 90 seconds. Craft more when it runs out.",
@@ -10112,15 +10422,17 @@ function talkSapper(n) {
       N,
       [
         "Rex sent you? So that is the alien ship. A normal charge will not do.",
-        "I need a special detonator. It is in the crate right here in my shop. Take it.",
-        "Then bring me five crystals and four wood for the casing, and I will build you a bomb.",
+        "I need a special detonation magazine. The army kept them at the military base, 5 km north of the city.",
+        "Take the road north past the police station and follow the signs. Captain John holds the base. He has the crate.",
+        "Then bring me the magazine, five crystals and four wood for the casing, and I will build you a bomb.",
       ],
       () => {
         Q.s = 9;
-        say("Task: take the detonation magazine from the crate in the shop");
+        say("Task: find Captain John at the military base, 5 km north");
       },
     );
-  else if (Q.s == 9) talkLines(N, ["The magazine is in the crate here in the shop. Just take it."]);
+  else if (Q.s == 9)
+    talkLines(N, ["The magazine is with Captain John at the military base, 5 km north past the police station. Follow the signs."]);
   else if (Q.s == 10) {
     if (inv.mag && inv.crystal >= 5 && inv.wood >= 4)
       talkLines(
@@ -10193,6 +10505,560 @@ function talkRex(n) {
   else if (Q.s >= 8)
     talkLines(N, ["Bohdan is the man for the job. His shop is in Diana, 2 km south. Stay alive."]);
   else talkLines(N, ["Stay on the roads. The aliens are faster in the open."]);
+}
+// ---- military base 5 km north of the city: Captain John keeps the detonation magazine for Bohdan ----
+// layout in local coords (x east, z south). Walls 110 x 110 m, 5 m high, the gate in the west wall faces the road x = -496.
+// BASEPLAN is shared with the far mockup (poiFar0), so both always match.
+const BWH = 55, // half size of the walled square
+  BWALLH = 5,
+  BGATE = 6, // half width of the gate opening
+  BDRV = [-93, -55.5, 10], // driveway: from x, to x, width (local, along z = 0)
+  BASEPLAN = [
+    // [w, h, d, x, z, colour]
+    [26, 5, 9, 25, 18, 0x7a7f5c], // barracks
+    [26, 5, 9, 25, 36, 0x7a7f5c], // barracks
+    [22, 9, 18, -25, -30, 0x5d6650], // hangar
+    [12, 4, 8, -30, 30, 0x8a7a5a], // depot
+  ],
+  BTOWERS = [
+    [-49, -49],
+    [49, -49],
+    [49, 49],
+    [-49, 49],
+  ],
+  // wall pieces [x0, z0, x1, z1]
+  BWALLS = [
+    [-BWH, -BWH, BWH, -BWH],
+    [-BWH, BWH, BWH, BWH],
+    [BWH, -BWH, BWH, BWH],
+    [-BWH, -BWH, -BWH, -BGATE],
+    [-BWH, BGATE, -BWH, BWH],
+  ];
+var JOHN = { s: 0 }; // 0 not met, 1 hunting 20 brutes, 2 magazine given
+// John and the crate are inside the headquarters: its hall (y = UG, like every interior) lies at INTC.base
+const JOHNP = [0, 3]; // John in the hall (local to the hall)
+function obRect(g, x, z, w, d, id) {
+  // a rectangle of collision circles (rounded corners)
+  const r = Math.min(w, d) / 2 + 0.2,
+    L = Math.max(w, d),
+    ax = w >= d;
+  const n = Math.max(1, Math.ceil((L - 2 * r) / r) + 1);
+  for (let i = 0; i < n; i++) {
+    const t = n == 1 ? 0 : -L / 2 + r + ((L - 2 * r) * i) / (n - 1);
+    ob(g, ax ? x + t : x, ax ? z : z + t, r, id);
+  }
+}
+function buildBase(g) {
+  const id = g.userData.id;
+  // high concrete wall with a dark wire strip on top
+  for (const [x0, z0, x1, z1] of BWALLS) {
+    const L = Math.hypot(x1 - x0, z1 - z0),
+      cx = (x0 + x1) / 2,
+      cz = (z0 + z1) / 2,
+      hor = z0 == z1;
+    A(g, hor ? Bx(L + 0.6, BWALLH, 0.6) : Bx(0.6, BWALLH, L + 0.6), 0x8e8f86, cx, BWALLH / 2, cz);
+    A(g, hor ? Bx(L + 0.6, 0.35, 0.3) : Bx(0.3, 0.35, L + 0.6), 0x3a3a3a, cx, BWALLH + 0.17, cz);
+    const n = Math.ceil(L / 1.5);
+    for (let i = 0; i <= n; i++) ob(g, x0 + ((x1 - x0) * i) / n, z0 + ((z1 - z0) * i) / n, 1, id);
+    if (typeof FPR != "undefined") FPR.push({ g, lx: cx, lz: cz, hx: hor ? L / 2 : 0.3, hz: hor ? 0.3 : L / 2, id });
+  }
+  // gate: two pillars, a beam with the sign, sandbags inside
+  for (const s of [-1, 1]) {
+    A(g, Bx(1.4, 6.6, 1.4), 0x6f705f, -BWH, 3.3, s * (BGATE + 0.7));
+    ob(g, -BWH, s * (BGATE + 0.7), 1.1, id);
+    A(g, Bx(1.2, 1.1, 3.2), 0xb9a77a, -BWH + 5, 0.55, s * (BGATE + 3));
+    ob(g, -BWH + 5, s * (BGATE + 3), 1.7, id);
+  }
+  A(g, Bx(0.5, 1.4, BGATE * 2 + 2.8), 0x4a5a3a, -BWH, 6.9, 0);
+  {
+    const sg = new THREE.Mesh(
+      new THREE.PlaneGeometry(BGATE * 2 + 1.6, 1.2),
+      new THREE.MeshBasicMaterial({ map: signTex("MILITARY BASE", 768, 72, "#2f3d24", "#f2e6b0") }),
+    );
+    sg.position.set(-BWH - 0.3, 6.9, 0);
+    sg.rotation.y = -Math.PI / 2;
+    g.add(sg);
+  }
+  // red-white barrier, raised
+  {
+    const b = G();
+    for (let i = 0; i < 6; i++) A(b, Bx(0.18, 1.1, 0.18), i % 2 ? 0xffffff : 0xd1292f, 0, 0.55 + i * 1.1, 0);
+    b.position.set(-BWH + 0.6, 1.1, -BGATE + 0.4);
+    b.rotation.x = 0.25;
+    g.add(b);
+  }
+  // buildings with flat dark roofs and doors
+  for (const [w, h, d, x, z, c] of BASEPLAN) {
+    A(g, Bx(w, h, d), c, x, h / 2, z);
+    A(g, Bx(w + 0.6, 0.4, d + 0.6), 0x4a4d3e, x, h + 0.2, z);
+    A(g, Bx(2.2, 2.6, 0.12), 0x3a3227, x, 1.3, z + d / 2 + 0.06);
+    for (const k of [-1, 1]) A(g, Bx(1.8, 1.1, 0.1), 0x9ad0ff, x + k * w * 0.3, h * 0.55, z + d / 2 + 0.05);
+    obRect(g, x, z, w, d, id);
+    if (typeof FPR != "undefined") FPR.push({ g, lx: x, lz: z, hx: w / 2, hz: d / 2, id });
+  }
+  // watchtowers in the corners
+  for (const [x, z] of BTOWERS) {
+    for (const [a, b] of [
+      [-1, -1],
+      [1, -1],
+      [1, 1],
+      [-1, 1],
+    ])
+      A(g, Bx(0.3, 7, 0.3), 0x5a4a3a, x + a * 1.4, 3.5, z + b * 1.4);
+    A(g, Bx(3.6, 0.3, 3.6), 0x5a4a3a, x, 7.1, z);
+    A(g, Bx(3.6, 1, 0.15), 0x6b7350, x, 7.75, z - 1.75);
+    A(g, Bx(3.6, 1, 0.15), 0x6b7350, x, 7.75, z + 1.75);
+    A(g, Co(2.8, 1.2, 4), 0x4a4d3e, x, 8.9, z).rotation.y = Math.PI / 4;
+    ob(g, x, z, 2.2, id);
+  }
+  // flag, trucks, ammo boxes
+  A(g, Cy(0.1, 0.1, 9, 5), 0x9a9a9a, 2, 4.5, -26);
+  A(g, Bx(0.05, 1.3, 2.2), 0x4a6a3a, 2, 8.2, -25);
+  ob(g, 2, -26, 0.4, id);
+  for (const [x, z] of [
+    [-12, 40],
+    [-8, 40],
+    [-30, 42],
+  ]) {
+    A(g, Bx(1.4, 1, 1), 0x4a5a3a, x, 0.5, z);
+    ob(g, x, z, 0.9, id);
+  }
+  if (kmodels.truck) {
+    carAt(g, "truck", -8, -6, 0.2);
+    carAt(g, "truck", -20, 8, -0.3);
+  }
+  // Bohdan's crate next to John (until he hands over the magazine)
+  // the headquarters is a building of its own (POI "hq", a Kenney model with a door, like every character's building)
+  buildGateBlock(g);
+  // driveway from the road (x = -96 local) to the gate, with white edge lines, and two parked cars outside
+  {
+    const L = BDRV[1] - BDRV[0],
+      cx = (BDRV[0] + BDRV[1]) / 2,
+      mat = (c) =>
+        new THREE.MeshLambertMaterial({ color: c, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    const a = new THREE.Mesh(new THREE.PlaneGeometry(L, BDRV[2]), mat(0x5b5f6b));
+    a.rotation.x = -Math.PI / 2;
+    a.position.set(cx, 0.03, 0);
+    g.add(a);
+    for (const s of [-1, 1]) {
+      const e = new THREE.Mesh(new THREE.PlaneGeometry(L, 0.25), mat(0xe8e8e0));
+      e.rotation.x = -Math.PI / 2;
+      e.position.set(cx, 0.04, s * (BDRV[2] / 2 - 0.5));
+      g.add(e);
+    }
+  }
+  carAt(g, "suv", -72, -8.5, Math.PI / 2);
+  carAt(g, "truck", -80, 8.5, -Math.PI / 2);
+}
+function baseCrate(g) {
+  const id = g.userData.id;
+  {
+    const o = G(),
+      bm = A(o, Cy(0.9, 0.9, 5, 14), 0xff9a30, 0, 2.5, 0, 0xc05a10);
+    bm.material.transparent = true;
+    bm.material.opacity = 0.3;
+    A(o, Bx(1.4, 0.9, 0.9), 0x5a6b3a, 0, 0.45, 0);
+    A(o, Bx(1.42, 0.2, 0.92), 0xffd24a, 0, 0.45, 0, 0x806010);
+    o.position.set(JOHNP[0] + 4, 0, JOHNP[1]);
+    g.add(o);
+    ob(g, JOHNP[0] + 4, JOHNP[1], 1.2, "hqin");
+    g.userData.crate = o;
+  }
+}
+// the headquarters hall: map table, lockers, the flag, John and Bohdan's crate
+function buildBaseIn(g) {
+  hallN(g, "hqin", 14, 10);
+  const O = (x, z, r) => ob(g, x, z, r, "hqin");
+  A(g, Bx(5, 1, 3), 0x5a4a3a, 0, 0.5, 7);
+  A(g, Bx(4.6, 0.05, 2.6), 0x8fae7a, 0, 1.03, 7); // map on the table
+  O(-1.5, 7, 1.6);
+  O(1.5, 7, 1.6);
+  for (const x of [-12, -10.5, -9, 9, 10.5, 12]) {
+    A(g, Bx(1.3, 2.4, 0.8), 0x56604a, x, 1.2, 9.4);
+    O(x, 9.4, 0.8);
+  }
+  for (const z of [-4, 0, 4]) {
+    A(g, Bx(1.4, 1, 1), 0x4a5a3a, -12.6, 0.5, z);
+    O(-12.6, z, 0.9);
+  }
+  A(g, Bx(0.08, 1.6, 2.6), 0x4a6a3a, 13.9, 2.6, 0); // flag on the wall
+  A(g, Bx(3.6, 3, 0.3), 0x4a5a3a, 0, 5.9, -10.4, 0x203010);
+  doorGlass(g, "hqin", "z", -10);
+  (TP.hq = TP.hq || {}).in = rectPad(mkPad(g, 0, -7.4), "z", 0, -9.7, 28, 1.6);
+  if (!MAGTAKEN) baseCrate(g);
+}
+function talkJohn(n) {
+  const N = n.name,
+    BP = POIS.find((p) => p.id == "hqin");
+  if (Q.s < 9)
+    talkLines(N, [
+      "Captain John. This is a military zone, civilian.",
+      "Whatever is in my crates stays in my crates. Move along.",
+    ]);
+  else if (Q.s == 9 && JOHN.s == 0)
+    talkLines(
+      N,
+      [
+        "Bohdan sent you? The old sapper is still alive. Good.",
+        "Yes, the detonation magazine is in that crate. It is the last one we have.",
+        "I will not hand it to somebody who dies on the way back. Show me you can fight.",
+        "Kill twenty brutes, the big ones. Then the crate is yours.",
+      ],
+      () => {
+        JOHN.s = 1;
+        WAR.jb = 0;
+        say("Task: kill 20 brutes for Captain John (0/20)");
+      },
+    );
+  else if (Q.s == 9 && JOHN.s == 1) {
+    if ((WAR.jb || 0) >= 20)
+      talkLines(
+        N,
+        [
+          "Twenty brutes. I watched some of it from the tower. Not bad at all.",
+          "The magazine is yours. Handle it like a newborn, and get it to Bohdan in Diana.",
+        ],
+        () => {
+          JOHN.s = 2;
+          inv.mag = 1;
+          MAGTAKEN = 1;
+          if (BP && BP.g && BP.g.userData.crate) {
+            BP.g.remove(BP.g.userData.crate);
+            BP.g.userData.crate = null;
+          }
+          Q.s = 10;
+          ui();
+          say("Detonation magazine received. Take it to Bohdan in Diana");
+        },
+      );
+    else talkLines(N, ["Brutes so far: " + (WAR.jb || 0) + " of 20. The crate is not going anywhere."]);
+  } else talkLines(N, ["Bohdan builds bombs that do not fail. Go and blow that ship to pieces."]);
+}
+// ---- the base gate is blocked: hard rock rubble outside, an electric fence in the opening (30 damage on touch) ----
+// the rubble breaks only with the rock harvester from Tess (3 hits per boulder); then the switch on the gate pillar cuts the power
+var GBLK = { r: [3, 3, 3], pw: 1, seen: 0 },
+  RHQ = 0; // 1: Tess asked for the harvester materials
+const BLKR = [
+    [-57.2, -3.6, 2.3],
+    [-57.6, 0.2, 2.3],
+    [-57.2, 3.9, 2.3],
+  ],
+  BFX = -53, // fence line (local x), across the gate opening
+  BSW = [-56.2, 5.9], // power switch on the south gate pillar
+  RHN = { wood: 15, stone: 10, crystal: 5 };
+function buildGateBlock(g) {
+  const id = g.userData.id,
+    U = (g.userData.blk = { rocks: [], fob: [], wires: [] });
+  // hard rock: dark basalt with glowing orange veins
+  BLKR.forEach(([x, z, r], i) => {
+    const o = G();
+    const a = A(o, Ic(r), 0x3b414d, 0, r * 0.75, 0);
+    a.scale.set(1, 0.8, 1.1);
+    const b = A(o, Ic(r * 0.6), 0x2f343e, r * 0.5, r * 0.35, -r * 0.4);
+    b.rotation.y = 0.7;
+    for (let k = 0; k < 3; k++) {
+      const v = A(o, Bx(0.12, 0.12, r * 1.4), 0xff7a2a, 0, r * (0.5 + k * 0.25), 0, 0xff5a10);
+      v.rotation.set(0.3 * k, 0.9 * k + i, 0.4);
+    }
+    o.position.set(x, 0, z);
+    o.rotation.y = i * 1.3;
+    g.add(o);
+    obstacles.push({ x: g.position.x + x, z: g.position.z + z, r, c: "poi:" + id });
+    U.rocks.push({ m: o, ob: obstacles[obstacles.length - 1], x: g.position.x + x, z: g.position.z + z });
+  });
+  // electric fence: posts, wires, warning sign
+  for (let z = -BGATE; z <= BGATE + 0.01; z += 2) A(g, Bx(0.2, 2.6, 0.2), 0x55585e, BFX, 1.3, z);
+  for (const y of [0.5, 1.1, 1.7, 2.3]) {
+    const w = A(g, Bx(0.06, 0.06, BGATE * 2), 0x9fe6ff, BFX, y, 0, 0x4ab8ff);
+    U.wires.push(w);
+  }
+  for (let z = -BGATE + 0.5; z < BGATE; z += 1) {
+    obstacles.push({ x: g.position.x + BFX, z: g.position.z + z, r: 0.6, c: "poi:" + id });
+    U.fob.push(obstacles[obstacles.length - 1]);
+  }
+  {
+    const sg = new THREE.Mesh(
+      new THREE.PlaneGeometry(2.2, 0.8),
+      new THREE.MeshBasicMaterial({ map: signTex("DANGER! HIGH VOLTAGE", 512, 120, "#ffd21a", "#1a1a1a") }),
+    );
+    sg.position.set(BFX - 0.15, 1.6, 0);
+    sg.rotation.y = -Math.PI / 2;
+    g.add(sg);
+    U.wires.push(null);
+  }
+  // power switch box
+  const sw = G();
+  A(sw, Bx(0.3, 0.9, 0.7), 0x4a4f58, 0, 1.4, 0);
+  U.lamp = A(sw, Bx(0.12, 0.2, 0.2), 0xff3030, -0.18, 1.75, 0, 0xff2020);
+  sw.position.set(BSW[0], 0, BSW[1]);
+  g.add(sw);
+  blkSync(g);
+}
+// make meshes and collision follow GBLK (also after a load or a debug reset)
+function blkSync(g) {
+  const U = g && g.userData.blk;
+  if (!U) return;
+  U.rocks.forEach((k, i) => {
+    const hp = GBLK.r[i];
+    k.m.visible = hp > 0;
+    k.m.scale.setScalar(0.55 + (0.45 * Math.max(0, hp)) / 3);
+    k.ob.x = hp > 0 ? k.x : 1e9;
+  });
+  const gx = g.position.x;
+  U.fob.forEach((o) => (o.x = GBLK.pw ? gx + BFX : 1e9));
+  for (const w of U.wires) if (w) w.visible = !!GBLK.pw;
+  if (U.lamp) U.lamp.material.color.setHex(GBLK.pw ? 0xff3030 : 0x30ff60), U.lamp.material.emissive && U.lamp.material.emissive.setHex(GBLK.pw ? 0xff2020 : 0x20c040);
+}
+function blkRocksLeft() {
+  return GBLK.r.some((h) => h > 0);
+}
+// melee hit on the rubble or the switch; true when the hit was used here
+function blkHit() {
+  const bp = POIS.find((p) => p.id == "base"),
+    g = bp && bp.g;
+  if (!g || !g.userData.blk) return false;
+  const px = pl.position.x,
+    pz = pl.position.z;
+  if (Math.hypot(px - bp.x, pz - bp.z) > 90) return false;
+  const U = g.userData.blk;
+  for (let i = 0; i < U.rocks.length; i++) {
+    const k = U.rocks[i];
+    if (GBLK.r[i] <= 0 || Math.hypot(px - k.x, pz - k.z) > BLKR[i][2] + 2.2) continue;
+    if (!window.BLKT || performance.now() - window.BLKT > 2500) {
+      window.BLKT = performance.now();
+      say(
+        gear.rh
+          ? "Too hard for the axe. Swap to the rock harvester and hold Hit"
+          : "This rock is too hard for the axe. Tess might have a tool for it",
+      );
+    }
+    return true;
+  }
+  if (GBLK.pw && !blkRocksLeft() && Math.hypot(px - (bp.x + BSW[0]), pz - (bp.z + BSW[1])) < 3) {
+    GBLK.pw = 0;
+    sparks(bp.x + BSW[0], 1.5, bp.z + BSW[1], 0x9fe6ff, 14);
+    blkSync(g);
+    say("Fence power off. The way into the base is open");
+    return true;
+  }
+  return false;
+}
+function blkUpd(dt) {
+  const bp = POIS.find((p) => p.id == "base"),
+    g = bp && bp.g;
+  if (!g || !g.userData.blk || !g.visible) return;
+  const px = pl.position.x,
+    pz = pl.position.z,
+    lx = px - bp.x,
+    lz = pz - bp.z;
+  if (!GBLK.seen && Math.hypot(lx + 58, lz) < 30) {
+    GBLK.seen = 1;
+    say(
+      gear.rh
+        ? "The gate is blocked by hard rock and an electric fence. Crush the rock with the harvester"
+        : "The gate is blocked by hard rock and an electric fence. The axe won't do - ask Tess at the workshop",
+    );
+  }
+  if (GBLK.pw && !blkRocksLeft()) {
+    // rubble already gone (older save): the fence is dead
+    GBLK.pw = 0;
+    blkSync(g);
+  }
+  if (!GBLK.pw) return;
+  const U = g.userData.blk,
+    t = performance.now() * 0.02;
+  for (const w of U.wires) if (w) w.material.emissive && w.material.emissive.setHex(Math.sin(t + w.position.y * 3) > 0.6 ? 0xd8f4ff : 0x2a7ad0);
+  // touching the live fence: 30 damage and a jolt back
+  if (Math.abs(lz) < BGATE + 0.3 && Math.abs(lx - BFX) < 1.25 && !DRIVE) {
+    hurt(30);
+    const s = lx < BFX ? -1 : 1;
+    pl.position.x = bp.x + BFX + s * 1.6;
+    sparks(px, 1.2, pz, 0x9fe6ff, 12);
+    if (!window.BLKZ || performance.now() - window.BLKZ > 2000) {
+      window.BLKZ = performance.now();
+      say("Zap! The fence is live");
+    }
+  }
+}
+// ---- the rock harvester (a weapon slot): works like the crystal collector - press Use and for 45 s (one battery)
+// it takes every ordinary stone you walk over and drills a hard boulder in reach (3 s each); Use again pauses it ----
+const HV = { i: -1, p: 0, sp: 0, c: 0 };
+var HVT = 0,
+  HVON = false,
+  HVF = [],
+  HVGM = null,
+  HVMM = null;
+function harvRock() {
+  // the hard boulder in reach, or -1
+  const bp = POIS.find((p) => p.id == "base"),
+    g = bp && bp.g;
+  if (!g || !g.userData.blk) return -1;
+  const U = g.userData.blk;
+  for (let i = 0; i < U.rocks.length; i++) {
+    const k = U.rocks[i];
+    if (GBLK.r[i] > 0 && Math.hypot(pl.position.x - k.x, pl.position.z - k.z) < BLKR[i][2] + 2.4) return i;
+  }
+  return -1;
+}
+function harvLabel() {
+  if (HVT > 0 && HVON) return harvRock() >= 0 && HV.p > 0 ? "Drill " + Math.round(HV.p * 100) + "%" : Math.ceil(HVT) + "s";
+  return HVT > 0 || inv.batt > 0 ? "Use" : "Empty";
+}
+function harvHit() {
+  if (harvRock() < 0 && !HVON && blkHit()) return; // the fence switch also works with the harvester in hand
+  if (HVT > 0) {
+    cd = 0.3;
+    HVON = !HVON;
+    ui();
+    say(HVON ? "Rock harvester on" : "Rock harvester stopped. " + Math.ceil(HVT) + " s left");
+    return;
+  }
+  if (!(inv.batt > 0)) {
+    cd = 0.25;
+    say("No battery: craft a harvester battery (2 crystals, 2 stone)");
+    cwOpen("c");
+    return;
+  }
+  inv.batt--;
+  HVT = 45;
+  HVON = true;
+  cd = 0.4;
+  ui();
+  say("Rock harvester on for 45 s");
+}
+function harvUpd(dt) {
+  if (GUN.cur != "harv" || !gear.rh) HVON = false;
+  const px = pl.position.x,
+    pz = pl.position.z,
+    dr = TOOLX.harv.userData.drum;
+  // stones flying to the hero
+  for (let i = HVF.length - 1; i >= 0; i--) {
+    const f = HVF[i];
+    f.t += dt;
+    const k = Math.min(1, f.t / f.d),
+      e = k * k * (3 - 2 * k);
+    f.m.position.set(f.x + (px - f.x) * e, f.y + (pl.position.y + 1.1 - f.y) * e + Math.sin(k * Math.PI) * 0.9, f.z + (pz - f.z) * e);
+    f.m.rotation.y += dt * 9;
+    f.m.scale.setScalar(1 - 0.5 * k);
+    if (k >= 1) {
+      scene.remove(f.m);
+      HVF.splice(i, 1);
+      inv.stone += f.g;
+      sparks(px, pl.position.y + 1.1, pz, 0xcfd6dd, 6);
+      ui();
+    }
+  }
+  if (!(HVT > 0 && HVON) || DRIVE || FLYING || INSIDE) {
+    HV.p = Math.max(0, HV.p - dt * 0.2);
+    return;
+  }
+  HVT -= dt;
+  if (dr) dr.rotation.x += dt * 30;
+  if (HVT <= 0) {
+    HVT = 0;
+    HVON = false;
+    say(inv.batt > 0 ? "Rock harvester battery empty. Press Use for the next one (" + inv.batt + ")" : "Rock harvester battery empty");
+    ui();
+  }
+  // ordinary stones: only the ones you walk over or right next to (2.3 m; a stone's collision keeps you 1.5 m away)
+  HV.c -= dt;
+  if (HV.c <= 0) {
+    HV.c = 0.1;
+    for (const n of nodes) {
+      if (n.type != "stone" || n.t > 0 || !n.m.visible) continue;
+      const dx = n.x - px,
+        dz = n.z - pz,
+        d2 = dx * dx + dz * dz;
+      if (d2 > 5.3) continue;
+      n.m.visible = false;
+      nodeTaken(n);
+      n.hp = n.max;
+      if (!HVGM) {
+        HVGM = new THREE.DodecahedronGeometry(0.45, 0);
+        HVMM = new THREE.MeshLambertMaterial({ color: 0x9aa0a8 });
+      }
+      const m = new THREE.Mesh(HVGM, HVMM),
+        y = H(n.x, n.z) + 1;
+      m.position.set(n.x, y, n.z);
+      scene.add(m);
+      HVF.push({ m, x: n.x, y, z: n.z, t: 0, d: 0.35 + Math.sqrt(d2) / 45, g: n.gain });
+      sparks(n.x, 1, n.z, 0xcfd6dd, 6);
+    }
+  }
+  // a hard boulder in reach: drilled through in 3 s of running time
+  const i = harvRock();
+  if (i != HV.i) {
+    HV.i = i;
+    HV.p = 0;
+  }
+  if (i >= 0) {
+    HV.p += dt / 3;
+    HV.sp -= dt;
+    const k = harvKey(i);
+    if (HV.sp <= 0) {
+      HV.sp = 0.12;
+      sparks(k.x, 1 + Math.random(), k.z, 0xffa040, 4);
+    }
+    if (HV.p >= 1) {
+      GBLK.r[i] = 0;
+      inv.stone += 5;
+      HV.p = 0;
+      sparks(k.x, 1.5, k.z, 0xffa040, 18);
+      // the last boulder lay on the fence cable: drilling through it cuts the power, the way in is open
+      if (!blkRocksLeft()) GBLK.pw = 0;
+      say(blkRocksLeft() ? "Boulder drilled through! +5 stone" : "Rubble cleared! +5 stone. The fence cable is cut: the way into the base is open");
+      const bp = POIS.find((p) => p.id == "base");
+      if (bp && bp.g) blkSync(bp.g);
+      ui();
+    }
+  }
+}
+function harvKey(i) {
+  const bp = POIS.find((p) => p.id == "base");
+  return bp.g.userData.blk.rocks[i];
+}
+// Tess builds the rock harvester
+function talkTessRH(n) {
+  if (gear.rh || Q.s < 9) return false;
+  const N = n.name,
+    lack = Object.keys(RHN).filter((k) => (inv[k] || 0) < RHN[k]),
+    need = Object.keys(RHN)
+      .map((k) => RHN[k] + " " + k + " (" + Math.min(inv[k] || 0, RHN[k]) + ")")
+      .join(", ");
+  if (!RHQ) {
+    if (!GBLK.seen && JOHN.s == 0) return false;
+    talkLines(
+      N,
+      [
+        "Hard rock at the base gate? An axe will just bounce off that military granite.",
+        "I have an old rock harvester in the back. It runs on batteries, but the hydraulics are dead.",
+        "Bring me 15 wood, 10 stone and 5 crystals and I will get it running.",
+      ],
+      () => {
+        RHQ = 1;
+        say("Task: bring Tess 15 wood, 10 stone and 5 crystals for the rock harvester");
+      },
+    );
+  } else if (lack.length) talkLines(N, ["For the rock harvester I still need: " + need + "."]);
+  else
+    talkLines(
+      N,
+      [
+        "That's everything. Give me a minute… there. Hydraulics are alive.",
+        "The rock harvester. Just walk over ordinary stones and it swallows them.",
+        "Switch it on and for 45 seconds it swallows every stone you walk over. Hard rock takes about three seconds of that.",
+        "One battery runs it 45 seconds, you can pause it any time. Here is how I make the batteries.",
+      ],
+      () => {
+        for (const k in RHN) inv[k] -= RHN[k];
+        gear.rh = 1;
+        unlock("batt", "Harvester battery");
+        setW("harv");
+        ui();
+        say("Rock harvester received! It is in your weapons (Swap)");
+      },
+    );
+  return true;
 }
 
 // ---- river (with a bridge on the east road), surface-matched trees ----
@@ -10639,6 +11505,7 @@ function buildVillage(g, i, j, ax) {
         const o = PF.lamp();
         o.position.set(ax == "z" ? z : x, 0, ax == "z" ? x : z);
         g.add(o);
+        ob(g, o.position.x, o.position.z, 0.35, g.userData.id); // cars and the hero bump into it
       })();
 }
 function villageEnsure2(px, pz) {
@@ -10789,8 +11656,11 @@ function buildMarket(g0) {
         const o = PF.lamp();
         o.position.set(x, 0, D / 2 + 6);
         g.add(o);
+        O(x, D / 2 + 6, 0.35); // mirrored like the other market obstacles
       })();
   t.out = rectPad(mkPad(g0, 0, -(D / 2 + 4.2)), "z", 0, -(D / 2 + 0.1), W + 2, -1.6);
+  // footprint: the drone and the aliens stay out of the building (the hero walks onto the entrance pad first)
+  if (typeof FPR != "undefined") FPR.push({ g: g0, lx: 0, lz: 0, hx: W / 2, hz: D / 2, id, nh: 1 });
   t.out.userData.oy = 0;
 }
 const MKIN = [18, 12];
@@ -10991,6 +11861,9 @@ const POIS = [
   { id: "plane", x: PLANE.x, z: PLANE.z, r: 14, build: buildPlane },
   { id: "ship", x: SHIP.x, z: SHIP.z, r: 46, build: buildShip },
   { id: "lisne", x: LISNE.x, z: LISNE.z, r: 120, vil: 1, build: buildLisne },
+  { id: "base", x: -400, z: -5040, r: 60, build: buildBase },
+  { id: "hq", x: -385, z: -5070, r: 20, build: (g) => buildExt(g, "hq") },
+  { id: "hqin", x: -400, z: -5200, r: 30, build: buildBaseIn },
   { id: "housein", x: 3000, z: 3000, r: 24, build: buildHouseIn },
   { id: "farm1", x: -330, z: -300, r: 28, build: (g) => buildFarm(g, "farm1") },
   { id: "farm2", x: 150, z: -260, r: 28, build: (g) => buildFarm(g, "farm2") },
@@ -11692,6 +12565,7 @@ const SPT = [
     ["Alien nest", SHIP.x, SHIP.z, 70],
     ["Supermarket", 2000, -40, 60],
     ["Alien ship", 4000, -40, 70],
+    ["Military base", -400, -5040, 80],
   ].map((a) => ({ id: a[0], x: a[1], z: a[2], r: a[3] })),
   FZ = [
     [0, 0],
@@ -11744,6 +12618,10 @@ function ktDone() {
 function warKill(f) {
   if (f.boss) return;
   if (Q.s >= 7) WAR.left = Math.max(Q.s >= 14 ? 0 : 20, WAR.left - 1);
+  if (Q.s == 9 && JOHN.s == 1 && f.type == "brute" && (WAR.jb || 0) < 20) {
+    WAR.jb = (WAR.jb || 0) + 1;
+    say(WAR.jb >= 20 ? "20 brutes! Go back to Captain John at the military base" : "Brutes for John: " + WAR.jb + "/20");
+  }
   if (Q.s == 11 && WAR.kt[f.type] != null && WAR.kt[f.type] < 10) {
     WAR.kt[f.type]++;
     if (WAR.kt[f.type] == 10) say("Enough " + f.type + " tissue");
@@ -12879,13 +13757,13 @@ function drBanner(t) {
     e.id = "drt";
     e.id = "drt";
     e.style.cssText =
-      "position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 6px);transform:translateX(-50%);z-index:7;background:rgba(160,20,20,.85);color:#fff;font:700 22.5px sans-serif;padding:6px 16px;border-radius:12px;display:none;pointer-events:none;white-space:nowrap";
+      "position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 10px);transform:translateX(-50%);z-index:7;background:rgba(160,20,20,.85);color:#fff;font:700 22.5px/50px sans-serif;height:50px;box-sizing:border-box;padding:0 16px;border-radius:14px;display:none;pointer-events:none;white-space:nowrap";
     document.body.appendChild(e);
   }
   if (t) {
     e.textContent = t;
     const c = document.getElementById("crt");
-    e.style.top = "calc(env(safe-area-inset-top,0px) + " + (c && c.style.display != "none" ? 52 : 6) + "px)";
+    e.style.top = "calc(env(safe-area-inset-top,0px) + " + (c && c.style.display != "none" ? 66 : 10) + "px)";
     e.style.display = "block";
   } else e.style.display = "none";
 }
@@ -12904,6 +13782,20 @@ function droneKill() {
   DR.leave = 0;
 }
 function droneAvoid(p) {
+  // buildings: out of every footprint with 3 m to spare (it flies round them, never into them)
+  if (typeof FPR != "undefined")
+    for (const r of FPR) {
+      if (!r.g.parent) continue;
+      const cx = r.g.position.x + r.lx,
+        cz = r.g.position.z + r.lz,
+        ex = r.hx + 3,
+        ez = r.hz + 3,
+        qx = p.x - cx,
+        qz = p.z - cz;
+      if (Math.abs(qx) >= ex || Math.abs(qz) >= ez) continue;
+      if (ex - Math.abs(qx) < ez - Math.abs(qz)) p.x = cx + Math.sign(qx || 1) * ex;
+      else p.z = cz + Math.sign(qz || 1) * ez;
+    }
   for (let it = 0; it < 2; it++)
     for (const o of obstacles) {
       if (o.n || o.v || o.r < 1.4 || obI(o, p.x, p.z)) continue;
@@ -13429,10 +14321,16 @@ function storyUpd(dt) {
   endgameUpd(dt);
   rvUpd(dt);
   magUpd(dt);
+  blkUpd(dt);
+  harvUpd(dt);
   dispUpd();
   let pb1 = 0;
   for (const p of POIS) {
-    const d = Math.hypot(p.x - px, p.z - pz);
+    let d = Math.hypot(p.x - px, p.z - pz);
+    // a building and its interior hall are built together: the entrance pad and the exit pad both have to exist
+    // (the hall can lie a few hundred metres away, e.g. the supermarket's)
+    if (p.pair === undefined) p.pair = POIS.find((q) => q !== p && (q.id == p.id + "in" || p.id == q.id + "in")) || null;
+    if (p.pair && !FLYING) d = Math.min(d, Math.hypot(p.pair.x - px, p.pair.z - pz));
     if (p.dead && p.fp) {
       p.fp.visible = false;
       if (p.fp.parent) p.fp.parent.remove(p.fp);
@@ -13487,6 +14385,7 @@ function storyUpd(dt) {
       d < (FLYING ? 640 : 150) &&
       !p.g &&
       !p.dead &&
+      !(FLYING && /in$/.test(p.id)) && // interior halls are useless from the plane: not built in flight (no stutter)
       !(pb1 && !/in$/.test(p.id)) &&
       (kleft <= 0 || !kl || performance.now() - KT0 > 30000)
     ) {
@@ -13496,6 +14395,7 @@ function storyUpd(dt) {
       p.g.userData.id = p.id;
       scene.add(p.g);
       p.build(p.g);
+      carsClear("poi:" + p.id);
       furnish(p.g);
       dressExt(p.g);
       addMeds(p.g);
@@ -13508,6 +14408,11 @@ function storyUpd(dt) {
       }
     } else if (d > (FLYING ? 840 : 190) && p.g) {
       scene.remove(p.g);
+      // its building footprints go too (else the list grows on every drive and the aliens' pathing slows down)
+      if (typeof FPR != "undefined") {
+        const og = p.g;
+        for (let i = FPR.length - 1; i >= 0; i--) if (FPR[i].g === og) FPR.splice(i, 1);
+      }
       p.g = null;
       for (let i = VEH.length - 1; i >= 0; i--)
         if (VEH[i].c == "poi:" + p.id) {
@@ -13549,6 +14454,15 @@ function storyUpd(dt) {
     n.m.position.y = ni ? UG : 0;
     if (d < 12) n.m.rotation.y = Math.atan2(dx, dz);
     n.m.rotation.z = Math.sin(T * 1.5 + n.z) * 0.04;
+    // Dr. Mira treats the hero who comes up to her: full health, bleeding stopped (again after 20 s at the earliest)
+    if (n.id == "mira" && sameW && d < 3.5 && !DYING && (hp < MAXHP || bleed) && T - (window.MIRAT || -99) > 20) {
+      window.MIRAT = T;
+      hp = MAXHP;
+      bleed = false;
+      sparks(px, 1.4, pz, 0x7dffb0, 12);
+      say("Dr. Mira patched you up: health restored");
+      ui();
+    }
     if (d < nd && sameW) {
       nd = d;
       near = n;
@@ -13630,7 +14544,9 @@ function storyUpd(dt) {
                             ? magLabel()
                             : GUN.cur == "mine"
                               ? mineLabel()
-                              : "Hit",
+                              : GUN.cur == "harv"
+                                ? harvLabel()
+                                : "Hit",
       hb = $("hit");
     if (FLYING) {
       // spray button: label + tank percent, and a ring around it that empties with the tank
@@ -13653,13 +14569,14 @@ function storyUpd(dt) {
         if (L == "Fire") sx = " x" + (shipC ? gear.bomb : inv.rkt || 0);
         else if (L == "Plant") sx = " x" + (gear.bomb || 0);
         else if (L == "Use" && GUN.cur == "magnet") sx = " x" + (inv.magc || 0);
+        else if (L == "Use" && GUN.cur == "harv" && !(HVT > 0)) sx = " x" + (inv.batt || 0);
         else if (L == "Hit" && GUN.cur == "pistol") sx = " x" + GUN.ammo;
         else if (L == "Hit" && GUN.cur == "shotgun") sx = " x" + GUN.shells;
         else if (L == "Hit" && GUN.cur == "rifle") sx = " x" + GUN.rammo;
       }
       hb.textContent = L + sx;
     }
-    hb.classList.toggle("mg", GUN.cur == "magnet" && L == magLabel() && !FLYING && !DRIVE);
+    hb.classList.toggle("mg", ((GUN.cur == "magnet" && L == magLabel()) || (GUN.cur == "harv" && L == harvLabel())) && !FLYING && !DRIVE);
     hb.classList.toggle("mo", GUN.cur == "mine" && L == mineLabel() && !FLYING && !DRIVE);
     if (
       !FLYING &&
@@ -13758,6 +14675,7 @@ function storyUpd(dt) {
       (LASTHIT.I ? " interior" : "") +
       "</span>";
   $("cmp").innerHTML = "";
+  tdirUpd();
   if (nestCore) nestCore.scale.setScalar(1 + Math.sin(T * 3) * 0.08);
 }
 
@@ -14501,6 +15419,15 @@ function poiFar0(p) {
         }
         if (hr() < 0.5) hr();
       }
+  } else if (id == "base") {
+    // same plan as buildBase: walls, buildings, watchtowers
+    for (const [x0, z0, x1, z1] of BWALLS) {
+      const L = Math.hypot(x1 - x0, z1 - z0);
+      z0 == z1 ? box(L + 0.6, BWALLH, 0.6, (x0 + x1) / 2, (z0 + z1) / 2, 0x8e8f86) : box(0.6, BWALLH, L + 0.6, (x0 + x1) / 2, (z0 + z1) / 2, 0x8e8f86);
+    }
+    for (const [w, h, d, x, z, c] of BASEPLAN) box(w + 0.6, h + 0.4, d + 0.6, x, z, c);
+    for (const [x, z] of BTOWERS) box(3.6, 9.5, 3.6, x, z, 0x5a4a3a);
+    box(BDRV[1] - BDRV[0], 0.06, BDRV[2], (BDRV[0] + BDRV[1]) / 2, 0, 0x737991); // driveway, flight road colour
   } else if (id == "market") {
     box(37, 17.5, 23, 0, 0, 0xb8a090);
     box(16, 6, 16, 40, 10, 0xa89888);
@@ -14727,6 +15654,7 @@ function kenney() {
         aid: ["blocky-p"],
         rex: ["blocky-m"],
         sapper: ["blocky-b"],
+        john: ["blocky-f", "blocky-a"],
       };
       for (const n of NPCS) {
         try {
@@ -14839,7 +15767,10 @@ function saveGame(dead) {
           : 0,
       ),
       Q: Q.s == 13 ? 12 : Q.s == 15 ? 14 : Q.s,
-      WAR: { left: WAR.left, kt: WAR.kt },
+      WAR: { left: WAR.left, kt: WAR.kt, jb: WAR.jb || 0 },
+      JOHN: JOHN.s,
+      GBLK: { r: GBLK.r.slice(), pw: GBLK.pw, seen: GBLK.seen },
+      RHQ,
       inv: { ...inv },
       gear: { ...gear },
       GUN: { ...GUN },
@@ -14924,6 +15855,7 @@ function applySave(s) {
     if (s.WAR) {
       WAR.left = s.WAR.left;
       Object.assign(WAR.kt, s.WAR.kt);
+      WAR.jb = s.WAR.jb || 0;
     } else if (Q.s >= 13) Q.s = 14;
     if (s.gear && s.gear.cannon && !s.gear.bomb) gear.bomb = 1;
     if (Q.s >= 7) {
@@ -14954,6 +15886,15 @@ function applySave(s) {
     Object.assign(MEDTAKEN, s.MEDTAKEN);
     Object.assign(HTAKEN, s.HTAKEN);
     MAGTAKEN = s.MAGTAKEN;
+    if (s.JOHN != null) JOHN.s = s.JOHN;
+    else if (Q.s >= 10) JOHN.s = 2;
+    if (s.GBLK) Object.assign(GBLK, s.GBLK);
+    else if (Q.s >= 10) GBLK = { r: [0, 0, 0], pw: 0, seen: 1 };
+    RHQ = s.RHQ || 0;
+    {
+      const bp = POIS.find((p) => p.id == "base");
+      if (bp && bp.g) blkSync(bp.g);
+    }
     MAGT = s.MAGT > 0 ? s.MAGT : 0;
     MAGON = false;
     if (s.FLY && s.FLY.cells) {
@@ -15152,8 +16093,14 @@ function setDBig(v, sync) {
   setSave();
   sync();
 }
+// render pixel ratio: in the plane it never goes below 50% of the full device resolution
+function pxRatio(fly) {
+  const dm = Math.min(devicePixelRatio, 3);
+  if (QLOW) return AQS;
+  return fly ? Math.max(AQS, 0.5 * dm) : AQS * dm;
+}
 function applyQ() {
-  ren.setPixelRatio(AQS * (QLOW || FLYING ? 1 : Math.min(devicePixelRatio, 3)));
+  ren.setPixelRatio(pxRatio(FLYING));
   ren.setSize(innerWidth, innerHeight);
 }
 function peekSave() {
@@ -15475,6 +16422,83 @@ function dirTag(x, z) {
     ".dr{display:inline-block;margin-left:6px;opacity:.9;font-size:.86em;white-space:nowrap;color:#9fe3ff}";
   document.head.appendChild(st);
 })();
+// ---- active task: chosen with the target button in the Tasks tab; its direction is shown at the top centre ----
+var ACTV = "story";
+function storyTarget() {
+  const names = ["Find the axe"].concat(MSTAGE),
+    idx = gear.pipe ? Math.min(names.length - 1, Q.s + 1) : 0;
+  let x = null,
+    z = null;
+  if (Q.s == 9 && gear.pipe) {
+    // Get the detonator: always towards Captain John
+    x = -385; // the headquarters door at the military base
+    z = -5062;
+  } else {
+    const o = obj();
+    if (o && o[1] != null) (x = o[1]), (z = o[2]);
+  }
+  return { id: "story", n: names[idx], x, z };
+}
+// every open task that has a place to go to
+function taskTargets() {
+  const L = [storyTarget()],
+    U = window.UNL;
+  if (Q.s == 3 && gear.pipe) {
+    const PN = { aid: "Vaccinate Aid", oleg: "Vaccinate Oleg", tess: "Vaccinate Tess" },
+      VP = { aid: [496, 48], oleg: [0, 1017], tess: [-83, -40] };
+    for (const k in PN) if (!VAC[k]) L.push({ id: "vac_" + k, n: PN[k], x: VP[k][0], z: VP[k][1] });
+  }
+  if (U.t_drone == 2 && !U.energy) L.push({ id: "energy", n: "Supermarket", x: 2000, z: -40 });
+  for (const id of ["pistol", "shotgun", "rifle"])
+    if (U["t_" + id] && !gear[id]) L.push({ id: "arm_" + id, n: "Armory: " + id, x: 496, z: 48 });
+  if (U.t_rocket && !U.rktTaken && !gear.launcher) L.push({ id: "rocket", n: "Rocket launcher", x: 496, z: 48 });
+  if (Q.s == 6 && FLY.cells) for (const t of sprayOrd()) if (!FLY.cells.has(t.id)) L.push({ id: "spray_" + t.id, n: "Spray " + t.id, x: t.x, z: t.z });
+  return L;
+}
+function activeTarget() {
+  const L = taskTargets();
+  return L.find((q) => q.id == ACTV) || L[0];
+}
+function tgB(id) {
+  return '<button class="tg' + (ACTV == id ? " on" : "") + '" data-a="' + id + '" title="Make active">\u{1F3AF}</button>';
+}
+(function () {
+  const st = document.createElement("style");
+  st.textContent =
+    ".tk{position:relative;padding-right:62px!important}.tg{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:46px;height:40px;border-radius:10px;border:2px solid #ffcf5a55;background:#ffffff10;font-size:20px;line-height:1;opacity:.75;text-decoration:none}" +
+    ".tg.on{background:#ffcf5a;border-color:#ffcf5a;opacity:1}.tk.d .tg{display:none}" +
+    "#hmode{align-items:center;gap:5px;font:700 18px/34px system-ui,sans-serif;color:#fff;white-space:nowrap;text-shadow:0 1px 3px #000c}#hmode svg{display:block}#hmode i{font-style:normal}";
+  document.head.appendChild(st);
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest && e.target.closest(".tg");
+    if (!b) return;
+    e.stopPropagation();
+    ACTV = b.dataset.a;
+    const a = activeTarget();
+    say("Active task: " + (a ? a.n : ""));
+    cwTab("t");
+  });
+})();
+// in the health panel after the number: the mode icon - car + condition, plane + altitude (nothing on foot)
+const ICAR =
+    '<svg width="34" height="22" viewBox="0 0 34 22"><path d="M3 15v-4l3-1 4-6h13l5 6 3 1v4h-3a3 3 0 0 1-6 0H12a3 3 0 0 1-6 0z" fill="#6cc8ff" stroke="#0d2a44" stroke-width="1.6" stroke-linejoin="round"/><path d="M11 9l3-4h4v4zm9 0V5h2.5l3 4z" fill="#d8f1ff" stroke="#0d2a44" stroke-width="1.2" stroke-linejoin="round"/><circle cx="9" cy="16" r="2.4" fill="#1a2f44" stroke="#0d2a44"/><circle cx="25" cy="16" r="2.4" fill="#1a2f44" stroke="#0d2a44"/></svg>',
+  IPLANE =
+    '<svg width="34" height="26" viewBox="0 0 34 26"><path d="M17 2c1.4 0 2 1.4 2 3v5l12 6v3l-12-3v5l3 2v2l-5-1-5 1v-2l3-2v-5L3 19v-3l12-6V5c0-1.6.6-3 2-3z" fill="#6cc8ff" stroke="#0d2a44" stroke-width="1.6" stroke-linejoin="round"/></svg>';
+function tdirUpd() {
+  const md = $("hmode");
+  if (!md) return;
+  const m =
+    FLYING && FLY.m
+      ? IPLANE + "<i>" + Math.round(Math.max(0, FLY.alt || 0)) + " m</i>"
+      : DRIVE && VAN
+        ? ICAR + "<i>" + Math.round((VAN.hp ?? 1) * 100) + "%</i>"
+        : "";
+  if (md._h !== m) {
+    md._h = m;
+    md.innerHTML = m;
+    md.style.display = m ? "flex" : "none";
+  }
+}
 function cwTab(t) {
   const b = $("cw-body");
   craftHome();
@@ -15489,8 +16513,16 @@ function cwTab(t) {
       (o && o[0] ? o[0] : "Survive") +
       (o ? "<div>" + dirTag(o[1], o[2]) + "</div>" : "") +
       "</div>";
+    const stg = storyTarget();
     for (let i = 0; i < names.length && i <= idx; i++)
-      s += '<div class="tk ' + (i < idx ? "d" : "c") + '">' + (i < idx ? "✓ " : "▶ ") + names[i] + "</div>";
+      s +=
+        '<div class="tk ' +
+        (i < idx ? "d" : "c") +
+        '">' +
+        (i < idx ? "✓ " : "▶ ") +
+        names[i] +
+        (i == idx && stg.x != null ? dirTag(stg.x, stg.z) + tgB("story") : "") +
+        "</div>";
     if (Q.s == 3 && gear.pipe) {
       const PN = { aid: "Aid at the armory", oleg: "Oleg at the biolab", tess: "Tess at the workshop" },
         VP = { aid: [496, 48], oleg: [0, 1017], tess: [-83, -40] };
@@ -15504,7 +16536,7 @@ function cwTab(t) {
           (dn ? "✓ " : first ? "▶ " : "○ ") +
           "Vaccinate " +
           PN[k] +
-          (dn ? "" : dirTag(VP[k][0], VP[k][1])) +
+          (dn ? "" : dirTag(VP[k][0], VP[k][1]) + tgB("vac_" + k)) +
           "</div>";
         if (!dn) first = 0;
       }
@@ -15522,7 +16554,7 @@ function cwTab(t) {
         '<div class="tk d">✓ Drone drill: hid from the drone</div>' +
         (window.UNL.energy
           ? '<div class="tk d">✓ Supermarket: energy drink recipe</div>'
-          : '<div class="tk c">▶ Visit the supermarket: energy drink recipe' + dirTag(2000, -40) + "</div>");
+          : '<div class="tk c">▶ Visit the supermarket: energy drink recipe' + dirTag(2000, -40) + tgB("energy") + "</div>");
     for (const id of ["pistol", "shotgun", "rifle"]) {
       if (!window.UNL["t_" + id]) continue;
       const r = rec.find((q) => q.id == id);
@@ -15533,6 +16565,7 @@ function cwTab(t) {
           " for the " +
           r.n.toLowerCase() +
           dirTag(496, 48) +
+          tgB("arm_" + id) +
           "</div>";
     }
     if (window.UNL.t_rocket && !window.UNL.rktTaken && !gear.launcher)
@@ -15541,6 +16574,7 @@ function cwTab(t) {
         Math.min(100, inv.crystal) +
         "/100)" +
         dirTag(496, 48) +
+        tgB("rocket") +
         "</div>";
     if (tankTask()) s += '<div class="tk c">▶ Craft a spray canister: ' + tankNeed() + "</div>";
     if (Q.s == 6 && FLY.cells) {
@@ -15553,7 +16587,7 @@ function cwTab(t) {
           (FLY.cells.has(t.id) ? "✓ " : t === nt ? "▶ " : "○ ") +
           "Spray " +
           t.id +
-          (FLY.cells.has(t.id) ? "" : dirTag(t.x, t.z)) +
+          (FLY.cells.has(t.id) ? "" : dirTag(t.x, t.z) + tgB("spray_" + t.id)) +
           "</div>";
     }
     {
@@ -15646,6 +16680,8 @@ function cwTab(t) {
       ["\u{1F489}", "Vaccine doses", inv.dose || 0],
       [wI("medkit", "\u{1FA79}"), "Medkits", MED || 0],
     ];
+    if (gear.rh) R.push(["\u{26CF}", "Rock harvester", 1]);
+    if (inv.batt > 0) R.push(["\u{1F50B}", "Harvester battery", inv.batt]);
     if (GUN.pistol) R.push([wI("ammo", "\u{1F52B}"), "Pistol ammo", GUN.ammo]);
     if (GUN.shotgun) R.push([wI("shells", "\u{1F4A5}"), "Shells", GUN.shells]);
     if (GUN.rifle) R.push([wI("rammo", "\u{1F3AF}"), "Rifle ammo", GUN.rammo]);
@@ -16443,6 +17479,11 @@ function nearEndP() {
 // after the win the named characters leave their buildings and stand outside the door, on the street,
 // each with a long rambling chat about everything except the war
 const ENDTALK = {
+  john: [
+    "Twenty brutes. You know how many I counted when I took this base? Three. And I locked myself in the depot for a week.",
+    "Ate canned peaches every day. Peaches for breakfast, peaches for lunch, peaches as a reward for not dying.",
+    "Now the war is over and I cannot look at a peach. That is how they get you. Not with claws. With fruit.",
+  ],
   mira: [
     "You know what I missed most? Not people. Not the sun. Bad coffee. The machine on the third floor.",
     "It made coffee that tasted like a wet cardboard box that had read a sad book. Every morning. For six years.",

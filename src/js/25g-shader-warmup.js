@@ -40,6 +40,8 @@ function shWarm() {
         put(new THREE.MeshLambertMaterial({ side, transparent: tr }));
         put(new THREE.MeshLambertMaterial({ side, transparent: tr, vertexColors: true }), vc);
       }
+    tmp.push(fgMat()); // the flight ground and its notes about the fields
+    put(FGM.mat);
     impAll(); // the pictures of the far houses
     // far mockups of a few kinds of places (what the plane shows from afar)
     const kinds = new Set();

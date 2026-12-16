@@ -17,7 +17,7 @@ Published as claude.ai artifact slug `7910a6fc-c3a0-4c1e-8f2c-8eb72bd895de`: pub
 `index.html` from the repo root (get the live version first for base_version).
 
 ## Map of the code (where to look)
-- `00-core` state, helpers, ground material + flight ground shader (GMAT), floorCol (walking ground colour)
+- `00-core` state, helpers, ground material (GMAT), floorCol (walking ground colour)
 - `01-prefabs` crafting recipes (`rec`), enemy AI main loop, camera, HUD message (`msgT`)
 - `02-world-chunks` chunk streaming (CHQ, chunkScan, streamMore), culling (`cull`), decor
 - `03-story-and-pois` story stages (`Q.s`), tasks text, POIs; `03z-interior-look` interior walls/floors/beams
@@ -30,7 +30,7 @@ Published as claude.ai artifact slug `7910a6fc-c3a0-4c1e-8f2c-8eb72bd895de`: pub
 - `20-plane-and-vaccine` flight, bosses (`bossDown`), rockets (`rocketBlast`, `rktUpd`)
 - `21-drone`, `22-alien-ship`, `24-lisne-village` (per-frame updates list), `25-models-and-textures`
 - `25a` juice, `25b` audio, `25c` blob shadows, `25d` time/rain, `25e` profiler + stats dump (WS, PROF), jerk tracker (JRK), flight jerk test (JT),
-  `25f` laser, `25g` shader warm-up, `25h-people` killing people (PKILL, max 50), car hits on people, `25i-impostors` pictures of far houses for the flight (IMP)
+  `25f` laser, `25g` shader warm-up, `25h-people` killing people (PKILL, max 50), car hits on people, `25i-impostors` pictures of far houses for the flight (IMP), `25j-flight-ground` field shader (FGM)
 - `26-autosave-and-ui` save/load (`saveGame`), tasks tab; `27-endgame` capsules (POD), freed people; `99-start` loop
 
 Use `grep -n` to find a function instead of reading whole files: they are long.

@@ -770,7 +770,7 @@ function wsBreakOut(R) {
 let WSB = [],
   WSBT = 0;
 // the short report: only the lines that usually matter (~15); the full one is a separate Debug button
-const WSHORT = ["CAR", "STEER", "JERK", "  1 ", "  2 ", "  3 ", "  4 ", "  5 ", "  6 ", "FPS", "JS update", "  JS by function", "  worst frame", "  black-flash", "Draw calls", "Geometries",
+const WSHORT = ["WHERE", "CAR", "STEER", "JERK", "  1 ", "  2 ", "  3 ", "  4 ", "  5 ", "  6 ", "FPS", "JS update", "  JS by function", "  worst frame", "  black-flash", "Draw calls", "Geometries",
   "Scene objects", "Chunks", "Enemies:", "JS heap", "Resolution", "Errors:", "Position", "Mode"];
 function wsCopy(full0) {
   let t = WS.box && WS.box.textContent;
@@ -839,6 +839,7 @@ function wsShow() {
         Math.round((VAN.hp ?? 1) * 100) +
         "%)"
       : "CAR: not driving",
+    whereTxt(),
     steerTxt(),
     jerkTxt(),
     "JERK TEST RESULT: " + (JT.last || "not run yet"),

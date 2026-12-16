@@ -5,7 +5,7 @@ The code in src/js/*.js is ONE script split into numbered files; they are concat
 file-name order (so top-level const/let/function declarations are shared, as before).
 The models in assets/models/*.glb are embedded as base64 in place of "@@MODELS@@"
 (order from assets/models/order.json)."""
-import base64, glob, json, os, re, shutil, subprocess, sys, tempfile
+import base64, glob, hashlib, json, os, re, shutil, subprocess, sys, tempfile
 root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 P = lambda *a: os.path.join(root, *a)
 order = json.load(open(P('assets', 'models', 'order.json')))
@@ -41,6 +41,9 @@ if shutil.which('node'):
     os.unlink(t.name)
     if r.returncode:
         sys.exit('build stopped: syntax error\n' + r.stderr[-1500:])
+# the build's own short code (from the sources), shown in the stats dump
+assert game.count('@@BUILD@@') == 1
+game = game.replace('@@BUILD@@', hashlib.sha256(game.encode()).hexdigest()[:6])
 assert game.count('"@@MODELS@@"') == 1
 game = game.replace('"@@MODELS@@"', models)
 html = open(P('src', 'index.template.html'), encoding='utf-8').read().replace('/*@GAME@*/', game)

@@ -1195,7 +1195,7 @@ function wsBreakOut(R) {
 let WSB = [],
   WSBT = 0;
 // the short report: only the lines that usually matter (~15); the full one is a separate Debug button
-const WSHORT = ["CAR", "STEER", "JERK", "  1 ", "  2 ", "  3 ", "  4 ", "  5 ", "  6 ", "FPS", "JS update", "  JS by function", "  worst frame", "  black-flash", "Draw calls", "Geometries",
+const WSHORT = ["WHERE", "CAR", "STEER", "JERK", "  1 ", "  2 ", "  3 ", "  4 ", "  5 ", "  6 ", "FPS", "JS update", "  JS by function", "  worst frame", "  black-flash", "Draw calls", "Geometries",
   "Scene objects", "Chunks", "Enemies:", "JS heap", "Resolution", "Errors:", "Position", "Mode"];
 function wsCopy(full0) {
   let t = WS.box && WS.box.textContent;
@@ -1264,6 +1264,7 @@ function wsShow() {
         Math.round((VAN.hp ?? 1) * 100) +
         "%)"
       : "CAR: not driving",
+    whereTxt(),
     steerTxt(),
     jerkTxt(),
     "JERK TEST RESULT: " + (JT.last || "not run yet"),
@@ -19472,6 +19473,15 @@ function jerkUpd(dt, dtRaw) {
   if (J.log.length > 8) J.log.shift();
   const n = performance.now();
   if (WS.auto && !JT.on && n > JT.hold && WS.aw && n >= WS.aw.next && !document.hidden) watchCopy(n, "jerk: " + mode + " " + why);
+}
+// where the game runs and which build it is: inside the claude.ai page a finger on the screen makes frames late, in a
+// tab of its own it does not
+function whereTxt() {
+  let h = "";
+  try {
+    h = location.host || location.protocol;
+  } catch (e) {}
+  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build 2ac3a0";
 }
 function steerTxt() {
   const st = Math.min(1, Math.hypot(jx, jz));

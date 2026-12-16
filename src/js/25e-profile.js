@@ -229,6 +229,15 @@ function jerkUpd(dt, dtRaw) {
   const n = performance.now();
   if (WS.auto && !JT.on && n > JT.hold && WS.aw && n >= WS.aw.next && !document.hidden) watchCopy(n, "jerk: " + mode + " " + why);
 }
+// where the game runs and which build it is: inside the claude.ai page a finger on the screen makes frames late, in a
+// tab of its own it does not
+function whereTxt() {
+  let h = "";
+  try {
+    h = location.host || location.protocol;
+  } catch (e) {}
+  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build @@BUILD@@";
+}
 function steerTxt() {
   const st = Math.min(1, Math.hypot(jx, jz));
   return (

@@ -193,17 +193,18 @@ function storyUpd(dt) {
       }
     }
     if (
-      d < (FLYING ? 640 : 150) &&
+      d < (FLYING ? 640 : /^park/.test(p.id) ? 230 : 150) && // (a park is built in pieces: start earlier)
       !p.g &&
       !p.dead &&
       !(JT.on && JT.still) && // jerk test: nothing is loaded
       !(FLYING && /in$/.test(p.id)) && // interior halls are useless from the plane: not built in flight (no stutter)
+      !(DRIVE && VAN && Math.abs(VAN.v) > 3 && /in$/.test(p.id)) && // nor from a moving car: built once it slows down
       !(pb1 && !/in$/.test(p.id)) &&
       (kleft <= 0 || !kl || performance.now() - KT0 > 30000)
     ) {
       pb1 = 1;
       poiBuild(p, d);
-    } else if (d > (FLYING ? 840 : 190) && p.g && !(JT.on && JT.still)) {
+    } else if (d > (FLYING ? 840 : /^park/.test(p.id) ? 270 : 190) && p.g && !(JT.on && JT.still)) {
       poiUnload(p);
     }
   }

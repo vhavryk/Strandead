@@ -32,9 +32,11 @@ function parkSign(g, id, dz) {
   ob(g, x + 2.5, z, 0.3, id);
 }
 function buildPark(g, id, dz, k) {
-  // in flight a park is built piece by piece over the next frames (ypPump), in the same order: all at once it was a
-  // 60 ms frame on the phone. It is built 640 m away and shown from ~380 m, so it is complete before it is seen.
-  const later = FLYING ? (f) => YPF.push([g, f]) : (f) => f();
+  // from far away a park is built piece by piece over the next frames (ypPump), in the same order: all at once it was a
+  // 60 ms frame on the phone. In flight it is built 640 m away and shown from ~380 m (car and foot: 230 and 176 m), so it is complete before it is seen.
+  // Close to it (out of a house in the park, a loaded game) it is built at once.
+  const far = FLYING || Math.hypot(g.position.x - pl.position.x, g.position.z - pl.position.z) > 180,
+    later = far ? (f) => YPF.push([g, f]) : (f) => f();
   later(() => parkSign(g, id, dz));
   const FP = (o) => {
       o.userData.by = o.position.y;
@@ -192,5 +194,5 @@ function buildPark(g, id, dz, k) {
         if (!onRoad(gx + cx, gz + cz)) carAt(g, cn, cx, cz, sx ? Math.PI / 2 : 0);
       }
     });
-  if (FLYING) later(() => carsClear("poi:" + id)); // (poiBuild ran it before these cars existed)
+  if (far) later(() => carsClear("poi:" + id)); // (poiBuild ran it before these cars existed)
 }

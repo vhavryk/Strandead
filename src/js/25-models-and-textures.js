@@ -707,6 +707,8 @@ function poiFar(p) {
     }
     const im = impMesh(L);
     if (im) g.add(im);
+    // the picture is as good as the real thing down to 300 m, except for towers (too big for their 64 pixels)
+    g.userData.imp = L.length > 0 && L.every((q) => q[2] < 40);
   }
   return g;
 }

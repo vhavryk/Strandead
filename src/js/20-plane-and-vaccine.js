@@ -949,6 +949,7 @@ function flyFxShow(on) {
   FXON = on;
   for (const o of [FSH, FSKY, FWS]) if (o) o.visible = on;
   if (FCL) for (const c of FCL) c.visible = on;
+  ftShow(on);
 }
 function flyFxOff() {
   if (!FSH) {
@@ -1022,6 +1023,7 @@ function cloudsGround() {
 }
 function flyFx() {
   impUpd();
+  ftUpd();
   if (!FSH) flyFxInit();
   // the haze colour follows the time of day and rain (25d-time-and-rain.js) in flight too
   {

@@ -355,7 +355,7 @@ function pxRatio(fly) {
   const dm = Math.min(devicePixelRatio, 3);
   // Low quality: 1 device pixel per CSS pixel on the ground (adaptive), 75% of that in the plane
   if (QLOW) return fly ? 0.75 * Math.min(dm, 1) : AQS;
-  // flight: a fixed 65% of the full resolution (75% was too much: 50 FPS);
+  // flight: a fixed 65% of the full resolution (the user's choice; 80% also held 64 FPS);
   // no adaptive steps in the air
   return (fly ? Math.min(dm, Math.max(1, dm * (JT.on && JT.hi ? 0.8 : 0.65))) : AQS * dm) * (JT.on && JT.low ? 0.5 : 1);
 }

@@ -167,7 +167,23 @@ function pickTree(x, z) {
   if (q.y > 0.55) l = [...NA, ...NA, ...NG, NC[0]];
   else if (q.d > 0.5) l = [...NC, ...NC, NG[2]];
   else l = [...NG, ...NG, NC[0], NC[1]];
-  return l[Math.floor(R() * l.length)];
+  // (picked from the position: the same tree every time, and the plane shows the same one, 25k-flight-trees.js)
+  const v = Math.sin(x * 41.37 + z * 17.93 + 2.1) * 43758.5453;
+  return l[Math.floor((v - Math.floor(v)) * l.length)];
+}
+// the zone's tint (d, y in quarters) as colour; treeTint: of a tree at x, z
+function zoneTint(d, y) {
+  const dd = d / 4,
+    yy = y / 4,
+    r = 1 - dd * 0.45,
+    g = 1 - dd * 0.2,
+    b = 1 - dd * 0.4;
+  return [r + (1 - r) * yy, g + (0.92 - g) * yy, b + (0.45 - b) * yy];
+}
+const _tt = new THREE.Color();
+function treeTint(x, z) {
+  const q = zoneOf(x, z);
+  return _tt.setRGB(...zoneTint(Math.round(q.d * 4), Math.round(q.y * 4))).getHex();
 }
 const TINTC = new Map();
 function tintObj(o, x, z) {
@@ -184,15 +200,8 @@ function tintObj(o, x, z) {
       let t = TINTC.get(key);
       if (!t) {
         t = mt.clone();
-        const dd = d / 4,
-          yy = y / 4;
-        let r = 1 - dd * 0.45,
-          g = 1 - dd * 0.2,
-          b = 1 - dd * 0.4;
-        r = r + (1 - r) * yy;
-        g = g + (0.92 - g) * yy;
-        b = b + (0.45 - b) * yy;
-        t.color.setRGB(r, g, b);
+        const yy = y / 4;
+        t.color.setRGB(...zoneTint(d, y));
         if (t.emissive) t.emissive.setRGB(0.22 * yy, 0.2 * yy, 0);
         t.needsUpdate = true;
         TINTC.set(key, t);

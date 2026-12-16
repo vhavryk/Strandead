@@ -5,7 +5,7 @@ var SIGNS = true,
   STOPS = false,
   // on: stats are collected from the start (frame times, the per-function timing); nothing is shown on screen,
   // the Debug button copies the report to the clipboard
-  WS = { on: 1, last: 0, fr: [], r: 0, u: 0, t0: 0, box: null, shown: 0 };
+  WS = { on: 1, last: 0, fr: [], r: 0, u: 0, t0: 0, box: null, shown: 0, tg: [], pt: [] };
 const scene = new THREE.Scene();
 // Hidden objects skip the per-frame matrix update: ~4000 of ~5000 scene objects are far trees, cars and people
 // that are hidden. Only for the main scene's pass right before drawing (UMWS); explicit updateMatrixWorld calls
@@ -134,7 +134,13 @@ const GMAT = new THREE.MeshPhongMaterial({
   vertexColors: true,
   flatShading: true,
   shininess: 0,
+  // the ground is drawn after the houses and roads (GORD), so its pixels under them are skipped by the depth test; the
+  // small offset keeps it behind things that lie exactly on it
+  polygonOffset: true,
+  polygonOffsetFactor: 1,
+  polygonOffsetUnits: 1,
 });
+let GORD = 0.5; // renderOrder of the ground meshes
 const GFU = { value: 0 },
   // flight: the ground point of each pixel is found by casting the camera ray onto the plane y=0 in the fragment
   // shader (full precision), not from the interpolated world position (phones interpolate it too coarsely, which
@@ -184,7 +190,7 @@ vec3 fieldCol(vec2 p,float fw){
     )
     .replace(
       "#include <color_fragment>",
-      "#include <color_fragment>\nvec3 fFc=vec3(0.);float fRm=1.;\n#ifdef FLYF\nif(uFly>.5){vec2 gp=gndP();fFc=fieldCol(gp,length(fwidth(gp)));fFc=mix(fFc,vec3(.53,.58,.35),.6*smoothstep(1200.,2100.,length(vViewPosition)));fRm=smoothstep(-.02,-.35,vWP.y)*step(-2.,vWP.y);diffuseColor.rgb=mix(fFc*vec3(1.23,1.33,1.38)*diffuse,diffuseColor.rgb,fRm);}\n#endif\n",
+      "#include <color_fragment>\nvec3 fFc=vec3(0.);float fRm=1.;\n#ifdef FLYF\nif(uFly>.5){vec2 gp=gndP();fFc=fieldCol(gp,length(fwidth(gp)));fFc=mix(fFc,vec3(.53,.58,.35),.6*smoothstep(1200.,2100.,length(vViewPosition)));fRm=0.;diffuseColor.rgb=mix(fFc*vec3(1.23,1.33,1.38)*diffuse,diffuseColor.rgb,fRm);}\n#endif\n",
     )
     .replace(
       "#include <tonemapping_fragment>",

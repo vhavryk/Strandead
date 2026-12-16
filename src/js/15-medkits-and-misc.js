@@ -851,10 +851,9 @@ function medUpd(dt) {
     }
   }
   $("med").style.display = MED || canMake("medkit") ? "block" : "none"; // also in the car and the plane
-  $("med").textContent = "Heal x" + (MED || 1); // at 0 it shows x1 when a medkit can be crafted, otherwise the button is hidden
+  setTx($("med"), "Heal x" + (MED || 1)); // at 0 it shows x1 when a medkit can be crafted, otherwise the button is hidden
   $("exv").style.display = DRIVE || FLYING ? "block" : "none";
-  $("exv").textContent = FLYING ? (FLY.home ? "User" : "Home") : "Exit";
-  $("hp").style.background = bleed ? "#e0182c" : "#ff6b8a";
+  setTx($("exv"), FLYING ? (FLY.home ? "User" : "Home") : "Exit");
 }
 // restock a consumable straight into the pack when its recipe is unlocked and the resources are there
 function canMake(id) {

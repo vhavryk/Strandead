@@ -29,7 +29,7 @@ Published as claude.ai artifact slug `7910a6fc-c3a0-4c1e-8f2c-8eb72bd895de`: pub
 - `14-house-interiors` NPC talks; `15` medkits; `16..19` outpost, river, parks, villages, nests (`nestBoom`)
 - `20-plane-and-vaccine` flight, bosses (`bossDown`), rockets (`rocketBlast`, `rktUpd`)
 - `21-drone`, `22-alien-ship`, `24-lisne-village` (per-frame updates list), `25-models-and-textures`
-- `25a` juice, `25b` audio, `25c` blob shadows, `25d` time/rain, `25e` profiler + stats dump (WS, PROF),
+- `25a` juice, `25b` audio, `25c` blob shadows, `25d` time/rain, `25e` profiler + stats dump (WS, PROF), jerk tracker (JRK), flight jerk test (JT),
   `25f` laser, `25g` shader warm-up, `25h-people` killing people (PKILL, max 50), car hits on people
 - `26-autosave-and-ui` save/load (`saveGame`), tasks tab; `27-endgame` capsules (POD), freed people; `99-start` loop
 

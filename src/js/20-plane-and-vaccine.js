@@ -679,6 +679,7 @@ function startFlight() {
   FLY.h = 0.4;
   FLY.alt = 0.7;
   FLY.take = 0;
+  FLY.kx = FLY.kz = 0;
   FLY.sp = false;
   FLY.t = 0;
   FLY.bs = FLY.bs || [];
@@ -716,11 +717,17 @@ function flightUpd(dt) {
     sz = jz + (keys.KeyS || keys.ArrowDown ? 1 : 0) - (keys.KeyW || keys.ArrowUp ? 1 : 0);
   // moving the stick (or the keys) while the autopilot flies home / lands takes the control back
   if (FLY.home && (Math.abs(sx) > 0.2 || Math.abs(sz) > 0.2)) goManual();
+  // the stick as the plane feels it: full turn / climb / roll builds up in 0.25 s, not at once
+  const ks = dt / 0.25,
+    kx0 = FLY.kx || 0,
+    kz0 = FLY.kz || 0;
+  FLY.kx = kx0 + Math.max(-ks, Math.min(ks, (FLY.home ? 0 : sx) - kx0));
+  FLY.kz = kz0 + Math.max(-ks, Math.min(ks, (FLY.home ? 0 : sz) - kz0));
   let sp = 60 + Math.max(0, Math.min(55, FLY.alt - 45)) * 1.09;
   const SP0 = sp,
     m = FLY.m;
   if (PLANE.g && PLANE.g.visible) PLANE.g.visible = false;
-  $("exv").textContent = FLY.home ? "User" : "Home";
+  setTx($("exv"), FLY.home ? "User" : "Home");
   if (!FLY.home) {
     const rp = roadNear(m.position.x, m.position.z),
       on = !!rp && FLY.alt <= 60,
@@ -757,14 +764,14 @@ function flightUpd(dt) {
     sp = Math.min(60, 5 + FLY.take * 16);
     if (FLY.take > 1.5) FLY.alt = Math.min(45, FLY.alt + dt * 12);
   } else {
-    FLY.h -= sx * dt * 0.9;
-    FLY.alt = Math.max(45, Math.min(100, FLY.alt + sz * dt * 14));
+    FLY.h -= FLY.kx * dt * 0.9;
+    FLY.alt = Math.max(45, Math.min(100, FLY.alt + FLY.kz * dt * 14));
   }
   m.position.x += Math.sin(FLY.h) * sp * dt;
   m.position.z += Math.cos(FLY.h) * sp * dt;
   m.position.y = FLY.alt;
   m.rotation.y = FLY.h;
-  m.rotation.z = FLY.home ? 0 : sx * 0.45;
+  m.rotation.z = FLY.kx * 0.45;
   m.userData.prop.rotation.z += dt * 40;
   const mx = m.position.x,
     mz = m.position.z;

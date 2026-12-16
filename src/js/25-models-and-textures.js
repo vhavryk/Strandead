@@ -381,7 +381,38 @@ function farPlan(i, j) {
   if (RIVOK) FPLAN.set(key, r);
   return r;
 }
-function farRoads() {
+// The far roads are rebuilt every 40 m of flight in FARN steps, one per frame: steps 0-3 each rebuild a quarter of the
+// roads, the last one the river (and the far sign mockups). All at once it was ~350 KB sent to the graphics chip in
+// one frame, with the old buffers deleted.
+const FARN = 5;
+let FARS = FARN; // the next step; FARN = nothing to do
+// writes triangles A into mesh m. Two sets of buffers take turns, so the one on screen is never touched, and they are
+// reused instead of deleted. Normals point up: without them the lit mockup came out much darker than the real tiles.
+function farPut(m, A) {
+  const S = m.userData.gs || (m.userData.gs = [null, null]),
+    i = (m.userData.gi = m.userData.gi ? 0 : 1);
+  let g = S[i];
+  if (!g || g.attributes.position.array.length < A.length) {
+    if (g) g.dispose();
+    const n = Math.ceil((A.length * 1.3 + 900) / 9) * 9,
+      nn = new Float32Array(n);
+    for (let k = 1; k < n; k += 3) nn[k] = 1;
+    g = S[i] = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(n), 3).setUsage(THREE.DynamicDrawUsage));
+    g.setAttribute("normal", new THREE.BufferAttribute(nn, 3));
+  }
+  const p = g.attributes.position;
+  p.array.set(A);
+  p.updateRange.count = A.length || -1;
+  p.needsUpdate = true;
+  g.setDrawRange(0, A.length / 3);
+  m.geometry = g;
+}
+function farRoads(step) {
+  WS.tg.push("far roads " + step);
+  if (step == FARN - 1) return farRiver();
+  let qn = 0;
+  const mine = () => qn++ % (FARN - 1) == step; // this step's quarter
   const px = pl.position.x,
     pz = pl.position.z,
     a = [],
@@ -394,6 +425,7 @@ function farRoads() {
   }
   const quad = (x0, z0, x1, z1, y) => a.push(x0, y, z0, x0, y, z1, x1, y, z0, x1, y, z0, x0, y, z1, x1, y, z1);
   for (const k of K) {
+    if (!mine()) continue;
     const c = k.split(","),
       x = c[0] * RC,
       z = c[1] * RC,
@@ -408,6 +440,7 @@ function farRoads() {
     yy = (d) => (d < 700 ? 0.02 : Math.min(6, 0.02 + (d - 700) * 0.003)),
     ok = (d) => d <= 2400;
   for (let k = Math.ceil((px - 2500 - 496) / 992); k <= Math.floor((px + 2500 - 496) / 992); k++) {
+    if (!mine()) continue;
     const x = 496 + 992 * k,
       ci = Math.round(x / RC),
       P = [];
@@ -423,6 +456,7 @@ function farRoads() {
     }
   }
   for (let m = Math.ceil((pz - 2500) / 992); m <= Math.floor((pz + 2500) / 992); m++) {
+    if (!mine()) continue;
     const z = 992 * m,
       cj = Math.round(z / RC),
       P = [];
@@ -437,22 +471,26 @@ function farRoads() {
       a.push(A.x, A.y, z - A.h, A.x, A.y, z + A.h, B.x, B.y, z - B.h, B.x, B.y, z - B.h, A.x, A.y, z + A.h, B.x, B.y, z + B.h);
     }
   }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(a), 3));
-  {
-    // normals pointing up: without them the lit mockup came out much darker than the real road tiles with the same material
-    const nn = new Float32Array(a.length);
-    for (let i = 1; i < nn.length; i += 3) nn[i] = 1;
-    g.setAttribute("normal", new THREE.BufferAttribute(nn, 3));
-  }
-  if (FARR) {
-    FARR.geometry.dispose();
-    FARR.geometry = g;
-  } else {
-    FARR = new THREE.Mesh(g, FRM);
+  if (!FARR) {
+    FARR = new THREE.Mesh(new THREE.BufferGeometry(), FRM);
     FARR.frustumCulled = false;
+    FARR.parts = [FARR];
+    FARR.cells = [];
     scene.add(FARR);
   }
+  let m = FARR.parts[step];
+  if (!m) {
+    m = FARR.parts[step] = new THREE.Mesh(new THREE.BufferGeometry(), FRM);
+    m.frustumCulled = false;
+    FARR.add(m);
+  }
+  farPut(m, a);
+  FARR.cells[step] = a.length / 18;
+}
+// the last step: the far river and the sign mockups along the far roads
+function farRiver() {
+  const px = pl.position.x,
+    pz = pl.position.z;
   {
     const SM = [],
       SB = [],
@@ -524,8 +562,10 @@ function farRoads() {
         FARR.add(m);
       }
     };
-    put(SB, SGLM, "sb");
-    put(SP, FSPM, "sp");
+    if (SIGNFLY || !FARR.sb) {
+      put(SB, SGLM, "sb");
+      put(SP, FSPM, "sp");
+    }
     {
       const RV = [];
       let A = null;
@@ -557,18 +597,12 @@ function farRoads() {
           );
         A = B;
       }
-      const gg = new THREE.BufferGeometry();
-      gg.setAttribute("position", new THREE.BufferAttribute(new Float32Array(RV), 3));
-      gg.computeVertexNormals();
-      if (FARR.rv) {
-        FARR.rv.geometry.dispose();
-        FARR.rv.geometry = gg;
-      } else {
-        const m = new THREE.Mesh(gg, WATERF);
-        m.frustumCulled = false;
-        FARR.rv = m;
-        FARR.add(m);
+      if (!FARR.rv) {
+        FARR.rv = new THREE.Mesh(new THREE.BufferGeometry(), WATERF);
+        FARR.rv.frustumCulled = false;
+        FARR.add(FARR.rv);
       }
+      farPut(FARR.rv, RV);
     }
     if (FARR.sm) {
       FARR.remove(FARR.sm);
@@ -587,8 +621,6 @@ function farRoads() {
       FARR.add(G2);
     }
   }
-  FARX = px;
-  FARZ = pz;
 }
 function mergeFar(g) {
   g.updateMatrixWorld(true);

@@ -196,13 +196,14 @@ function storyUpd(dt) {
       d < (FLYING ? 640 : 150) &&
       !p.g &&
       !p.dead &&
+      !(JT.on && JT.still) && // jerk test: nothing is loaded
       !(FLYING && /in$/.test(p.id)) && // interior halls are useless from the plane: not built in flight (no stutter)
       !(pb1 && !/in$/.test(p.id)) &&
       (kleft <= 0 || !kl || performance.now() - KT0 > 30000)
     ) {
       pb1 = 1;
       poiBuild(p, d);
-    } else if (d > (FLYING ? 840 : 190) && p.g) {
+    } else if (d > (FLYING ? 840 : 190) && p.g && !(JT.on && JT.still)) {
       poiUnload(p);
     }
   }
@@ -320,6 +321,7 @@ function storyUpd(dt) {
                                   ? sawLabel()
                                   : "Hit",
       hb = $("hit");
+    let hbT = null; // the button's text on foot and in the car
     // the weapon in hand ran out of what it uses: the button crafts one more
     {
       const er = emptyRec(),
@@ -337,9 +339,9 @@ function storyUpd(dt) {
         hb.innerHTML = "<b>" + L + "</b><i>" + pc + "%</i>";
         hb.style.setProperty("--p", pc);
       }
-      hb.classList.add("sp");
+      setCl(hb, "sp", 1);
     } else {
-      hb.classList.remove("sp");
+      setCl(hb, "sp", 0);
       if (hb._h) {
         hb._h = null;
       }
@@ -355,10 +357,10 @@ function storyUpd(dt) {
         else if (L == "Hit" && GUN.cur == "shotgun") sx = " x" + GUN.shells;
         else if (L == "Hit" && GUN.cur == "rifle") sx = " x" + GUN.rammo;
       }
-      hb.textContent = L + sx;
+      hbT = L + sx;
     }
-    hb.classList.toggle("mg", ((GUN.cur == "magnet" && L == magLabel()) || (GUN.cur == "harv" && L == harvLabel()) || (GUN.cur == "saw" && L == sawLabel())) && !FLYING && !DRIVE);
-    hb.classList.toggle("mo", GUN.cur == "mine" && L == mineLabel() && !FLYING && !DRIVE);
+    let mg = ((GUN.cur == "magnet" && L == magLabel()) || (GUN.cur == "harv" && L == harvLabel()) || (GUN.cur == "saw" && L == sawLabel())) && !FLYING && !DRIVE,
+      mo = GUN.cur == "mine" && L == mineLabel() && !FLYING && !DRIVE;
     if (
       !FLYING &&
       !DRIVE &&
@@ -368,9 +370,12 @@ function storyUpd(dt) {
         (GUN.cur == "magnet" && L == magLabel()) ||
         (GUN.cur == "mine" && L == mineLabel()))
     ) {
-      hb.textContent = "Talk";
-      hb.classList.remove("mg", "mo");
+      hbT = "Talk";
+      mg = mo = false;
     }
+    setCl(hb, "mg", mg);
+    setCl(hb, "mo", mo);
+    if (hbT !== null) setTx(hb, hbT);
   }
   for (const s of SURV) {
     if (REC) {
@@ -468,7 +473,7 @@ function storyUpd(dt) {
       LASTHIT.r +
       (LASTHIT.I ? " interior" : "") +
       "</span>";
-  $("cmp").innerHTML = "";
+  setTx($("cmp"), "");
   tdirUpd();
   if (nestCore) nestCore.scale.setScalar(1 + Math.sin(T * 3) * 0.08);
 }
@@ -480,6 +485,7 @@ function poiBuild(p, d) {
   p.g.position.set(p.x, /in$/.test(p.id) ? UG : 0, p.z);
   p.g.userData.id = p.id;
   scene.add(p.g);
+  WS.tg.push("built place " + p.id);
   p.build(p.g);
   carsClear("poi:" + p.id);
   furnish(p.g);
@@ -551,7 +557,16 @@ let PFT = 0,
   PFKEEP = null;
 const PFS = { places: 0, geo: 0, mat: 0, last: "" };
 let PFOFF = false; // Debug test: freeing switched off
+// what is left to free: 3 resources a frame in all. Freeing a whole village at once (~37 geometries + 32 materials)
+// made the graphics driver hold the next frame for ~25 ms: a jerk about twice every 3-4 s in flight
+const PFD = [];
 function poiFreeUpd() {
+  if (JT.on && JT.still) return;
+  if (PFD.length) {
+    for (let i = 0; i < 3 && PFD.length; i++) PFD.pop().dispose();
+    WS.tg.push("freeing a place");
+    return;
+  }
   if (!PFQ.length) return;
   if (PFOFF) {
     PFQ.length = 0;
@@ -605,15 +620,16 @@ function poiFreeUpd() {
   for (const r of mine) {
     if (used.has(r) || PFKEEP.has(r)) continue;
     texOf(mineT, r);
-    r.dispose();
+    PFD.push(r);
     if (r.isBufferGeometry) ng++;
     else nm++;
   }
   for (const t of mineT)
     if (!usedT.has(t) && !PFKEEP.tex.has(t)) {
-      t.dispose();
+      PFD.push(t);
       nt++;
     }
+  WS.tg.push("place to free " + (g.userData.id || "?"));
   PFS.tex = (PFS.tex || 0) + nt;
   PFS.places++;
   PFS.geo += ng;

@@ -157,7 +157,7 @@ var SIGNS = true,
   STOPS = false,
   // on: stats are collected from the start (frame times, the per-function timing); nothing is shown on screen,
   // the Debug button copies the report to the clipboard
-  WS = { on: 1, last: 0, fr: [], r: 0, u: 0, t0: 0, box: null, shown: 0 };
+  WS = { on: 1, last: 0, fr: [], r: 0, u: 0, t0: 0, box: null, shown: 0, tg: [], pt: [] };
 const scene = new THREE.Scene();
 // Hidden objects skip the per-frame matrix update: ~4000 of ~5000 scene objects are far trees, cars and people
 // that are hidden. Only for the main scene's pass right before drawing (UMWS); explicit updateMatrixWorld calls
@@ -286,7 +286,13 @@ const GMAT = new THREE.MeshPhongMaterial({
   vertexColors: true,
   flatShading: true,
   shininess: 0,
+  // the ground is drawn after the houses and roads (GORD), so its pixels under them are skipped by the depth test; the
+  // small offset keeps it behind things that lie exactly on it
+  polygonOffset: true,
+  polygonOffsetFactor: 1,
+  polygonOffsetUnits: 1,
 });
+let GORD = 0.5; // renderOrder of the ground meshes
 const GFU = { value: 0 },
   // flight: the ground point of each pixel is found by casting the camera ray onto the plane y=0 in the fragment
   // shader (full precision), not from the interpolated world position (phones interpolate it too coarsely, which
@@ -336,7 +342,7 @@ vec3 fieldCol(vec2 p,float fw){
     )
     .replace(
       "#include <color_fragment>",
-      "#include <color_fragment>\nvec3 fFc=vec3(0.);float fRm=1.;\n#ifdef FLYF\nif(uFly>.5){vec2 gp=gndP();fFc=fieldCol(gp,length(fwidth(gp)));fFc=mix(fFc,vec3(.53,.58,.35),.6*smoothstep(1200.,2100.,length(vViewPosition)));fRm=smoothstep(-.02,-.35,vWP.y)*step(-2.,vWP.y);diffuseColor.rgb=mix(fFc*vec3(1.23,1.33,1.38)*diffuse,diffuseColor.rgb,fRm);}\n#endif\n",
+      "#include <color_fragment>\nvec3 fFc=vec3(0.);float fRm=1.;\n#ifdef FLYF\nif(uFly>.5){vec2 gp=gndP();fFc=fieldCol(gp,length(fwidth(gp)));fFc=mix(fFc,vec3(.53,.58,.35),.6*smoothstep(1200.,2100.,length(vViewPosition)));fRm=0.;diffuseColor.rgb=mix(fFc*vec3(1.23,1.33,1.38)*diffuse,diffuseColor.rgb,fRm);}\n#endif\n",
     )
     .replace(
       "#include <tonemapping_fragment>",
@@ -967,7 +973,7 @@ var AQG = 0,
   AQNEED = 8, // calm checks in a row needed to step up
   AQUT = -1e9; // when it last stepped up
 function aqFrame(n) {
-  if (!WS.last || FLYING) return; // in the plane the resolution is fixed (pxRatio)
+  if (!WS.last || FLYING || JT.on) return; // in the plane the resolution is fixed (pxRatio)
   const d = n - WS.last;
   if (d > 200 || d <= 0) return;
   AQE = AQE ? AQE * 0.9 + d * 0.1 : d;
@@ -1057,6 +1063,12 @@ function wsFrame() {
   }
   WS.last = n;
   WS.t0 = n;
+  // what the previous frame did (heavy jobs push a word into WS.tg), for the jerk log
+  WS.pt = WS.tg;
+  WS.tg = [];
+  const hm = performance.memory ? performance.memory.usedJSHeapSize : 0;
+  if (WS.hm - hm > 2e6) WS.pt.push("memory cleanup -" + ((WS.hm - hm) / 1048576).toFixed(0) + " MB");
+  WS.hm = hm;
   if (WS.auto) fpsWatch(n);
   if (PROF.until && n < PROF.until && !PROF.on) profOn();
   if (PROF.on && !(PROF.until && n < PROF.until)) profOff();
@@ -1183,7 +1195,7 @@ function wsBreakOut(R) {
 let WSB = [],
   WSBT = 0;
 // the short report: only the lines that usually matter (~15); the full one is a separate Debug button
-const WSHORT = ["CAR", "FPS", "JS update", "  JS by function", "  worst frame", "  black-flash", "Draw calls", "Geometries",
+const WSHORT = ["CAR", "STEER", "JERK", "  1 ", "  2 ", "  3 ", "  4 ", "  5 ", "  6 ", "FPS", "JS update", "  JS by function", "  worst frame", "  black-flash", "Draw calls", "Geometries",
   "Scene objects", "Chunks", "Enemies:", "JS heap", "Resolution", "Errors:", "Position", "Mode"];
 function wsCopy(full0) {
   let t = WS.box && WS.box.textContent;
@@ -1252,6 +1264,9 @@ function wsShow() {
         Math.round((VAN.hp ?? 1) * 100) +
         "%)"
       : "CAR: not driving",
+    steerTxt(),
+    jerkTxt(),
+    "JERK TEST RESULT: " + (JT.last || "not run yet"),
     "FPS " +
       (1000 / a).toFixed(0) +
       "  frame " +
@@ -1339,7 +1354,7 @@ function wsShow() {
     "Scene objects " + tot + "   visible meshes " + vis + "   skinned " + sk,
     "Chunks " + chunks.size + " (lite " + lite + ")  POIs built " + pb + "/" + POIS.length,
     "Far roads " +
-      (FARR ? FARR.geometry.attributes.position.count / 6 : "none") +
+      (FARR ? FARR.cells.reduce((p, q) => p + q, 0) : "none") +
       " cells, visible " +
       (FARR ? FARR.visible : "-") +
       "  far ground " +
@@ -1609,6 +1624,25 @@ function wsShow() {
     wsCopy();
   }
 }
+// HUD text / class, written only when it changes: writing the same value every frame made the browser lay out and
+// repaint the whole HUD every frame
+function setTx(e, t) {
+  t = String(t);
+  if (e.textContent !== t) e.textContent = t;
+}
+function setCl(e, c, on) {
+  if (e.classList.contains(c) !== !!on) e.classList.toggle(c, !!on);
+}
+// the heart: filled in 3% steps and touched only when a step changes. While health was coming back its height changed
+// every frame, which restarted its animation and repainted the (masked, so expensive) heart every frame
+function hpBar() {
+  const e = $("hp"),
+    k = hp <= 0 ? 0 : Math.min(100, Math.ceil((hp / MAXHP) * 33.4) * 3),
+    c = bleed ? "#a45bff" : "#ff6b8a";
+  if (e._k !== k) e.style.height = (e._k = k) + "%";
+  if (e._c !== c) e.style.background = e._c = c;
+  setTx($("hpn"), Math.max(0, Math.ceil(hp)));
+}
 function say(t) {
   if (!/^Debug/.test(t)) return;
   const m = $("msg");
@@ -1618,7 +1652,6 @@ function say(t) {
 }
 function ui() {
   shUI();
-  $("hp").style.background = bleed ? "#a45bff" : "#ff6b8a";
   $("inv").textContent =
     `Wood ${inv.wood}  Stone ${inv.stone}  Crystal ${inv.crystal}  Samples ${inv.sample || 0}  Glands ${inv.gland || 0}  Spores ${inv.spore || 0}` +
     (GUN.pistol ? "  Pistol ammo " + GUN.ammo : "") +
@@ -1634,7 +1667,7 @@ function ui() {
     (gear.bomb ? "  Bomb" + (gear.bomb > 1 ? " x" + gear.bomb : "") : "") +
     (gear.cloak > 0 ? "  Cloak" + (gear.cloak > 1 ? " x" + gear.cloak : "") : "") +
     (gear.launcher ? "  Rockets " + (inv.rkt || 0) : "");
-  $("hp").style.height = Math.max(0, (hp / MAXHP) * 100) + "%"; $("hpn").textContent = Math.max(0, Math.ceil(hp));
+  hpBar();
   if (MEDCR > 0 && !MEDS.some((q) => q.craft && q.m && q.m.parent)) MEDCR = 0;
   if (COLCR > 0 && !CDROP.length) COLCR = 0;
   [...$("craft").children].forEach((b, i) => {
@@ -1918,13 +1951,14 @@ rec.forEach((r) => {
   };
   mk("Stats: copy short (15 lines)", () => stats(0));
   mk("Stats: copy full", () => stats(1));
-  // FPS watch: when a second averages under 57 FPS, the full report of that moment goes to the clipboard (25e-profile.js)
-  const fw = mk("FPS watch: OFF", () => {
+  // FPS + jerk watch: when a second averages under 57 FPS or the view jerks (car, plane, on foot), the full report of that moment goes to the clipboard (25e-profile.js)
+  const fw = mk("FPS + jerk watch: OFF", () => {
     WS.auto = !WS.auto;
     WS.aw = null;
-    fw.textContent = "FPS watch: " + (WS.auto ? "ON" : "OFF");
-    say(WS.auto ? "Debug: FPS watch ON. Under " + FPSMIN + " FPS the full log is copied (then 15 s pause)" : "Debug: FPS watch OFF");
+    fw.textContent = "FPS + jerk watch: " + (WS.auto ? "ON" : "OFF");
+    say(WS.auto ? "Debug: watch ON. Under " + FPSMIN + " FPS or on a jerk the full log is copied (then 15 s pause)" : "Debug: watch OFF");
   });
+  mk("Jerk test: plane, car or foot", () => jtStart());
   mk("Plane: refill spray", () => {
     FLY.tank = TANK;
     FLY.used = 1;
@@ -2197,9 +2231,10 @@ cam.rotation.order = "YXZ";
 const cv = ren.domElement;
 cv.addEventListener("pointerdown", (e) => {
   lk = { x: e.clientX, y: e.clientY };
-  try {
-    cv.setPointerCapture(e.pointerId);
-  } catch (_) {}
+  if (e.pointerType != "touch")
+    try {
+      cv.setPointerCapture(e.pointerId);
+    } catch (_) {}
 });
 cv.addEventListener("pointermove", (e) => {
   if (!lk) return;
@@ -2226,31 +2261,73 @@ addEventListener("pointerup", () => (HELD = 0));
 addEventListener("pointercancel", () => (HELD = 0));
 const st = $("stick"),
   kn = $("knob");
-function jm(e) {
-  const r = st.getBoundingClientRect(),
-    dx = e.clientX - (r.left + r.width / 2),
-    dy = e.clientY - (r.top + r.height / 2),
+// The finger's events only note where it is (stickAt); the stick itself is worked out once a frame (stickUpd), and the
+// knob moves only when it changes by a pixel. A finger needs no pointer capture: the browser keeps it on the stick.
+const SPT0 = { r: null, x: 0, y: 0, on: 0, new: 0, kx: 0, ky: 0 };
+kn.style.willChange = "transform";
+function stickAt(x, y, down) {
+  const S = SPT0;
+  if (down) {
+    S.r = st.getBoundingClientRect(); // measured when the finger goes down only
+    S.on = 1;
+  }
+  if (!S.on) return;
+  S.x = x;
+  S.y = y;
+  S.new = 1;
+}
+function stickUpd() {
+  const S = SPT0;
+  if (!S.new || !S.on) return;
+  S.new = 0;
+  const r = S.r,
+    dx = S.x - (r.left + r.width / 2),
+    dy = S.y - (r.top + r.height / 2),
     d = Math.min(1, Math.hypot(dx, dy) / (r.width * 0.42)),
     a = Math.atan2(dy, dx);
   jx = Math.cos(a) * d;
   jz = Math.sin(a) * d;
-  kn.style.transform = `translate(${jx * r.width * 0.27}px,${jz * r.width * 0.27}px)`;
+  if (!(JT.on && JT.knob)) knobAt(Math.round(jx * r.width * 0.27), Math.round(jz * r.width * 0.27));
 }
+function knobAt(x, y) {
+  const S = SPT0;
+  if (S.kx === x && S.ky === y) return;
+  S.kx = x;
+  S.ky = y;
+  kn.style.transform = `translate(${x}px,${y}px)`;
+}
+function rel() {
+  SPT0.on = SPT0.new = 0;
+  jx = jz = 0;
+  knobAt(0, 0);
+}
+// jerk test: the stick by touch events instead of pointer events
+const stTev = (e) => JT.tev && e.pointerType == "touch";
 st.addEventListener("pointerdown", (e) => {
-  try {
-    st.setPointerCapture(e.pointerId);
-  } catch (_) {}
-  jm(e);
+  if (stTev(e)) return;
+  if (e.pointerType != "touch")
+    try {
+      st.setPointerCapture(e.pointerId);
+    } catch (_) {}
+  stickAt(e.clientX, e.clientY, 1);
 });
 st.addEventListener("pointermove", (e) => {
-  if (e.buttons || e.pointerType == "touch") jm(e);
+  JT.ev++;
+  if (!stTev(e) && (e.buttons || e.pointerType == "touch")) stickAt(e.clientX, e.clientY);
 });
-const rel = () => {
-  jx = jz = 0;
-  kn.style.transform = "";
+for (const n of ["pointerup", "pointercancel"]) st.addEventListener(n, (e) => stTev(e) || rel());
+const TEVS = {
+  touchstart: (e) => stickAt(e.targetTouches[0].clientX, e.targetTouches[0].clientY, 1),
+  touchmove: (e) => {
+    stickAt(e.targetTouches[0].clientX, e.targetTouches[0].clientY);
+    JT.ev++;
+  },
+  touchend: rel,
+  touchcancel: rel,
 };
-st.addEventListener("pointerup", rel);
-st.addEventListener("pointercancel", rel);
+function stickTouch(on) {
+  for (const n in TEVS) on ? st.addEventListener(n, TEVS[n], { passive: true }) : st.removeEventListener(n, TEVS[n]);
+}
 
 function sprayEmpty() {
   return !!FLYING && FLY.tank <= 0 && !((inv.tank || 0) > 0);
@@ -2485,14 +2562,17 @@ function meleeDmg() {
 // loop
 const clock = new THREE.Clock();
 let T = 0;
-function loop() {
+const JTPX = new Uint8Array(4);
+function loop(ts) {
   requestAnimationFrame(loop);
   if (MENUON) {
     clock.getDelta();
     audHush(); // engines and wind stop while a menu is open
     return;
   }
+  WS.late = ts ? Math.max(0, performance.now() - ts) : 0; // how long after the screen's tick this frame could start
   wsFrame();
+  stickUpd();
   const dtRaw = clock.getDelta(),
     dt = Math.min(0.05, dtRaw),
     dtM = Math.min(0.1, dtRaw); // walking uses real time: at low fps (outdoors) the hero was slower than indoors
@@ -3079,13 +3159,12 @@ function loop() {
     msgT -= dt;
     if (msgT <= 0) $("msg").style.opacity = 0;
   }
-  $("hp").style.height = Math.max(0, (hp / MAXHP) * 100) + "%"; $("hpn").textContent = Math.max(0, Math.ceil(hp));
-  $("hp").style.background = bleed ? "#a45bff" : "#ff6b8a";
-  $("bar").classList.toggle("low", hp > 0 && hp / MAXHP < 0.25);
+  hpBar();
+  setCl($("bar"), "low", hp > 0 && hp / MAXHP < 0.25);
   if (FLYING) flyCam();
   else flyFxOff();
   if (FLYING);
-  else if (DRIVE) driveCam();
+  else if (DRIVE) driveCam(dt);
   else {
     cam.position.set(pl.position.x, pl.position.y + 1.7 - deathSink(), pl.position.z);
     cam.rotation.set(pitch + (SHK > 0 ? (R() - 0.5) * SHK : 0), yaw + (SHK > 0 ? (R() - 0.5) * SHK : 0), deathRoll());
@@ -3104,6 +3183,7 @@ function loop() {
       }
     for (const f of foes) if (f.m && f.m.visible) f.m.visible = false;
   }
+  jerkUpd(dt, dtRaw); // jerks of the view: car, plane, on foot (25e-profile.js)
   WS.u = performance.now() - WS.t0;
   WS.ua = (WS.ua || 0) * 0.95 + WS.u * 0.05;
   (WS.uh || (WS.uh = [])).push(WS.u);
@@ -3125,6 +3205,11 @@ function loop() {
     GIVP.value.multiplyMatrices(cam.matrixWorld, cam.projectionMatrixInverse);
     ren.getDrawingBufferSize(GRES.value);
   }
+  if (JT.on && JT.freeze) {
+    WS.r = 0;
+    pageProbe();
+    return; // jerk test: the picture is not drawn
+  }
   UMWS = !UMWOFF;
   try {
     scene.updateMatrixWorld();
@@ -3132,6 +3217,7 @@ function loop() {
     UMWS = false;
   }
   ren.render(scene, cam);
+  if (JT.on && JT.step) ren.getContext().readPixels(0, 0, 1, 1, 6408, 5121, JTPX); // jerk test: wait until the GPU is done
   if (tool.visible && !INSIDE) {
     ren.clearDepth();
     WCAM.fov = cam.fov + 16; // held item ~25% smaller on screen
@@ -3150,6 +3236,7 @@ function loop() {
     ren.autoClear = true;
   }
   WS.r = performance.now() - _r;
+  pageProbe();
   if (WS.on && WS.box && WS.box.style.display !== "none") wsShow(); // (the report is hidden: built only on copy)
 }
 
@@ -3475,6 +3562,10 @@ function genChunk(cx, cz, defer) {
   g.setAttribute("color", new THREE.BufferAttribute(cl, 3));
   g.computeVertexNormals();
   const m = new THREE.Mesh(g, GMAT);
+  // in flight the big flat ground (FARG) shows the very same fields, so the chunks' own ground is not drawn: it was
+  // the heavy field shader twice over for most of the screen (over half of the graphics chip's work)
+  m.visible = !FLYING;
+  m.renderOrder = GORD;
   m.position.set(x0 + CS / 2, 0, z0 + CS / 2);
   grp.add(m);
   scene.add(grp);
@@ -3876,7 +3967,7 @@ function chunkScan(cx, cz) {
   return 0;
 }
 function streamIn() {
-  if (!FLYING) ypPump();
+  ypPump();
   const t1 = performance.now();
   decoCull();
   WS.dcA = (WS.dcA || 0) + performance.now() - t1;
@@ -3965,11 +4056,16 @@ function streamIn() {
   }
   WTU.value = performance.now() / 1000;
   WHU.value = RHW + 2.5;
-  if (FARG && FLYING) FARG.position.set(Math.round(pl.position.x / 100) * 100, -2.2, Math.round(pl.position.z / 100) * 100);
+  if (FARG && FLYING) FARG.position.set(Math.round(pl.position.x / 100) * 100, -0.3, Math.round(pl.position.z / 100) * 100);
   if (FLYING && SIGNFLY && FRN % 10 == 3) signLod();
   if (FLYING && SIGNFLY && FRN % 2 == 1) fscUpd();
   // rebuilt every chunk (40 m), so the mockup always ends where the real road tiles begin
-  if (FARR && FLYING && Math.max(Math.abs(pl.position.x - FARX), Math.abs(pl.position.z - FARZ)) > CS) farRoads();
+  if (FARR && FLYING && Math.max(Math.abs(pl.position.x - FARX), Math.abs(pl.position.z - FARZ)) >= CS) {
+    FARX = pl.position.x;
+    FARZ = pl.position.z;
+    FARS = 0;
+  }
+  if (FARR && FLYING && FARS < FARN && !(JT.on && JT.still)) farRoads(FARS++);
   const fm = FLYING ? 2 : DRIVE ? 1 : 0;
   FOGM = fm;
   {
@@ -4041,7 +4137,7 @@ function streamIn() {
               else if (c.userData.sgt) c.visible = true;
               else if (c.userData.sgl) c.visible = false;
             }
-    if (fv && !FARR) farRoads();
+    if (fv && !FARR) for (let i = 0; i < FARN; i++) farRoads(i);
     if (FARR) FARR.visible = !!fv;
     if (fv && !FARG) {
       // split into 100 m tiles: one giant 6 km triangle pair interpolates the world position too coarsely,
@@ -4054,9 +4150,11 @@ function streamIn() {
       );
       FARG = new THREE.Mesh(gg, GMAT);
       FARG.frustumCulled = false;
+      FARG.renderOrder = GORD;
       scene.add(FARG);
     }
     if (FARG) FARG.visible = !!fv;
+    for (const ch of chunks.values()) if (ch.tm) ch.tm.visible = !fv; // (see genChunk)
     hideSmall(fv);
     if (!fv) showPpl();
   }
@@ -4075,6 +4173,7 @@ function streamIn() {
         ch.fill = null;
         for (const f of L) f();
       }
+  if (JT.on && JT.still) return; // jerk test: the world is not loaded or unloaded
   if (FLYING && FLY.m) {
     const k = cx + "," + cz;
     if (k !== STK.k || FRN % 20 == 0) {
@@ -4089,13 +4188,14 @@ function streamIn() {
       STK.l = L;
     }
     const t0 = performance.now();
-    while (STK.l.length && made < 4 && (made == 0 || performance.now() - t0 < 3.5)) {
+    while (STK.l.length && made < 2 && (made == 0 || performance.now() - t0 < 3.5)) {
       const c = STK.l.shift();
       if (!chunks.has(cx + c[0] + "," + (cz + c[1]))) {
         genChunk(cx + c[0], cz + c[1]);
         made++;
       }
     }
+    if (made) WS.tg.push("ground x" + made);
   } else {
     STK.k = "";
     made += chunkScan(cx, cz);
@@ -4106,8 +4206,14 @@ function streamIn() {
       while (performance.now() - t0 < 6 && nearMiss(cx, cz, 3) && chunkScan(cx, cz));
     }
   }
+  // in flight a whole row (21+ chunks, ~100 graphics buffers) falls behind at once: 3 chunks a frame, so no jerk
+  let dr = FLYING ? 3 : 1e9;
   for (const ch of [...chunks.values()])
-    if (Math.abs(ch.cx - cx) > CR + 1 || Math.abs(ch.cz - cz) > CR + 1) dropChunk(ch);
+    if (Math.abs(ch.cx - cx) > CR + 1 || Math.abs(ch.cz - cz) > CR + 1) {
+      dropChunk(ch);
+      if (--dr <= 0) break;
+    }
+  if (FLYING && dr < 3) WS.tg.push("ground dropped x" + (3 - dr));
 }
 function cmpUpd() {
   if (1) {
@@ -6713,6 +6819,9 @@ function enterVan() {
   VAN.c = null;
   VAN.ob.c = null;
   DRIVE = true;
+  VAN.yr = 0;
+  CAMF.k = 1;
+  CAMF.side = 1;
   yaw = VAN.th + Math.PI;
   pitch = 0;
   pl.position.set(VAN.x, 0, VAN.z);
@@ -6727,9 +6836,17 @@ function exitVan() {
   yaw = VAN.th + Math.PI;
   pitch = 0;
 }
-function driveCam() {
+// The camera sits at the front bumper, or at the back one when you look back. Looking straight to the side (the stick
+// held fully left/right) it used to flip between them on every small move: now it changes ends only ~15 degrees past
+// the side, and glides there in 0.25 s. k: 1 = front, 0 = back.
+const CAMF = { k: 1, side: 1 };
+function driveCam(dt = 0.016) {
   const V = VAN,
-    f = -Math.sin(yaw) * Math.sin(V.th) - Math.cos(yaw) * Math.cos(V.th) >= 0 ? V.len * 0.48 : -V.len * 0.52;
+    look = -Math.sin(yaw) * Math.sin(V.th) - Math.cos(yaw) * Math.cos(V.th);
+  if (look > 0.25) CAMF.side = 1;
+  else if (look < -0.25) CAMF.side = 0;
+  CAMF.k = CAMF.side ? Math.min(1, CAMF.k + dt / 0.25) : Math.max(0, CAMF.k - dt / 0.25);
+  const f = V.len * (CAMF.k * CAMF.k * (3 - 2 * CAMF.k) - 0.52);
   cam.position.set(V.x + Math.sin(V.th) * f, 1.9, V.z + Math.cos(V.th) * f);
   cam.rotation.set(Math.max(-1.2, Math.min(1.2, pitch)), yaw, 0);
 }
@@ -6974,7 +7091,14 @@ function driveUpd(dt) {
     }
   }
   const turn = (2.4 * (0.4 + 0.6 * Math.min(1, Math.abs(V.v) / 8))) / (1 + Math.abs(V.v) / 25);
-  if (steer) V.th += Math.max(-turn * dt, Math.min(turn * dt, ref));
+  // smooth steering: the turn rate V.yr (rad/s) builds up and fades over ~0.2 s instead of switching on and off, and
+  // a stick tremble within 2 degrees does nothing
+  const off = steer ? Math.sign(ref) * Math.max(0, Math.abs(ref) - 0.035) : 0,
+    yrT = Math.max(-turn, Math.min(turn, off * 5)),
+    yrD = (turn / 0.2) * dt,
+    yr0 = V.yr || 0;
+  V.yr = yr0 + Math.max(-yrD, Math.min(yrD, yrT - yr0));
+  V.th += V.yr * dt;
   if (vt !== 0 && V.v * vt >= 0 && Math.abs(vt) > Math.abs(V.v)) {
     V.v += Math.sign(vt) * 6.75 * dt;
     if (Math.abs(V.v) > Math.abs(vt)) V.v = vt;
@@ -7098,7 +7222,7 @@ function driveUpd(dt) {
   V.ob.x = V.x;
   V.ob.z = V.z;
   const spin = (V.v * dt) / (0.3 * V.k),
-    sa = steer ? Math.max(-0.5, Math.min(0.5, ref * 0.6)) * (V.v < 0 ? -1 : 1) : 0;
+    sa = Math.max(-0.5, Math.min(0.5, (V.yr / turn) * 0.5)) * (V.v < 0 ? -1 : 1); // front wheels follow the turn
   for (const w of V.wl) {
     w.sp.rotation.x += spin;
     if (w.front) w.p.rotation.y = sa;
@@ -10374,6 +10498,7 @@ function ypFlush() {
 }
 function ypPump() {
   if (!YPF.length) return;
+  WS.tg.push("pieces");
   const t0 = performance.now();
   while (YPF.length && performance.now() - t0 < 1.5) {
     const [g, f] = YPF.shift();
@@ -11887,10 +12012,9 @@ function medUpd(dt) {
     }
   }
   $("med").style.display = MED || canMake("medkit") ? "block" : "none"; // also in the car and the plane
-  $("med").textContent = "Heal x" + (MED || 1); // at 0 it shows x1 when a medkit can be crafted, otherwise the button is hidden
+  setTx($("med"), "Heal x" + (MED || 1)); // at 0 it shows x1 when a medkit can be crafted, otherwise the button is hidden
   $("exv").style.display = DRIVE || FLYING ? "block" : "none";
-  $("exv").textContent = FLYING ? (FLY.home ? "User" : "Home") : "Exit";
-  $("hp").style.background = bleed ? "#e0182c" : "#ff6b8a";
+  setTx($("exv"), FLYING ? (FLY.home ? "User" : "Home") : "Exit");
 }
 // restock a consumable straight into the pack when its recipe is unlocked and the resources are there
 function canMake(id) {
@@ -13302,7 +13426,10 @@ function parkSign(g, id, dz) {
   ob(g, x + 2.5, z, 0.3, id);
 }
 function buildPark(g, id, dz, k) {
-  parkSign(g, id, dz);
+  // in flight a park is built piece by piece over the next frames (ypPump), in the same order: all at once it was a
+  // 60 ms frame on the phone. It is built 640 m away and shown from ~380 m, so it is complete before it is seen.
+  const later = FLYING ? (f) => YPF.push([g, f]) : (f) => f();
+  later(() => parkSign(g, id, dz));
   const FP = (o) => {
       o.userData.by = o.position.y;
       o.userData.fpad = 1;
@@ -13333,6 +13460,10 @@ function buildPark(g, id, dz, k) {
         if (r) ob(g, x, z, r, id);
         return;
       }
+      later(() => big(mk, tree, x, z, r));
+    },
+    // a big piece: made, with its collision; a tree can be cut down
+    big = (mk, tree, x, z, r) => {
       const o = mk();
       if (r) ob(g, x, z, r, id);
       if (tree) {
@@ -13426,7 +13557,7 @@ function buildPark(g, id, dz, k) {
     [0, 1],
     [0, -1],
   ])
-    for (const t of [-36, -18, 18, 36]) {
+    for (const t of [-36, -18, 18, 36]) later(() => {
       const lx = sx ? sx * 66 : t,
         lz = sz ? sz * 66 : t,
         wx = gx + lx,
@@ -13438,7 +13569,7 @@ function buildPark(g, id, dz, k) {
             bad = true;
             break;
           }
-      if (bad) continue;
+      if (bad) return;
       const nm = HM[Math.floor(hr() * HM.length)];
       {
         const kb = szH(gx + lx, gz + lz),
@@ -13454,7 +13585,8 @@ function buildPark(g, id, dz, k) {
           cz = sz ? sz * 58 : t + (t < 0 ? 6 : -6);
         if (!onRoad(gx + cx, gz + cz)) carAt(g, cn, cx, cz, sx ? Math.PI / 2 : 0);
       }
-    }
+    });
+  if (FLYING) later(() => carsClear("poi:" + id)); // (poiBuild ran it before these cars existed)
 }
 
 // ---- villages every ~1 km on a road lattice + supermarket 2 km from the centre ----
@@ -15181,6 +15313,7 @@ function startFlight() {
   FLY.h = 0.4;
   FLY.alt = 0.7;
   FLY.take = 0;
+  FLY.kx = FLY.kz = 0;
   FLY.sp = false;
   FLY.t = 0;
   FLY.bs = FLY.bs || [];
@@ -15218,11 +15351,17 @@ function flightUpd(dt) {
     sz = jz + (keys.KeyS || keys.ArrowDown ? 1 : 0) - (keys.KeyW || keys.ArrowUp ? 1 : 0);
   // moving the stick (or the keys) while the autopilot flies home / lands takes the control back
   if (FLY.home && (Math.abs(sx) > 0.2 || Math.abs(sz) > 0.2)) goManual();
+  // the stick as the plane feels it: full turn / climb / roll builds up in 0.25 s, not at once
+  const ks = dt / 0.25,
+    kx0 = FLY.kx || 0,
+    kz0 = FLY.kz || 0;
+  FLY.kx = kx0 + Math.max(-ks, Math.min(ks, (FLY.home ? 0 : sx) - kx0));
+  FLY.kz = kz0 + Math.max(-ks, Math.min(ks, (FLY.home ? 0 : sz) - kz0));
   let sp = 60 + Math.max(0, Math.min(55, FLY.alt - 45)) * 1.09;
   const SP0 = sp,
     m = FLY.m;
   if (PLANE.g && PLANE.g.visible) PLANE.g.visible = false;
-  $("exv").textContent = FLY.home ? "User" : "Home";
+  setTx($("exv"), FLY.home ? "User" : "Home");
   if (!FLY.home) {
     const rp = roadNear(m.position.x, m.position.z),
       on = !!rp && FLY.alt <= 60,
@@ -15259,14 +15398,14 @@ function flightUpd(dt) {
     sp = Math.min(60, 5 + FLY.take * 16);
     if (FLY.take > 1.5) FLY.alt = Math.min(45, FLY.alt + dt * 12);
   } else {
-    FLY.h -= sx * dt * 0.9;
-    FLY.alt = Math.max(45, Math.min(100, FLY.alt + sz * dt * 14));
+    FLY.h -= FLY.kx * dt * 0.9;
+    FLY.alt = Math.max(45, Math.min(100, FLY.alt + FLY.kz * dt * 14));
   }
   m.position.x += Math.sin(FLY.h) * sp * dt;
   m.position.z += Math.cos(FLY.h) * sp * dt;
   m.position.y = FLY.alt;
   m.rotation.y = FLY.h;
-  m.rotation.z = FLY.home ? 0 : sx * 0.45;
+  m.rotation.z = FLY.kx * 0.45;
   m.userData.prop.rotation.z += dt * 40;
   const mx = m.position.x,
     mz = m.position.z;
@@ -16499,13 +16638,14 @@ function storyUpd(dt) {
       d < (FLYING ? 640 : 150) &&
       !p.g &&
       !p.dead &&
+      !(JT.on && JT.still) && // jerk test: nothing is loaded
       !(FLYING && /in$/.test(p.id)) && // interior halls are useless from the plane: not built in flight (no stutter)
       !(pb1 && !/in$/.test(p.id)) &&
       (kleft <= 0 || !kl || performance.now() - KT0 > 30000)
     ) {
       pb1 = 1;
       poiBuild(p, d);
-    } else if (d > (FLYING ? 840 : 190) && p.g) {
+    } else if (d > (FLYING ? 840 : 190) && p.g && !(JT.on && JT.still)) {
       poiUnload(p);
     }
   }
@@ -16623,6 +16763,7 @@ function storyUpd(dt) {
                                   ? sawLabel()
                                   : "Hit",
       hb = $("hit");
+    let hbT = null; // the button's text on foot and in the car
     // the weapon in hand ran out of what it uses: the button crafts one more
     {
       const er = emptyRec(),
@@ -16640,9 +16781,9 @@ function storyUpd(dt) {
         hb.innerHTML = "<b>" + L + "</b><i>" + pc + "%</i>";
         hb.style.setProperty("--p", pc);
       }
-      hb.classList.add("sp");
+      setCl(hb, "sp", 1);
     } else {
-      hb.classList.remove("sp");
+      setCl(hb, "sp", 0);
       if (hb._h) {
         hb._h = null;
       }
@@ -16658,10 +16799,10 @@ function storyUpd(dt) {
         else if (L == "Hit" && GUN.cur == "shotgun") sx = " x" + GUN.shells;
         else if (L == "Hit" && GUN.cur == "rifle") sx = " x" + GUN.rammo;
       }
-      hb.textContent = L + sx;
+      hbT = L + sx;
     }
-    hb.classList.toggle("mg", ((GUN.cur == "magnet" && L == magLabel()) || (GUN.cur == "harv" && L == harvLabel()) || (GUN.cur == "saw" && L == sawLabel())) && !FLYING && !DRIVE);
-    hb.classList.toggle("mo", GUN.cur == "mine" && L == mineLabel() && !FLYING && !DRIVE);
+    let mg = ((GUN.cur == "magnet" && L == magLabel()) || (GUN.cur == "harv" && L == harvLabel()) || (GUN.cur == "saw" && L == sawLabel())) && !FLYING && !DRIVE,
+      mo = GUN.cur == "mine" && L == mineLabel() && !FLYING && !DRIVE;
     if (
       !FLYING &&
       !DRIVE &&
@@ -16671,9 +16812,12 @@ function storyUpd(dt) {
         (GUN.cur == "magnet" && L == magLabel()) ||
         (GUN.cur == "mine" && L == mineLabel()))
     ) {
-      hb.textContent = "Talk";
-      hb.classList.remove("mg", "mo");
+      hbT = "Talk";
+      mg = mo = false;
     }
+    setCl(hb, "mg", mg);
+    setCl(hb, "mo", mo);
+    if (hbT !== null) setTx(hb, hbT);
   }
   for (const s of SURV) {
     if (REC) {
@@ -16771,7 +16915,7 @@ function storyUpd(dt) {
       LASTHIT.r +
       (LASTHIT.I ? " interior" : "") +
       "</span>";
-  $("cmp").innerHTML = "";
+  setTx($("cmp"), "");
   tdirUpd();
   if (nestCore) nestCore.scale.setScalar(1 + Math.sin(T * 3) * 0.08);
 }
@@ -16783,6 +16927,7 @@ function poiBuild(p, d) {
   p.g.position.set(p.x, /in$/.test(p.id) ? UG : 0, p.z);
   p.g.userData.id = p.id;
   scene.add(p.g);
+  WS.tg.push("built place " + p.id);
   p.build(p.g);
   carsClear("poi:" + p.id);
   furnish(p.g);
@@ -16854,7 +16999,16 @@ let PFT = 0,
   PFKEEP = null;
 const PFS = { places: 0, geo: 0, mat: 0, last: "" };
 let PFOFF = false; // Debug test: freeing switched off
+// what is left to free: 3 resources a frame in all. Freeing a whole village at once (~37 geometries + 32 materials)
+// made the graphics driver hold the next frame for ~25 ms: a jerk about twice every 3-4 s in flight
+const PFD = [];
 function poiFreeUpd() {
+  if (JT.on && JT.still) return;
+  if (PFD.length) {
+    for (let i = 0; i < 3 && PFD.length; i++) PFD.pop().dispose();
+    WS.tg.push("freeing a place");
+    return;
+  }
   if (!PFQ.length) return;
   if (PFOFF) {
     PFQ.length = 0;
@@ -16908,15 +17062,16 @@ function poiFreeUpd() {
   for (const r of mine) {
     if (used.has(r) || PFKEEP.has(r)) continue;
     texOf(mineT, r);
-    r.dispose();
+    PFD.push(r);
     if (r.isBufferGeometry) ng++;
     else nm++;
   }
   for (const t of mineT)
     if (!usedT.has(t) && !PFKEEP.tex.has(t)) {
-      t.dispose();
+      PFD.push(t);
       nt++;
     }
+  WS.tg.push("place to free " + (g.userData.id || "?"));
   PFS.tex = (PFS.tex || 0) + nt;
   PFS.places++;
   PFS.geo += ng;
@@ -17345,7 +17500,38 @@ function farPlan(i, j) {
   if (RIVOK) FPLAN.set(key, r);
   return r;
 }
-function farRoads() {
+// The far roads are rebuilt every 40 m of flight in FARN steps, one per frame: steps 0-3 each rebuild a quarter of the
+// roads, the last one the river (and the far sign mockups). All at once it was ~350 KB sent to the graphics chip in
+// one frame, with the old buffers deleted.
+const FARN = 5;
+let FARS = FARN; // the next step; FARN = nothing to do
+// writes triangles A into mesh m. Two sets of buffers take turns, so the one on screen is never touched, and they are
+// reused instead of deleted. Normals point up: without them the lit mockup came out much darker than the real tiles.
+function farPut(m, A) {
+  const S = m.userData.gs || (m.userData.gs = [null, null]),
+    i = (m.userData.gi = m.userData.gi ? 0 : 1);
+  let g = S[i];
+  if (!g || g.attributes.position.array.length < A.length) {
+    if (g) g.dispose();
+    const n = Math.ceil((A.length * 1.3 + 900) / 9) * 9,
+      nn = new Float32Array(n);
+    for (let k = 1; k < n; k += 3) nn[k] = 1;
+    g = S[i] = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(n), 3).setUsage(THREE.DynamicDrawUsage));
+    g.setAttribute("normal", new THREE.BufferAttribute(nn, 3));
+  }
+  const p = g.attributes.position;
+  p.array.set(A);
+  p.updateRange.count = A.length || -1;
+  p.needsUpdate = true;
+  g.setDrawRange(0, A.length / 3);
+  m.geometry = g;
+}
+function farRoads(step) {
+  WS.tg.push("far roads " + step);
+  if (step == FARN - 1) return farRiver();
+  let qn = 0;
+  const mine = () => qn++ % (FARN - 1) == step; // this step's quarter
   const px = pl.position.x,
     pz = pl.position.z,
     a = [],
@@ -17358,6 +17544,7 @@ function farRoads() {
   }
   const quad = (x0, z0, x1, z1, y) => a.push(x0, y, z0, x0, y, z1, x1, y, z0, x1, y, z0, x0, y, z1, x1, y, z1);
   for (const k of K) {
+    if (!mine()) continue;
     const c = k.split(","),
       x = c[0] * RC,
       z = c[1] * RC,
@@ -17372,6 +17559,7 @@ function farRoads() {
     yy = (d) => (d < 700 ? 0.02 : Math.min(6, 0.02 + (d - 700) * 0.003)),
     ok = (d) => d <= 2400;
   for (let k = Math.ceil((px - 2500 - 496) / 992); k <= Math.floor((px + 2500 - 496) / 992); k++) {
+    if (!mine()) continue;
     const x = 496 + 992 * k,
       ci = Math.round(x / RC),
       P = [];
@@ -17387,6 +17575,7 @@ function farRoads() {
     }
   }
   for (let m = Math.ceil((pz - 2500) / 992); m <= Math.floor((pz + 2500) / 992); m++) {
+    if (!mine()) continue;
     const z = 992 * m,
       cj = Math.round(z / RC),
       P = [];
@@ -17401,22 +17590,26 @@ function farRoads() {
       a.push(A.x, A.y, z - A.h, A.x, A.y, z + A.h, B.x, B.y, z - B.h, B.x, B.y, z - B.h, A.x, A.y, z + A.h, B.x, B.y, z + B.h);
     }
   }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(a), 3));
-  {
-    // normals pointing up: without them the lit mockup came out much darker than the real road tiles with the same material
-    const nn = new Float32Array(a.length);
-    for (let i = 1; i < nn.length; i += 3) nn[i] = 1;
-    g.setAttribute("normal", new THREE.BufferAttribute(nn, 3));
-  }
-  if (FARR) {
-    FARR.geometry.dispose();
-    FARR.geometry = g;
-  } else {
-    FARR = new THREE.Mesh(g, FRM);
+  if (!FARR) {
+    FARR = new THREE.Mesh(new THREE.BufferGeometry(), FRM);
     FARR.frustumCulled = false;
+    FARR.parts = [FARR];
+    FARR.cells = [];
     scene.add(FARR);
   }
+  let m = FARR.parts[step];
+  if (!m) {
+    m = FARR.parts[step] = new THREE.Mesh(new THREE.BufferGeometry(), FRM);
+    m.frustumCulled = false;
+    FARR.add(m);
+  }
+  farPut(m, a);
+  FARR.cells[step] = a.length / 18;
+}
+// the last step: the far river and the sign mockups along the far roads
+function farRiver() {
+  const px = pl.position.x,
+    pz = pl.position.z;
   {
     const SM = [],
       SB = [],
@@ -17488,8 +17681,10 @@ function farRoads() {
         FARR.add(m);
       }
     };
-    put(SB, SGLM, "sb");
-    put(SP, FSPM, "sp");
+    if (SIGNFLY || !FARR.sb) {
+      put(SB, SGLM, "sb");
+      put(SP, FSPM, "sp");
+    }
     {
       const RV = [];
       let A = null;
@@ -17521,18 +17716,12 @@ function farRoads() {
           );
         A = B;
       }
-      const gg = new THREE.BufferGeometry();
-      gg.setAttribute("position", new THREE.BufferAttribute(new Float32Array(RV), 3));
-      gg.computeVertexNormals();
-      if (FARR.rv) {
-        FARR.rv.geometry.dispose();
-        FARR.rv.geometry = gg;
-      } else {
-        const m = new THREE.Mesh(gg, WATERF);
-        m.frustumCulled = false;
-        FARR.rv = m;
-        FARR.add(m);
+      if (!FARR.rv) {
+        FARR.rv = new THREE.Mesh(new THREE.BufferGeometry(), WATERF);
+        FARR.rv.frustumCulled = false;
+        FARR.add(FARR.rv);
       }
+      farPut(FARR.rv, RV);
     }
     if (FARR.sm) {
       FARR.remove(FARR.sm);
@@ -17551,8 +17740,6 @@ function farRoads() {
       FARR.add(G2);
     }
   }
-  FARX = px;
-  FARZ = pz;
 }
 function mergeFar(g) {
   g.updateMatrixWorld(true);
@@ -19144,7 +19331,7 @@ function profOff() {
   PROF.fr = 0;
   PROF.on = 0;
 }
-// ---- FPS watch (Debug button): each second's average FPS; under FPSMIN the full report of that moment is copied ----
+// ---- FPS + jerk watch (Debug button): under FPSMIN in a second, or on a jerk, the full report of that moment is copied ----
 // The browser may refuse a clipboard write that no tap started: then the report waits and is copied at the next tap.
 const FPSMIN = 57; // 60 Hz screens normally read 59-60; 57 skips timer jitter
 let FPSPEND = null;
@@ -19155,8 +19342,12 @@ function fpsWatch(n) {
   const fps = ((w.f - 1) * 1000) / (n - w.t);
   w.t = n;
   w.f = 0;
-  if (fps >= FPSMIN || n < w.next || document.hidden) return;
-  w.next = n + 15000; // one report per 15 s at most
+  if (JT.on || n < JT.hold || fps >= FPSMIN || n < w.next || document.hidden) return;
+  watchCopy(n, fps.toFixed(0) + " FPS");
+}
+// builds the full report of this moment and copies it; why: "45 FPS" or "jerk: ..."
+function watchCopy(n, why) {
+  WS.aw.next = n + 15000; // one report per 15 s at most
   if (!WS.box) {
     const b = document.createElement("pre");
     b.style.display = "none";
@@ -19165,42 +19356,266 @@ function fpsWatch(n) {
   }
   WS.shown = 0;
   wsShow();
-  const txt = new Date().toISOString() + "  FPS WATCH: " + fps.toFixed(0) + " FPS this second\n" + WS.box.textContent;
-  fpsCopy(txt, fps);
+  WS.tg.push("log copy");
+  fpsCopy(new Date().toISOString() + "  WATCH: " + why + "\n" + WS.box.textContent, why);
 }
-function fpsCopy(txt, fps) {
-  const ok = () => say("Debug: " + fps.toFixed(0) + " FPS, full log copied");
+function fpsCopy(txt, why) {
+  const wait = () => {
+    FPSPEND = [txt, why];
+    say("Debug: " + why + ", log ready: copied at your next tap");
+  };
   try {
-    navigator.clipboard.writeText(txt).then(ok, () => {
-      FPSPEND = [txt, fps];
-      say("Debug: " + fps.toFixed(0) + " FPS, log ready: copied at your next tap");
-    });
+    navigator.clipboard.writeText(txt).then(() => say("Debug: " + why + ", full log copied"), wait);
   } catch (e) {
-    FPSPEND = [txt, fps];
+    wait();
   }
 }
-// the next tap anywhere copies a waiting report (a tap lets the page write to the clipboard)
-addEventListener(
-  "pointerdown",
-  () => {
-    if (!FPSPEND) return;
-    const [txt, fps] = FPSPEND;
-    FPSPEND = null;
-    try {
-      const a = document.createElement("textarea");
-      a.value = txt;
-      a.readOnly = true; // no on-screen keyboard
-      a.style.cssText = "position:fixed;left:-9999px";
-      document.body.appendChild(a);
-      a.select();
-      const r = document.execCommand("copy");
-      a.remove();
-      if (r) say("Debug: " + fps.toFixed(0) + " FPS, full log copied");
-      else navigator.clipboard.writeText(txt).then(() => say("Debug: " + fps.toFixed(0) + " FPS, full log copied"), () => {});
-    } catch (e) {}
-  },
-  true,
-);
+// the next tap anywhere copies a waiting report (a tap lets the page write to the clipboard). On a phone the browser
+// counts the finger going UP as the tap, so both are tried; the report waits until one of them works.
+function pendCopy() {
+  if (!FPSPEND) return;
+  const p = FPSPEND,
+    done = () => {
+      if (FPSPEND === p) FPSPEND = null;
+      say("Debug: " + p[1] + ", full log copied");
+    };
+  try {
+    const a = document.createElement("textarea");
+    a.value = p[0];
+    a.readOnly = true; // no on-screen keyboard
+    a.style.cssText = "position:fixed;left:-9999px";
+    document.body.appendChild(a);
+    a.select();
+    const r = document.execCommand("copy");
+    a.remove();
+    if (r) done();
+    else navigator.clipboard.writeText(p[0]).then(done, () => {});
+  } catch (e) {}
+}
+addEventListener("pointerdown", pendCopy, true);
+addEventListener("pointerup", pendCopy, true);
+
+// ---- jerk tracker: once a frame, after the camera is placed. Three kinds of jerk, in the car, the plane and on foot:
+//   turn  - the turn rate changed too much in one frame (degrees per second; smooth steering stays under ~10 at 60 FPS)
+//   jump  - the camera moved further in one frame than the speed allows (metres over)
+//   frame - one frame took over 34 ms and twice the usual time
+// Not counted: the autopilot, take-off, teleports (doors, Debug), standing still.
+const JRK = { mode: "", x: 0, z: 0, h: 0, r: 0, rate: 0, avg: 16.7, skip: 0, n: 0, log: [], t: 0, a: [0, 0, 0], b: [0, 0, 0] };
+function jerkUpd(dt, dtRaw) {
+  jtGuard();
+  const J = JRK,
+    D = 180 / Math.PI,
+    ms = dtRaw * 1000,
+    mode = FLYING ? "plane" : DRIVE && VAN ? "car" : "foot",
+    h = mode == "plane" ? FLY.m.rotation.y : mode == "car" ? VAN.th : 0,
+    x = cam.position.x,
+    z = cam.position.z,
+    dh = Math.atan2(Math.sin(h - J.h), Math.cos(h - J.h)),
+    step = Math.hypot(x - J.x, z - J.z),
+    rate = dt > 0 ? (dh / dt) * D : 0;
+  if (mode != J.mode || ms > 1000 || dt <= 0 || (mode == "plane" && (FLY.home || FLY.take < 4))) J.skip = 3;
+  const turn = Math.abs(rate - J.r),
+    st = Math.min(1, Math.hypot(jx, jz)),
+    moving = mode == "plane" || (mode == "car" ? Math.abs(VAN.v) > 1 || st > 0.1 : st > 0.1 || step > 0.02),
+    // the longest honest camera step of this frame
+    ok =
+      mode == "plane"
+        ? 120 * dt + 28 * Math.abs(dh)
+        : mode == "car"
+          ? Math.abs(VAN.v) * dt + VAN.len * (0.52 * Math.abs(dh) + 6 * dt)
+          : (EN > 0 ? 18 : 6) * Math.min(0.1, dtRaw),
+    over = step - ok,
+    tele = step > (mode == "foot" ? 8 : 60);
+  J.mode = mode;
+  J.x = x;
+  J.z = z;
+  J.h = h;
+  J.r = J.rate = rate;
+  if (J.skip > 0 || tele) {
+    if (J.skip > 0) J.skip--;
+    J.r = rate;
+    return;
+  }
+  // the biggest values of the last 5-10 s
+  if (T - J.t > 5) {
+    J.t = T;
+    J.b = J.a;
+    J.a = [0, 0, 0];
+  }
+  if (moving) {
+    J.a[0] = Math.max(J.a[0], turn);
+    J.a[1] = Math.max(J.a[1], over);
+    J.a[2] = Math.max(J.a[2], ms);
+  }
+  const why = !moving
+    ? ""
+    : turn > Math.max(20, 700 * dt)
+      ? "turn " + turn.toFixed(0) + " deg/s in one frame"
+      : over > (mode == "foot" ? 0.3 : 0.5)
+        ? "jump " + over.toFixed(1) + " m"
+        : ms > 34 && ms > J.avg * 2
+          ? // WS.u, WS.r and WS.pt still belong to the frame that was long
+            "frame " + ms.toFixed(0) + " ms (JS " + WS.u.toFixed(0) + " + draw " + WS.r.toFixed(0) + " + page " + WS.pgT.toFixed(0) + " + late " +
+            (WS.late || 0).toFixed(0) + " + waiting for the screen " + Math.max(0, ms - WS.u - WS.r - WS.pgT - (WS.late || 0)).toFixed(0) + "; did: " + (WS.pt.join(", ") || "nothing special") + ")"
+          : "";
+  J.avg = J.avg * 0.95 + Math.min(100, ms) * 0.05;
+  if (JT.on) jtFrame(ms, ms > 34 && ms > J.avg * 2);
+  if (!why) return;
+  J.n++;
+  J.log.push(
+    mode + " " + why + " (T " + T.toFixed(1) + ", x " + x.toFixed(0) + " z " + z.toFixed(0) +
+      (mode == "car" ? ", " + Math.round(Math.abs(VAN.v) * 3.6) + " km/h" : "") + ", stick " + st.toFixed(1) + ")",
+  );
+  if (J.log.length > 8) J.log.shift();
+  const n = performance.now();
+  if (WS.auto && !JT.on && n > JT.hold && WS.aw && n >= WS.aw.next && !document.hidden) watchCopy(n, "jerk: " + mode + " " + why);
+}
+function steerTxt() {
+  const st = Math.min(1, Math.hypot(jx, jz));
+  return (
+    "STEER " + JRK.mode + ": turn rate " + JRK.rate.toFixed(0) + " deg/s, max jump " + Math.max(JRK.a[0], JRK.b[0]).toFixed(1) +
+    " deg/s per frame; stick " + (st > 0.02 ? ((Math.atan2(jx, -jz) * 180) / Math.PI).toFixed(0) + " deg, " + Math.round(st * 100) + "%" : "free")
+  );
+}
+function jerkTxt() {
+  return (
+    "JERK count " + JRK.n + "; last 5-10 s: camera jump " + Math.max(0, JRK.a[1], JRK.b[1]).toFixed(2) + " m, longest frame " +
+    Math.max(JRK.a[2], JRK.b[2]).toFixed(0) + " ms; events: " + (JRK.log.slice().reverse().join(" | ") || "none")
+  );
+}
+
+// the browser's own work after the game's frame code (layout, painting the HUD): a message sent at the end of the frame
+// arrives once that work is done. WS.pgT = its time in ms.
+WS.pgT = 0;
+const PGC = typeof MessageChannel == "function" ? new MessageChannel() : null;
+let PGT0 = 0;
+if (PGC) PGC.port1.onmessage = () => (WS.pgT = performance.now() - PGT0);
+function pageProbe() {
+  if (!PGC) return;
+  PGT0 = performance.now();
+  PGC.port2.postMessage(0);
+}
+
+// ---- jerk test (Debug button): 15 s parts, each with one suspect switched off; the number of long frames in each part
+// shows which one makes them. The result is copied to the clipboard. On foot the
+// suspect is the finger: without it there were no jerks at all. ----
+const JTP = [
+  ["1 normal", {}],
+  ["2 HUD hidden", { hud: 1 }],
+  ["3 world not loading", { still: 1 }],
+  ["4 half resolution", { low: 1 }],
+  ["5 picture not drawn", { freeze: 1 }],
+];
+const JTF = [
+  ["1 finger on the stick", {}],
+  ["2 finger, browser gestures off", { pd: 1 }],
+  ["3 finger, HUD invisible", { inv: 1 }],
+  ["4 finger, each frame waits for the GPU", { step: 1 }],
+  ["5 NO finger, runs by himself", { auto: 1 }],
+  ["6 finger again, as part 1", {}],
+];
+// long press, tap and the like are not recognised by the browser while the touch is taken by the page
+const jtNoGest = (e) => {
+  if (e.cancelable && !(e.target.closest && e.target.closest("button,input"))) e.preventDefault();
+};
+const JTC = [
+  ["1 normal", {}],
+  ["2 old drawing order", { ord: 1 }],
+  ["3 half resolution", { low: 1 }],
+  ["4 picture not drawn", { freeze: 1 }],
+];
+const JT = { pd: 0, step: 0, ev: 0, knob: 0, tev: 0, last: "", hold: 0, auto: 0, ord: 0, on: 0, mode: "", L: [], i: 0, t: 0, res: [], hud: 0, still: 0, low: 0, freeze: 0 };
+function jtStart() {
+  if (JT.on) return;
+  if (FLYING && (FLY.home || FLY.take < 4)) return say("Debug: start the test once you fly by hand");
+  JT.mode = jtMode();
+  JT.L = FLYING ? JTP : DRIVE ? JTC : JTF;
+  const st = document.createElement("style");
+  st.id = "jtst";
+  st.textContent = "body.jt>*:not(canvas):not(script):not(style){display:none!important}body.ji>*:not(canvas):not(script):not(style){opacity:0!important}";
+  if (!$("jtst")) document.head.appendChild(st);
+  JT.res = [];
+  JT.on = 1;
+  jtPart(0);
+}
+const jtMode = () => (FLYING ? (FLY.home ? "home" : "plane") : DRIVE ? "car" : "foot");
+function jtPart(i) {
+  const o = (JT.L[i] || ["", {}])[1];
+  JT.i = i;
+  JT.hud = o.hud || 0;
+  JT.still = o.still || 0;
+  JT.low = o.low || 0;
+  JT.freeze = o.freeze || 0;
+  document.body.classList.toggle("jt", !!JT.hud);
+  if (JT.hud || JT.auto) jx = jz = 0; // the stick is hidden too
+  JT.auto = o.auto || 0;
+  JT.knob = o.knob || 0;
+  if (JT.tev !== (o.tev || 0)) {
+    JT.tev = o.tev || 0;
+    stickTouch(JT.tev);
+    rel(); // lift the finger and press again
+  }
+  if (JT.pd !== (o.pd || 0)) {
+    JT.pd = o.pd || 0;
+    for (const n of ["touchstart", "touchmove"])
+      JT.pd ? document.addEventListener(n, jtNoGest, { passive: false }) : document.removeEventListener(n, jtNoGest);
+  }
+  JT.step = o.step || 0;
+  document.body.classList.toggle("ji", !!o.inv);
+  JT.ev = 0;
+  if (JT.ord !== (o.ord || 0)) {
+    // the ground drawn first, as it was before
+    JT.ord = o.ord || 0;
+    GORD = JT.ord ? 0 : 0.5;
+    GMAT.polygonOffset = !JT.ord;
+    for (const ch of chunks.values()) if (ch.tm) ch.tm.renderOrder = GORD;
+  }
+  if (i >= JT.L.length) JT.on = 0;
+  applyQ();
+  if (!JT.on) return;
+  JT.t = performance.now();
+  JT.res[i] = { n: 0, jk: 0, max: 0, sum: 0, pg: 0, late: 0 };
+  say("Debug: " + (JT.mode == "foot" && i && !JT.auto ? "LIFT the finger and press again. " : "") + "Jerk test " + JT.L[i][0] + " (" + (i + 1) + "/" + JT.L.length + ")");
+}
+function jtFrame(ms, jerk) {
+  const t = performance.now() - JT.t;
+  if (t > 2500) {
+    // the first 2.5 s of a part are not counted (the switch itself costs a frame or two)
+    const r = JT.res[JT.i];
+    r.n++;
+    r.sum += ms;
+    r.max = Math.max(r.max, ms);
+    r.pg += WS.pgT;
+    r.late += WS.late || 0;
+    if (jerk) r.jk++;
+    r.ev = JT.ev / (t / 1000);
+  }
+  if (t < 15000) return;
+  jtPart(JT.i + 1);
+  if (JT.on) return;
+  const txt =
+    "JERK TEST " + JT.mode + " " + new Date().toISOString() + ", resolution " + Math.round(AQS * 100) + "%, " + (self === top ? "own tab" : "inside another page") + ", " + navigator.userAgent.replace(/^Mozilla\/5.0 /, "") + "\n" +
+    JT.res
+      .map((r, i) => {
+        const n = Math.max(1, r.n);
+        return (
+          "  " + JT.L[i][0] + ": jerks " + r.jk + " in " + (r.sum / 1000).toFixed(1) + " s, worst frame " + r.max.toFixed(0) + " ms, FPS " +
+          ((1000 * r.n) / Math.max(1, r.sum)).toFixed(0) + ", page " + (r.pg / n).toFixed(1) + " ms, late " + (r.late / n).toFixed(1) + " ms, finger events " + (r.ev || 0).toFixed(0) + "/s"
+        );
+      })
+      .join("\n") +
+    "\n" + jerkTxt();
+  JT.last = txt.split("\n").slice(0, -1).join("\n");
+  JT.hold = performance.now() + 60000; // the watch does not overwrite the result in the clipboard for a minute
+  fpsCopy(txt, "jerk test done");
+}
+// landed, crashed or left the plane in the middle of the test: everything back to normal
+function jtGuard() {
+  if (JT.on && JT.auto && !dlgOpen) ((jx = 0), (jz = -1));
+  if (!JT.on || jtMode() == JT.mode) return;
+  jtPart(JT.L.length);
+  say("Debug: jerk test stopped (you changed plane / car / foot)");
+}
 
 // ---- drone laser: charge-up and shot, shared by the three drones (21-drone.js, RV and ZN in 19-villages-and-market.js) ----
 // Charge (the last 1.5 s): a thin red aiming line that flickers and thickens, the drone's eye swells and glows,
@@ -19632,6 +20047,7 @@ function saveGame(dead) {
           : null,
     };
     localStorage.setItem(SAVEK, JSON.stringify(s));
+    WS.tg.push("autosave");
   } catch (e) {
     SAVEOK = false;
   }
@@ -19909,7 +20325,7 @@ function pxRatio(fly) {
   if (QLOW) return fly ? 0.75 * Math.min(dm, 1) : AQS;
   // flight: fixed 1 device pixel per CSS pixel (~52% on a 1.92 screen; 60% made the GPU miss frames: p95 34 ms);
   // no adaptive steps in the air
-  return fly ? Math.min(dm, 1) : AQS * dm;
+  return (fly ? Math.min(dm, 1) : AQS * dm) * (JT.on && JT.low ? 0.5 : 1);
 }
 // the canvas is re-created (and cleared: a black frame on some phones) only when the ratio really changes
 function applyQ() {

@@ -204,6 +204,7 @@ function ypFlush() {
 }
 function ypPump() {
   if (!YPF.length) return;
+  WS.tg.push("pieces");
   const t0 = performance.now();
   while (YPF.length && performance.now() - t0 < 1.5) {
     const [g, f] = YPF.shift();

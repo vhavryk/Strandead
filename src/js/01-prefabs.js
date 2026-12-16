@@ -548,7 +548,7 @@ var AQG = 0,
   AQNEED = 8, // calm checks in a row needed to step up
   AQUT = -1e9; // when it last stepped up
 function aqFrame(n) {
-  if (!WS.last || FLYING) return; // in the plane the resolution is fixed (pxRatio)
+  if (!WS.last || FLYING || JT.on) return; // in the plane the resolution is fixed (pxRatio)
   const d = n - WS.last;
   if (d > 200 || d <= 0) return;
   AQE = AQE ? AQE * 0.9 + d * 0.1 : d;
@@ -638,6 +638,12 @@ function wsFrame() {
   }
   WS.last = n;
   WS.t0 = n;
+  // what the previous frame did (heavy jobs push a word into WS.tg), for the jerk log
+  WS.pt = WS.tg;
+  WS.tg = [];
+  const hm = performance.memory ? performance.memory.usedJSHeapSize : 0;
+  if (WS.hm - hm > 2e6) WS.pt.push("memory cleanup -" + ((WS.hm - hm) / 1048576).toFixed(0) + " MB");
+  WS.hm = hm;
   if (WS.auto) fpsWatch(n);
   if (PROF.until && n < PROF.until && !PROF.on) profOn();
   if (PROF.on && !(PROF.until && n < PROF.until)) profOff();
@@ -764,7 +770,7 @@ function wsBreakOut(R) {
 let WSB = [],
   WSBT = 0;
 // the short report: only the lines that usually matter (~15); the full one is a separate Debug button
-const WSHORT = ["CAR", "FPS", "JS update", "  JS by function", "  worst frame", "  black-flash", "Draw calls", "Geometries",
+const WSHORT = ["CAR", "STEER", "JERK", "  1 ", "  2 ", "  3 ", "  4 ", "  5 ", "  6 ", "FPS", "JS update", "  JS by function", "  worst frame", "  black-flash", "Draw calls", "Geometries",
   "Scene objects", "Chunks", "Enemies:", "JS heap", "Resolution", "Errors:", "Position", "Mode"];
 function wsCopy(full0) {
   let t = WS.box && WS.box.textContent;
@@ -833,6 +839,9 @@ function wsShow() {
         Math.round((VAN.hp ?? 1) * 100) +
         "%)"
       : "CAR: not driving",
+    steerTxt(),
+    jerkTxt(),
+    "JERK TEST RESULT: " + (JT.last || "not run yet"),
     "FPS " +
       (1000 / a).toFixed(0) +
       "  frame " +
@@ -920,7 +929,7 @@ function wsShow() {
     "Scene objects " + tot + "   visible meshes " + vis + "   skinned " + sk,
     "Chunks " + chunks.size + " (lite " + lite + ")  POIs built " + pb + "/" + POIS.length,
     "Far roads " +
-      (FARR ? FARR.geometry.attributes.position.count / 6 : "none") +
+      (FARR ? FARR.cells.reduce((p, q) => p + q, 0) : "none") +
       " cells, visible " +
       (FARR ? FARR.visible : "-") +
       "  far ground " +
@@ -1190,6 +1199,25 @@ function wsShow() {
     wsCopy();
   }
 }
+// HUD text / class, written only when it changes: writing the same value every frame made the browser lay out and
+// repaint the whole HUD every frame
+function setTx(e, t) {
+  t = String(t);
+  if (e.textContent !== t) e.textContent = t;
+}
+function setCl(e, c, on) {
+  if (e.classList.contains(c) !== !!on) e.classList.toggle(c, !!on);
+}
+// the heart: filled in 3% steps and touched only when a step changes. While health was coming back its height changed
+// every frame, which restarted its animation and repainted the (masked, so expensive) heart every frame
+function hpBar() {
+  const e = $("hp"),
+    k = hp <= 0 ? 0 : Math.min(100, Math.ceil((hp / MAXHP) * 33.4) * 3),
+    c = bleed ? "#a45bff" : "#ff6b8a";
+  if (e._k !== k) e.style.height = (e._k = k) + "%";
+  if (e._c !== c) e.style.background = e._c = c;
+  setTx($("hpn"), Math.max(0, Math.ceil(hp)));
+}
 function say(t) {
   if (!/^Debug/.test(t)) return;
   const m = $("msg");
@@ -1199,7 +1227,6 @@ function say(t) {
 }
 function ui() {
   shUI();
-  $("hp").style.background = bleed ? "#a45bff" : "#ff6b8a";
   $("inv").textContent =
     `Wood ${inv.wood}  Stone ${inv.stone}  Crystal ${inv.crystal}  Samples ${inv.sample || 0}  Glands ${inv.gland || 0}  Spores ${inv.spore || 0}` +
     (GUN.pistol ? "  Pistol ammo " + GUN.ammo : "") +
@@ -1215,7 +1242,7 @@ function ui() {
     (gear.bomb ? "  Bomb" + (gear.bomb > 1 ? " x" + gear.bomb : "") : "") +
     (gear.cloak > 0 ? "  Cloak" + (gear.cloak > 1 ? " x" + gear.cloak : "") : "") +
     (gear.launcher ? "  Rockets " + (inv.rkt || 0) : "");
-  $("hp").style.height = Math.max(0, (hp / MAXHP) * 100) + "%"; $("hpn").textContent = Math.max(0, Math.ceil(hp));
+  hpBar();
   if (MEDCR > 0 && !MEDS.some((q) => q.craft && q.m && q.m.parent)) MEDCR = 0;
   if (COLCR > 0 && !CDROP.length) COLCR = 0;
   [...$("craft").children].forEach((b, i) => {
@@ -1499,13 +1526,14 @@ rec.forEach((r) => {
   };
   mk("Stats: copy short (15 lines)", () => stats(0));
   mk("Stats: copy full", () => stats(1));
-  // FPS watch: when a second averages under 57 FPS, the full report of that moment goes to the clipboard (25e-profile.js)
-  const fw = mk("FPS watch: OFF", () => {
+  // FPS + jerk watch: when a second averages under 57 FPS or the view jerks (car, plane, on foot), the full report of that moment goes to the clipboard (25e-profile.js)
+  const fw = mk("FPS + jerk watch: OFF", () => {
     WS.auto = !WS.auto;
     WS.aw = null;
-    fw.textContent = "FPS watch: " + (WS.auto ? "ON" : "OFF");
-    say(WS.auto ? "Debug: FPS watch ON. Under " + FPSMIN + " FPS the full log is copied (then 15 s pause)" : "Debug: FPS watch OFF");
+    fw.textContent = "FPS + jerk watch: " + (WS.auto ? "ON" : "OFF");
+    say(WS.auto ? "Debug: watch ON. Under " + FPSMIN + " FPS or on a jerk the full log is copied (then 15 s pause)" : "Debug: watch OFF");
   });
+  mk("Jerk test: plane, car or foot", () => jtStart());
   mk("Plane: refill spray", () => {
     FLY.tank = TANK;
     FLY.used = 1;
@@ -1778,9 +1806,10 @@ cam.rotation.order = "YXZ";
 const cv = ren.domElement;
 cv.addEventListener("pointerdown", (e) => {
   lk = { x: e.clientX, y: e.clientY };
-  try {
-    cv.setPointerCapture(e.pointerId);
-  } catch (_) {}
+  if (e.pointerType != "touch")
+    try {
+      cv.setPointerCapture(e.pointerId);
+    } catch (_) {}
 });
 cv.addEventListener("pointermove", (e) => {
   if (!lk) return;
@@ -1807,31 +1836,73 @@ addEventListener("pointerup", () => (HELD = 0));
 addEventListener("pointercancel", () => (HELD = 0));
 const st = $("stick"),
   kn = $("knob");
-function jm(e) {
-  const r = st.getBoundingClientRect(),
-    dx = e.clientX - (r.left + r.width / 2),
-    dy = e.clientY - (r.top + r.height / 2),
+// The finger's events only note where it is (stickAt); the stick itself is worked out once a frame (stickUpd), and the
+// knob moves only when it changes by a pixel. A finger needs no pointer capture: the browser keeps it on the stick.
+const SPT0 = { r: null, x: 0, y: 0, on: 0, new: 0, kx: 0, ky: 0 };
+kn.style.willChange = "transform";
+function stickAt(x, y, down) {
+  const S = SPT0;
+  if (down) {
+    S.r = st.getBoundingClientRect(); // measured when the finger goes down only
+    S.on = 1;
+  }
+  if (!S.on) return;
+  S.x = x;
+  S.y = y;
+  S.new = 1;
+}
+function stickUpd() {
+  const S = SPT0;
+  if (!S.new || !S.on) return;
+  S.new = 0;
+  const r = S.r,
+    dx = S.x - (r.left + r.width / 2),
+    dy = S.y - (r.top + r.height / 2),
     d = Math.min(1, Math.hypot(dx, dy) / (r.width * 0.42)),
     a = Math.atan2(dy, dx);
   jx = Math.cos(a) * d;
   jz = Math.sin(a) * d;
-  kn.style.transform = `translate(${jx * r.width * 0.27}px,${jz * r.width * 0.27}px)`;
+  if (!(JT.on && JT.knob)) knobAt(Math.round(jx * r.width * 0.27), Math.round(jz * r.width * 0.27));
 }
+function knobAt(x, y) {
+  const S = SPT0;
+  if (S.kx === x && S.ky === y) return;
+  S.kx = x;
+  S.ky = y;
+  kn.style.transform = `translate(${x}px,${y}px)`;
+}
+function rel() {
+  SPT0.on = SPT0.new = 0;
+  jx = jz = 0;
+  knobAt(0, 0);
+}
+// jerk test: the stick by touch events instead of pointer events
+const stTev = (e) => JT.tev && e.pointerType == "touch";
 st.addEventListener("pointerdown", (e) => {
-  try {
-    st.setPointerCapture(e.pointerId);
-  } catch (_) {}
-  jm(e);
+  if (stTev(e)) return;
+  if (e.pointerType != "touch")
+    try {
+      st.setPointerCapture(e.pointerId);
+    } catch (_) {}
+  stickAt(e.clientX, e.clientY, 1);
 });
 st.addEventListener("pointermove", (e) => {
-  if (e.buttons || e.pointerType == "touch") jm(e);
+  JT.ev++;
+  if (!stTev(e) && (e.buttons || e.pointerType == "touch")) stickAt(e.clientX, e.clientY);
 });
-const rel = () => {
-  jx = jz = 0;
-  kn.style.transform = "";
+for (const n of ["pointerup", "pointercancel"]) st.addEventListener(n, (e) => stTev(e) || rel());
+const TEVS = {
+  touchstart: (e) => stickAt(e.targetTouches[0].clientX, e.targetTouches[0].clientY, 1),
+  touchmove: (e) => {
+    stickAt(e.targetTouches[0].clientX, e.targetTouches[0].clientY);
+    JT.ev++;
+  },
+  touchend: rel,
+  touchcancel: rel,
 };
-st.addEventListener("pointerup", rel);
-st.addEventListener("pointercancel", rel);
+function stickTouch(on) {
+  for (const n in TEVS) on ? st.addEventListener(n, TEVS[n], { passive: true }) : st.removeEventListener(n, TEVS[n]);
+}
 
 function sprayEmpty() {
   return !!FLYING && FLY.tank <= 0 && !((inv.tank || 0) > 0);
@@ -2066,14 +2137,17 @@ function meleeDmg() {
 // loop
 const clock = new THREE.Clock();
 let T = 0;
-function loop() {
+const JTPX = new Uint8Array(4);
+function loop(ts) {
   requestAnimationFrame(loop);
   if (MENUON) {
     clock.getDelta();
     audHush(); // engines and wind stop while a menu is open
     return;
   }
+  WS.late = ts ? Math.max(0, performance.now() - ts) : 0; // how long after the screen's tick this frame could start
   wsFrame();
+  stickUpd();
   const dtRaw = clock.getDelta(),
     dt = Math.min(0.05, dtRaw),
     dtM = Math.min(0.1, dtRaw); // walking uses real time: at low fps (outdoors) the hero was slower than indoors
@@ -2660,13 +2734,12 @@ function loop() {
     msgT -= dt;
     if (msgT <= 0) $("msg").style.opacity = 0;
   }
-  $("hp").style.height = Math.max(0, (hp / MAXHP) * 100) + "%"; $("hpn").textContent = Math.max(0, Math.ceil(hp));
-  $("hp").style.background = bleed ? "#a45bff" : "#ff6b8a";
-  $("bar").classList.toggle("low", hp > 0 && hp / MAXHP < 0.25);
+  hpBar();
+  setCl($("bar"), "low", hp > 0 && hp / MAXHP < 0.25);
   if (FLYING) flyCam();
   else flyFxOff();
   if (FLYING);
-  else if (DRIVE) driveCam();
+  else if (DRIVE) driveCam(dt);
   else {
     cam.position.set(pl.position.x, pl.position.y + 1.7 - deathSink(), pl.position.z);
     cam.rotation.set(pitch + (SHK > 0 ? (R() - 0.5) * SHK : 0), yaw + (SHK > 0 ? (R() - 0.5) * SHK : 0), deathRoll());
@@ -2685,6 +2758,7 @@ function loop() {
       }
     for (const f of foes) if (f.m && f.m.visible) f.m.visible = false;
   }
+  jerkUpd(dt, dtRaw); // jerks of the view: car, plane, on foot (25e-profile.js)
   WS.u = performance.now() - WS.t0;
   WS.ua = (WS.ua || 0) * 0.95 + WS.u * 0.05;
   (WS.uh || (WS.uh = [])).push(WS.u);
@@ -2706,6 +2780,11 @@ function loop() {
     GIVP.value.multiplyMatrices(cam.matrixWorld, cam.projectionMatrixInverse);
     ren.getDrawingBufferSize(GRES.value);
   }
+  if (JT.on && JT.freeze) {
+    WS.r = 0;
+    pageProbe();
+    return; // jerk test: the picture is not drawn
+  }
   UMWS = !UMWOFF;
   try {
     scene.updateMatrixWorld();
@@ -2713,6 +2792,7 @@ function loop() {
     UMWS = false;
   }
   ren.render(scene, cam);
+  if (JT.on && JT.step) ren.getContext().readPixels(0, 0, 1, 1, 6408, 5121, JTPX); // jerk test: wait until the GPU is done
   if (tool.visible && !INSIDE) {
     ren.clearDepth();
     WCAM.fov = cam.fov + 16; // held item ~25% smaller on screen
@@ -2731,5 +2811,6 @@ function loop() {
     ren.autoClear = true;
   }
   WS.r = performance.now() - _r;
+  pageProbe();
   if (WS.on && WS.box && WS.box.style.display !== "none") wsShow(); // (the report is hidden: built only on copy)
 }

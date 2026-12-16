@@ -90,7 +90,7 @@ function profOff() {
   PROF.fr = 0;
   PROF.on = 0;
 }
-// ---- FPS watch (Debug button): each second's average FPS; under FPSMIN the full report of that moment is copied ----
+// ---- FPS + jerk watch (Debug button): under FPSMIN in a second, or on a jerk, the full report of that moment is copied ----
 // The browser may refuse a clipboard write that no tap started: then the report waits and is copied at the next tap.
 const FPSMIN = 57; // 60 Hz screens normally read 59-60; 57 skips timer jitter
 let FPSPEND = null;
@@ -101,8 +101,12 @@ function fpsWatch(n) {
   const fps = ((w.f - 1) * 1000) / (n - w.t);
   w.t = n;
   w.f = 0;
-  if (fps >= FPSMIN || n < w.next || document.hidden) return;
-  w.next = n + 15000; // one report per 15 s at most
+  if (JT.on || n < JT.hold || fps >= FPSMIN || n < w.next || document.hidden) return;
+  watchCopy(n, fps.toFixed(0) + " FPS");
+}
+// builds the full report of this moment and copies it; why: "45 FPS" or "jerk: ..."
+function watchCopy(n, why) {
+  WS.aw.next = n + 15000; // one report per 15 s at most
   if (!WS.box) {
     const b = document.createElement("pre");
     b.style.display = "none";
@@ -111,39 +115,263 @@ function fpsWatch(n) {
   }
   WS.shown = 0;
   wsShow();
-  const txt = new Date().toISOString() + "  FPS WATCH: " + fps.toFixed(0) + " FPS this second\n" + WS.box.textContent;
-  fpsCopy(txt, fps);
+  WS.tg.push("log copy");
+  fpsCopy(new Date().toISOString() + "  WATCH: " + why + "\n" + WS.box.textContent, why);
 }
-function fpsCopy(txt, fps) {
-  const ok = () => say("Debug: " + fps.toFixed(0) + " FPS, full log copied");
+function fpsCopy(txt, why) {
+  const wait = () => {
+    FPSPEND = [txt, why];
+    say("Debug: " + why + ", log ready: copied at your next tap");
+  };
   try {
-    navigator.clipboard.writeText(txt).then(ok, () => {
-      FPSPEND = [txt, fps];
-      say("Debug: " + fps.toFixed(0) + " FPS, log ready: copied at your next tap");
-    });
+    navigator.clipboard.writeText(txt).then(() => say("Debug: " + why + ", full log copied"), wait);
   } catch (e) {
-    FPSPEND = [txt, fps];
+    wait();
   }
 }
-// the next tap anywhere copies a waiting report (a tap lets the page write to the clipboard)
-addEventListener(
-  "pointerdown",
-  () => {
-    if (!FPSPEND) return;
-    const [txt, fps] = FPSPEND;
-    FPSPEND = null;
-    try {
-      const a = document.createElement("textarea");
-      a.value = txt;
-      a.readOnly = true; // no on-screen keyboard
-      a.style.cssText = "position:fixed;left:-9999px";
-      document.body.appendChild(a);
-      a.select();
-      const r = document.execCommand("copy");
-      a.remove();
-      if (r) say("Debug: " + fps.toFixed(0) + " FPS, full log copied");
-      else navigator.clipboard.writeText(txt).then(() => say("Debug: " + fps.toFixed(0) + " FPS, full log copied"), () => {});
-    } catch (e) {}
-  },
-  true,
-);
+// the next tap anywhere copies a waiting report (a tap lets the page write to the clipboard). On a phone the browser
+// counts the finger going UP as the tap, so both are tried; the report waits until one of them works.
+function pendCopy() {
+  if (!FPSPEND) return;
+  const p = FPSPEND,
+    done = () => {
+      if (FPSPEND === p) FPSPEND = null;
+      say("Debug: " + p[1] + ", full log copied");
+    };
+  try {
+    const a = document.createElement("textarea");
+    a.value = p[0];
+    a.readOnly = true; // no on-screen keyboard
+    a.style.cssText = "position:fixed;left:-9999px";
+    document.body.appendChild(a);
+    a.select();
+    const r = document.execCommand("copy");
+    a.remove();
+    if (r) done();
+    else navigator.clipboard.writeText(p[0]).then(done, () => {});
+  } catch (e) {}
+}
+addEventListener("pointerdown", pendCopy, true);
+addEventListener("pointerup", pendCopy, true);
+
+// ---- jerk tracker: once a frame, after the camera is placed. Three kinds of jerk, in the car, the plane and on foot:
+//   turn  - the turn rate changed too much in one frame (degrees per second; smooth steering stays under ~10 at 60 FPS)
+//   jump  - the camera moved further in one frame than the speed allows (metres over)
+//   frame - one frame took over 34 ms and twice the usual time
+// Not counted: the autopilot, take-off, teleports (doors, Debug), standing still.
+const JRK = { mode: "", x: 0, z: 0, h: 0, r: 0, rate: 0, avg: 16.7, skip: 0, n: 0, log: [], t: 0, a: [0, 0, 0], b: [0, 0, 0] };
+function jerkUpd(dt, dtRaw) {
+  jtGuard();
+  const J = JRK,
+    D = 180 / Math.PI,
+    ms = dtRaw * 1000,
+    mode = FLYING ? "plane" : DRIVE && VAN ? "car" : "foot",
+    h = mode == "plane" ? FLY.m.rotation.y : mode == "car" ? VAN.th : 0,
+    x = cam.position.x,
+    z = cam.position.z,
+    dh = Math.atan2(Math.sin(h - J.h), Math.cos(h - J.h)),
+    step = Math.hypot(x - J.x, z - J.z),
+    rate = dt > 0 ? (dh / dt) * D : 0;
+  if (mode != J.mode || ms > 1000 || dt <= 0 || (mode == "plane" && (FLY.home || FLY.take < 4))) J.skip = 3;
+  const turn = Math.abs(rate - J.r),
+    st = Math.min(1, Math.hypot(jx, jz)),
+    moving = mode == "plane" || (mode == "car" ? Math.abs(VAN.v) > 1 || st > 0.1 : st > 0.1 || step > 0.02),
+    // the longest honest camera step of this frame
+    ok =
+      mode == "plane"
+        ? 120 * dt + 28 * Math.abs(dh)
+        : mode == "car"
+          ? Math.abs(VAN.v) * dt + VAN.len * (0.52 * Math.abs(dh) + 6 * dt)
+          : (EN > 0 ? 18 : 6) * Math.min(0.1, dtRaw),
+    over = step - ok,
+    tele = step > (mode == "foot" ? 8 : 60);
+  J.mode = mode;
+  J.x = x;
+  J.z = z;
+  J.h = h;
+  J.r = J.rate = rate;
+  if (J.skip > 0 || tele) {
+    if (J.skip > 0) J.skip--;
+    J.r = rate;
+    return;
+  }
+  // the biggest values of the last 5-10 s
+  if (T - J.t > 5) {
+    J.t = T;
+    J.b = J.a;
+    J.a = [0, 0, 0];
+  }
+  if (moving) {
+    J.a[0] = Math.max(J.a[0], turn);
+    J.a[1] = Math.max(J.a[1], over);
+    J.a[2] = Math.max(J.a[2], ms);
+  }
+  const why = !moving
+    ? ""
+    : turn > Math.max(20, 700 * dt)
+      ? "turn " + turn.toFixed(0) + " deg/s in one frame"
+      : over > (mode == "foot" ? 0.3 : 0.5)
+        ? "jump " + over.toFixed(1) + " m"
+        : ms > 34 && ms > J.avg * 2
+          ? // WS.u, WS.r and WS.pt still belong to the frame that was long
+            "frame " + ms.toFixed(0) + " ms (JS " + WS.u.toFixed(0) + " + draw " + WS.r.toFixed(0) + " + page " + WS.pgT.toFixed(0) + " + late " +
+            (WS.late || 0).toFixed(0) + " + waiting for the screen " + Math.max(0, ms - WS.u - WS.r - WS.pgT - (WS.late || 0)).toFixed(0) + "; did: " + (WS.pt.join(", ") || "nothing special") + ")"
+          : "";
+  J.avg = J.avg * 0.95 + Math.min(100, ms) * 0.05;
+  if (JT.on) jtFrame(ms, ms > 34 && ms > J.avg * 2);
+  if (!why) return;
+  J.n++;
+  J.log.push(
+    mode + " " + why + " (T " + T.toFixed(1) + ", x " + x.toFixed(0) + " z " + z.toFixed(0) +
+      (mode == "car" ? ", " + Math.round(Math.abs(VAN.v) * 3.6) + " km/h" : "") + ", stick " + st.toFixed(1) + ")",
+  );
+  if (J.log.length > 8) J.log.shift();
+  const n = performance.now();
+  if (WS.auto && !JT.on && n > JT.hold && WS.aw && n >= WS.aw.next && !document.hidden) watchCopy(n, "jerk: " + mode + " " + why);
+}
+function steerTxt() {
+  const st = Math.min(1, Math.hypot(jx, jz));
+  return (
+    "STEER " + JRK.mode + ": turn rate " + JRK.rate.toFixed(0) + " deg/s, max jump " + Math.max(JRK.a[0], JRK.b[0]).toFixed(1) +
+    " deg/s per frame; stick " + (st > 0.02 ? ((Math.atan2(jx, -jz) * 180) / Math.PI).toFixed(0) + " deg, " + Math.round(st * 100) + "%" : "free")
+  );
+}
+function jerkTxt() {
+  return (
+    "JERK count " + JRK.n + "; last 5-10 s: camera jump " + Math.max(0, JRK.a[1], JRK.b[1]).toFixed(2) + " m, longest frame " +
+    Math.max(JRK.a[2], JRK.b[2]).toFixed(0) + " ms; events: " + (JRK.log.slice().reverse().join(" | ") || "none")
+  );
+}
+
+// the browser's own work after the game's frame code (layout, painting the HUD): a message sent at the end of the frame
+// arrives once that work is done. WS.pgT = its time in ms.
+WS.pgT = 0;
+const PGC = typeof MessageChannel == "function" ? new MessageChannel() : null;
+let PGT0 = 0;
+if (PGC) PGC.port1.onmessage = () => (WS.pgT = performance.now() - PGT0);
+function pageProbe() {
+  if (!PGC) return;
+  PGT0 = performance.now();
+  PGC.port2.postMessage(0);
+}
+
+// ---- jerk test (Debug button): 15 s parts, each with one suspect switched off; the number of long frames in each part
+// shows which one makes them. The result is copied to the clipboard. On foot the
+// suspect is the finger: without it there were no jerks at all. ----
+const JTP = [
+  ["1 normal", {}],
+  ["2 HUD hidden", { hud: 1 }],
+  ["3 world not loading", { still: 1 }],
+  ["4 half resolution", { low: 1 }],
+  ["5 picture not drawn", { freeze: 1 }],
+];
+const JTF = [
+  ["1 finger on the stick", {}],
+  ["2 finger, browser gestures off", { pd: 1 }],
+  ["3 finger, HUD invisible", { inv: 1 }],
+  ["4 finger, each frame waits for the GPU", { step: 1 }],
+  ["5 NO finger, runs by himself", { auto: 1 }],
+  ["6 finger again, as part 1", {}],
+];
+// long press, tap and the like are not recognised by the browser while the touch is taken by the page
+const jtNoGest = (e) => {
+  if (e.cancelable && !(e.target.closest && e.target.closest("button,input"))) e.preventDefault();
+};
+const JTC = [
+  ["1 normal", {}],
+  ["2 old drawing order", { ord: 1 }],
+  ["3 half resolution", { low: 1 }],
+  ["4 picture not drawn", { freeze: 1 }],
+];
+const JT = { pd: 0, step: 0, ev: 0, knob: 0, tev: 0, last: "", hold: 0, auto: 0, ord: 0, on: 0, mode: "", L: [], i: 0, t: 0, res: [], hud: 0, still: 0, low: 0, freeze: 0 };
+function jtStart() {
+  if (JT.on) return;
+  if (FLYING && (FLY.home || FLY.take < 4)) return say("Debug: start the test once you fly by hand");
+  JT.mode = jtMode();
+  JT.L = FLYING ? JTP : DRIVE ? JTC : JTF;
+  const st = document.createElement("style");
+  st.id = "jtst";
+  st.textContent = "body.jt>*:not(canvas):not(script):not(style){display:none!important}body.ji>*:not(canvas):not(script):not(style){opacity:0!important}";
+  if (!$("jtst")) document.head.appendChild(st);
+  JT.res = [];
+  JT.on = 1;
+  jtPart(0);
+}
+const jtMode = () => (FLYING ? (FLY.home ? "home" : "plane") : DRIVE ? "car" : "foot");
+function jtPart(i) {
+  const o = (JT.L[i] || ["", {}])[1];
+  JT.i = i;
+  JT.hud = o.hud || 0;
+  JT.still = o.still || 0;
+  JT.low = o.low || 0;
+  JT.freeze = o.freeze || 0;
+  document.body.classList.toggle("jt", !!JT.hud);
+  if (JT.hud || JT.auto) jx = jz = 0; // the stick is hidden too
+  JT.auto = o.auto || 0;
+  JT.knob = o.knob || 0;
+  if (JT.tev !== (o.tev || 0)) {
+    JT.tev = o.tev || 0;
+    stickTouch(JT.tev);
+    rel(); // lift the finger and press again
+  }
+  if (JT.pd !== (o.pd || 0)) {
+    JT.pd = o.pd || 0;
+    for (const n of ["touchstart", "touchmove"])
+      JT.pd ? document.addEventListener(n, jtNoGest, { passive: false }) : document.removeEventListener(n, jtNoGest);
+  }
+  JT.step = o.step || 0;
+  document.body.classList.toggle("ji", !!o.inv);
+  JT.ev = 0;
+  if (JT.ord !== (o.ord || 0)) {
+    // the ground drawn first, as it was before
+    JT.ord = o.ord || 0;
+    GORD = JT.ord ? 0 : 0.5;
+    GMAT.polygonOffset = !JT.ord;
+    for (const ch of chunks.values()) if (ch.tm) ch.tm.renderOrder = GORD;
+  }
+  if (i >= JT.L.length) JT.on = 0;
+  applyQ();
+  if (!JT.on) return;
+  JT.t = performance.now();
+  JT.res[i] = { n: 0, jk: 0, max: 0, sum: 0, pg: 0, late: 0 };
+  say("Debug: " + (JT.mode == "foot" && i && !JT.auto ? "LIFT the finger and press again. " : "") + "Jerk test " + JT.L[i][0] + " (" + (i + 1) + "/" + JT.L.length + ")");
+}
+function jtFrame(ms, jerk) {
+  const t = performance.now() - JT.t;
+  if (t > 2500) {
+    // the first 2.5 s of a part are not counted (the switch itself costs a frame or two)
+    const r = JT.res[JT.i];
+    r.n++;
+    r.sum += ms;
+    r.max = Math.max(r.max, ms);
+    r.pg += WS.pgT;
+    r.late += WS.late || 0;
+    if (jerk) r.jk++;
+    r.ev = JT.ev / (t / 1000);
+  }
+  if (t < 15000) return;
+  jtPart(JT.i + 1);
+  if (JT.on) return;
+  const txt =
+    "JERK TEST " + JT.mode + " " + new Date().toISOString() + ", resolution " + Math.round(AQS * 100) + "%, " + (self === top ? "own tab" : "inside another page") + ", " + navigator.userAgent.replace(/^Mozilla\/5.0 /, "") + "\n" +
+    JT.res
+      .map((r, i) => {
+        const n = Math.max(1, r.n);
+        return (
+          "  " + JT.L[i][0] + ": jerks " + r.jk + " in " + (r.sum / 1000).toFixed(1) + " s, worst frame " + r.max.toFixed(0) + " ms, FPS " +
+          ((1000 * r.n) / Math.max(1, r.sum)).toFixed(0) + ", page " + (r.pg / n).toFixed(1) + " ms, late " + (r.late / n).toFixed(1) + " ms, finger events " + (r.ev || 0).toFixed(0) + "/s"
+        );
+      })
+      .join("\n") +
+    "\n" + jerkTxt();
+  JT.last = txt.split("\n").slice(0, -1).join("\n");
+  JT.hold = performance.now() + 60000; // the watch does not overwrite the result in the clipboard for a minute
+  fpsCopy(txt, "jerk test done");
+}
+// landed, crashed or left the plane in the middle of the test: everything back to normal
+function jtGuard() {
+  if (JT.on && JT.auto && !dlgOpen) ((jx = 0), (jz = -1));
+  if (!JT.on || jtMode() == JT.mode) return;
+  jtPart(JT.L.length);
+  say("Debug: jerk test stopped (you changed plane / car / foot)");
+}

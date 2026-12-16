@@ -49,6 +49,9 @@ function enterVan() {
   VAN.c = null;
   VAN.ob.c = null;
   DRIVE = true;
+  VAN.yr = 0;
+  CAMF.k = 1;
+  CAMF.side = 1;
   yaw = VAN.th + Math.PI;
   pitch = 0;
   pl.position.set(VAN.x, 0, VAN.z);
@@ -63,9 +66,17 @@ function exitVan() {
   yaw = VAN.th + Math.PI;
   pitch = 0;
 }
-function driveCam() {
+// The camera sits at the front bumper, or at the back one when you look back. Looking straight to the side (the stick
+// held fully left/right) it used to flip between them on every small move: now it changes ends only ~15 degrees past
+// the side, and glides there in 0.25 s. k: 1 = front, 0 = back.
+const CAMF = { k: 1, side: 1 };
+function driveCam(dt = 0.016) {
   const V = VAN,
-    f = -Math.sin(yaw) * Math.sin(V.th) - Math.cos(yaw) * Math.cos(V.th) >= 0 ? V.len * 0.48 : -V.len * 0.52;
+    look = -Math.sin(yaw) * Math.sin(V.th) - Math.cos(yaw) * Math.cos(V.th);
+  if (look > 0.25) CAMF.side = 1;
+  else if (look < -0.25) CAMF.side = 0;
+  CAMF.k = CAMF.side ? Math.min(1, CAMF.k + dt / 0.25) : Math.max(0, CAMF.k - dt / 0.25);
+  const f = V.len * (CAMF.k * CAMF.k * (3 - 2 * CAMF.k) - 0.52);
   cam.position.set(V.x + Math.sin(V.th) * f, 1.9, V.z + Math.cos(V.th) * f);
   cam.rotation.set(Math.max(-1.2, Math.min(1.2, pitch)), yaw, 0);
 }
@@ -310,7 +321,14 @@ function driveUpd(dt) {
     }
   }
   const turn = (2.4 * (0.4 + 0.6 * Math.min(1, Math.abs(V.v) / 8))) / (1 + Math.abs(V.v) / 25);
-  if (steer) V.th += Math.max(-turn * dt, Math.min(turn * dt, ref));
+  // smooth steering: the turn rate V.yr (rad/s) builds up and fades over ~0.2 s instead of switching on and off, and
+  // a stick tremble within 2 degrees does nothing
+  const off = steer ? Math.sign(ref) * Math.max(0, Math.abs(ref) - 0.035) : 0,
+    yrT = Math.max(-turn, Math.min(turn, off * 5)),
+    yrD = (turn / 0.2) * dt,
+    yr0 = V.yr || 0;
+  V.yr = yr0 + Math.max(-yrD, Math.min(yrD, yrT - yr0));
+  V.th += V.yr * dt;
   if (vt !== 0 && V.v * vt >= 0 && Math.abs(vt) > Math.abs(V.v)) {
     V.v += Math.sign(vt) * 6.75 * dt;
     if (Math.abs(V.v) > Math.abs(vt)) V.v = vt;
@@ -434,7 +452,7 @@ function driveUpd(dt) {
   V.ob.x = V.x;
   V.ob.z = V.z;
   const spin = (V.v * dt) / (0.3 * V.k),
-    sa = steer ? Math.max(-0.5, Math.min(0.5, ref * 0.6)) * (V.v < 0 ? -1 : 1) : 0;
+    sa = Math.max(-0.5, Math.min(0.5, (V.yr / turn) * 0.5)) * (V.v < 0 ? -1 : 1); // front wheels follow the turn
   for (const w of V.wl) {
     w.sp.rotation.x += spin;
     if (w.front) w.p.rotation.y = sa;

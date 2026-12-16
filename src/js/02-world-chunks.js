@@ -320,6 +320,10 @@ function genChunk(cx, cz, defer) {
   g.setAttribute("color", new THREE.BufferAttribute(cl, 3));
   g.computeVertexNormals();
   const m = new THREE.Mesh(g, GMAT);
+  // in flight the big flat ground (FARG) shows the very same fields, so the chunks' own ground is not drawn: it was
+  // the heavy field shader twice over for most of the screen (over half of the graphics chip's work)
+  m.visible = !FLYING;
+  m.renderOrder = GORD;
   m.position.set(x0 + CS / 2, 0, z0 + CS / 2);
   grp.add(m);
   scene.add(grp);
@@ -721,7 +725,7 @@ function chunkScan(cx, cz) {
   return 0;
 }
 function streamIn() {
-  if (!FLYING) ypPump();
+  ypPump();
   const t1 = performance.now();
   decoCull();
   WS.dcA = (WS.dcA || 0) + performance.now() - t1;
@@ -810,11 +814,16 @@ function streamIn() {
   }
   WTU.value = performance.now() / 1000;
   WHU.value = RHW + 2.5;
-  if (FARG && FLYING) FARG.position.set(Math.round(pl.position.x / 100) * 100, -2.2, Math.round(pl.position.z / 100) * 100);
+  if (FARG && FLYING) FARG.position.set(Math.round(pl.position.x / 100) * 100, -0.3, Math.round(pl.position.z / 100) * 100);
   if (FLYING && SIGNFLY && FRN % 10 == 3) signLod();
   if (FLYING && SIGNFLY && FRN % 2 == 1) fscUpd();
   // rebuilt every chunk (40 m), so the mockup always ends where the real road tiles begin
-  if (FARR && FLYING && Math.max(Math.abs(pl.position.x - FARX), Math.abs(pl.position.z - FARZ)) > CS) farRoads();
+  if (FARR && FLYING && Math.max(Math.abs(pl.position.x - FARX), Math.abs(pl.position.z - FARZ)) >= CS) {
+    FARX = pl.position.x;
+    FARZ = pl.position.z;
+    FARS = 0;
+  }
+  if (FARR && FLYING && FARS < FARN && !(JT.on && JT.still)) farRoads(FARS++);
   const fm = FLYING ? 2 : DRIVE ? 1 : 0;
   FOGM = fm;
   {
@@ -886,7 +895,7 @@ function streamIn() {
               else if (c.userData.sgt) c.visible = true;
               else if (c.userData.sgl) c.visible = false;
             }
-    if (fv && !FARR) farRoads();
+    if (fv && !FARR) for (let i = 0; i < FARN; i++) farRoads(i);
     if (FARR) FARR.visible = !!fv;
     if (fv && !FARG) {
       // split into 100 m tiles: one giant 6 km triangle pair interpolates the world position too coarsely,
@@ -899,9 +908,11 @@ function streamIn() {
       );
       FARG = new THREE.Mesh(gg, GMAT);
       FARG.frustumCulled = false;
+      FARG.renderOrder = GORD;
       scene.add(FARG);
     }
     if (FARG) FARG.visible = !!fv;
+    for (const ch of chunks.values()) if (ch.tm) ch.tm.visible = !fv; // (see genChunk)
     hideSmall(fv);
     if (!fv) showPpl();
   }
@@ -920,6 +931,7 @@ function streamIn() {
         ch.fill = null;
         for (const f of L) f();
       }
+  if (JT.on && JT.still) return; // jerk test: the world is not loaded or unloaded
   if (FLYING && FLY.m) {
     const k = cx + "," + cz;
     if (k !== STK.k || FRN % 20 == 0) {
@@ -934,13 +946,14 @@ function streamIn() {
       STK.l = L;
     }
     const t0 = performance.now();
-    while (STK.l.length && made < 4 && (made == 0 || performance.now() - t0 < 3.5)) {
+    while (STK.l.length && made < 2 && (made == 0 || performance.now() - t0 < 3.5)) {
       const c = STK.l.shift();
       if (!chunks.has(cx + c[0] + "," + (cz + c[1]))) {
         genChunk(cx + c[0], cz + c[1]);
         made++;
       }
     }
+    if (made) WS.tg.push("ground x" + made);
   } else {
     STK.k = "";
     made += chunkScan(cx, cz);
@@ -951,8 +964,14 @@ function streamIn() {
       while (performance.now() - t0 < 6 && nearMiss(cx, cz, 3) && chunkScan(cx, cz));
     }
   }
+  // in flight a whole row (21+ chunks, ~100 graphics buffers) falls behind at once: 3 chunks a frame, so no jerk
+  let dr = FLYING ? 3 : 1e9;
   for (const ch of [...chunks.values()])
-    if (Math.abs(ch.cx - cx) > CR + 1 || Math.abs(ch.cz - cz) > CR + 1) dropChunk(ch);
+    if (Math.abs(ch.cx - cx) > CR + 1 || Math.abs(ch.cz - cz) > CR + 1) {
+      dropChunk(ch);
+      if (--dr <= 0) break;
+    }
+  if (FLYING && dr < 3) WS.tg.push("ground dropped x" + (3 - dr));
 }
 function cmpUpd() {
   if (1) {

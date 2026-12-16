@@ -79,6 +79,7 @@ function saveGame(dead) {
           : null,
     };
     localStorage.setItem(SAVEK, JSON.stringify(s));
+    WS.tg.push("autosave");
   } catch (e) {
     SAVEOK = false;
   }
@@ -356,7 +357,7 @@ function pxRatio(fly) {
   if (QLOW) return fly ? 0.75 * Math.min(dm, 1) : AQS;
   // flight: fixed 1 device pixel per CSS pixel (~52% on a 1.92 screen; 60% made the GPU miss frames: p95 34 ms);
   // no adaptive steps in the air
-  return fly ? Math.min(dm, 1) : AQS * dm;
+  return (fly ? Math.min(dm, 1) : AQS * dm) * (JT.on && JT.low ? 0.5 : 1);
 }
 // the canvas is re-created (and cleared: a black frame on some phones) only when the ratio really changes
 function applyQ() {

@@ -32,7 +32,10 @@ function parkSign(g, id, dz) {
   ob(g, x + 2.5, z, 0.3, id);
 }
 function buildPark(g, id, dz, k) {
-  parkSign(g, id, dz);
+  // in flight a park is built piece by piece over the next frames (ypPump), in the same order: all at once it was a
+  // 60 ms frame on the phone. It is built 640 m away and shown from ~380 m, so it is complete before it is seen.
+  const later = FLYING ? (f) => YPF.push([g, f]) : (f) => f();
+  later(() => parkSign(g, id, dz));
   const FP = (o) => {
       o.userData.by = o.position.y;
       o.userData.fpad = 1;
@@ -63,6 +66,10 @@ function buildPark(g, id, dz, k) {
         if (r) ob(g, x, z, r, id);
         return;
       }
+      later(() => big(mk, tree, x, z, r));
+    },
+    // a big piece: made, with its collision; a tree can be cut down
+    big = (mk, tree, x, z, r) => {
       const o = mk();
       if (r) ob(g, x, z, r, id);
       if (tree) {
@@ -156,7 +163,7 @@ function buildPark(g, id, dz, k) {
     [0, 1],
     [0, -1],
   ])
-    for (const t of [-36, -18, 18, 36]) {
+    for (const t of [-36, -18, 18, 36]) later(() => {
       const lx = sx ? sx * 66 : t,
         lz = sz ? sz * 66 : t,
         wx = gx + lx,
@@ -168,7 +175,7 @@ function buildPark(g, id, dz, k) {
             bad = true;
             break;
           }
-      if (bad) continue;
+      if (bad) return;
       const nm = HM[Math.floor(hr() * HM.length)];
       {
         const kb = szH(gx + lx, gz + lz),
@@ -184,5 +191,6 @@ function buildPark(g, id, dz, k) {
           cz = sz ? sz * 58 : t + (t < 0 ? 6 : -6);
         if (!onRoad(gx + cx, gz + cz)) carAt(g, cn, cx, cz, sx ? Math.PI / 2 : 0);
       }
-    }
+    });
+  if (FLYING) later(() => carsClear("poi:" + id)); // (poiBuild ran it before these cars existed)
 }

@@ -697,17 +697,20 @@ function mergeFar(g) {
   );
 }
 function poiFar(p) {
-  const g = poiFar0(p);
+  const L = [], // houses shown as impostors (25i-impostors.js)
+    g = poiFar0(p, L);
   if (g && g.isGroup) {
     try {
       mergeFar(g);
     } catch (e) {
       (window.ERRL = window.ERRL || []).push("mergeFar: " + e.message);
     }
+    const im = impMesh(L);
+    if (im) g.add(im);
   }
   return g;
 }
-function poiFar0(p) {
+function poiFar0(p, L) {
   const g = new THREE.Group();
   g.position.set(p.x, 0, p.z);
   const id = p.id,
@@ -730,6 +733,11 @@ function poiFar0(p) {
     for (const m of td.models) if (!kmodels[m]) return undefined;
     if (!kmodels["sub-fence"]) return undefined;
     for (const [nm, lx, lz, face, fp] of townPlan(td, p.x, p.z)) {
+      const com = nm.startsWith("com-");
+      if (
+        impAdd(L, nm, lx, lz, Math.atan2(face[0], face[1]) + (com ? Math.PI : 0), fp, com && KTX.coma && comVarAt(p.x + lx, p.z + lz), nm.startsWith("sub-") ? houseTint(p.x + lx, p.z + lz) : null)
+      )
+        continue;
       const mm = kmodels[nm].clone(true);
       mm.updateMatrixWorld(true);
       const bb = new THREE.Box3().setFromObject(mm),
@@ -830,7 +838,13 @@ function poiFar0(p) {
             sz2 = bb.getSize(new THREE.Vector3()),
             kb = szH(p.x + lx, p.z + lz),
             sh = (kb - 1) * 12 * 0.35,
-            kk = (12 * kb) / Math.max(sz2.x, sz2.z, 0.01);
+            hx = lx + sx * sh,
+            hz = lz + sz * sh;
+          if (impAdd(L, nm, hx, hz, Math.atan2(-sx, -sz), 12 * kb, 0, houseTint(p.x + hx, p.z + hz))) {
+            if (hr() < 0.5) hr();
+            continue;
+          }
+          const kk = (12 * kb) / Math.max(sz2.x, sz2.z, 0.01);
           box(sz2.x * kk, sz2.y * kk, sz2.z * kk, 0, 0, 0xb8a898);
           const o = g.children[g.children.length - 1];
           g.remove(o);
@@ -937,8 +951,10 @@ function poiFar0(p) {
     g.add(c);
   } else if (EXT[id]) {
     const e = EXT[id],
-      km = kmodels[e.m];
+      km = kmodels[e.m],
+      f0 = e.face || [-1, 0];
     if (!km) return undefined;
+    if (impAdd(L, e.m, 0, 0, Math.atan2(f0[0], f0[1]) + (e.flip ? Math.PI : 0), e.fp, 0)) return g;
     const mm = km.clone(true);
     mm.updateMatrixWorld(true);
     const bb = new THREE.Box3().setFromObject(mm),

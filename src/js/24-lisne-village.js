@@ -582,6 +582,7 @@ function poiFreeUpd() {
   const add = (S, o) => {
     if (!o.isMesh && !o.isLine && !o.isPoints) return;
     if (o.geometry) S.add(o.geometry);
+    if (o.material === IMP.mat) return; // the impostors' one material and texture stay
     if (Array.isArray(o.material)) for (const m of o.material) S.add(m);
     else if (o.material) S.add(o.material);
   };

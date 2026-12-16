@@ -355,9 +355,9 @@ function pxRatio(fly) {
   const dm = Math.min(devicePixelRatio, 3);
   // Low quality: 1 device pixel per CSS pixel on the ground (adaptive), 75% of that in the plane
   if (QLOW) return fly ? 0.75 * Math.min(dm, 1) : AQS;
-  // flight: fixed 1 device pixel per CSS pixel (~52% on a 1.92 screen; 60% made the GPU miss frames: p95 34 ms);
+  // flight: a fixed 75% of the full resolution (it was ~52%, when the ground was drawn twice over);
   // no adaptive steps in the air
-  return (fly ? Math.min(dm, 1) : AQS * dm) * (JT.on && JT.low ? 0.5 : 1);
+  return (fly ? Math.min(dm, Math.max(1, dm * 0.75)) : AQS * dm) * (JT.on && JT.low ? 0.5 : 1);
 }
 // the canvas is re-created (and cleared: a black frame on some phones) only when the ratio really changes
 function applyQ() {

@@ -1102,7 +1102,7 @@ function wsShow() {
       (ren.getContextAttributes && ren.getContextAttributes().antialias ? "on" : "off") +
       "  [" +
       (QLOW ? "Low quality ON" : "High quality") +
-      (FLYING ? ", flight: fixed 1:1" : "") +
+      (FLYING ? ", flight: fixed 75%" : "") +
       ", canvas re-created " +
       (WS.rsz || 0) +
       "x" +

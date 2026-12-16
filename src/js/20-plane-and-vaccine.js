@@ -1030,6 +1030,7 @@ function cloudsGround() {
 }
 function flyFx() {
   gndF(true);
+  impUpd();
   if (!FSH) flyFxInit();
   // the haze colour follows the time of day and rain (25d-time-and-rain.js) in flight too
   {

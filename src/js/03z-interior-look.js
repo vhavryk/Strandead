@@ -143,9 +143,11 @@ function intCeiling(g, id, hx, hz) {
 function intWallTrim(g, id, L, a, cx, cz) {
   const S = intLook(id),
     // (6-8 cm apart: the white line 1 cm in front of the panel flickered on phones)
-    pn = A(g, Bx(L, 1.1, 0.56), S.p, cx, 0.55, cz),
-    sk = A(g, Bx(L, 0.16, 0.68), 0x2c2a30, cx, 0.08, cz),
-    ln = A(g, Bx(L, 0.06, 0.64), 0xffffff, cx, 1.13, cz);
+    // (each a little longer than the wall, by a different amount: cut level with it, their ends next to the door shared
+    // one plane and flickered white)
+    pn = A(g, Bx(L + 0.1, 1.1, 0.56), S.p, cx, 0.55, cz),
+    sk = A(g, Bx(L + 0.22, 0.16, 0.68), 0x2c2a30, cx, 0.08, cz),
+    ln = A(g, Bx(L + 0.16, 0.06, 0.64), 0xffffff, cx, 1.13, cz);
   pn.rotation.y = sk.rotation.y = ln.rotation.y = -a;
 }
 // pickup beams (medkits, ammo boxes, the axe): a glow that fades out upwards instead of a solid see-through tube

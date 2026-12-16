@@ -190,7 +190,7 @@ vec3 fieldCol(vec2 p,float fw){
     )
     .replace(
       "#include <color_fragment>",
-      "#include <color_fragment>\nvec3 fFc=vec3(0.);float fRm=1.;\n#ifdef FLYF\nif(uFly>.5){vec2 gp=gndP();fFc=fieldCol(gp,length(fwidth(gp)));fFc=mix(fFc,vec3(.53,.58,.35),.6*smoothstep(1200.,2100.,length(vViewPosition)));fRm=0.;diffuseColor.rgb=mix(fFc*vec3(1.23,1.33,1.38)*diffuse,diffuseColor.rgb,fRm);}\n#endif\n",
+      "#include <color_fragment>\nvec3 fFc=vec3(0.);float fRm=1.;\n#ifdef FLYF\nif(uFly>.5){vec2 gp=gndP();fFc=fieldCol(gp,length(fwidth(gp)));fFc=mix(fFc,vec3(.53,.58,.35),.6*smoothstep(1200.,2100.,length(vViewPosition)));fRm=0.;diffuseColor.rgb=mix(fFc*vec3(1.38,1.49,1.55)*diffuse,diffuseColor.rgb,fRm);}\n#endif\n",
     )
     .replace(
       "#include <tonemapping_fragment>",

@@ -156,9 +156,11 @@ function solidDoor(g, axis, pos, id) {
   });
   P(2.44, 2.76, 0.18, D, 0, 1.38, 0); // its edges go into the frame: no light gap at the sides
   // the frame stands 6-8 cm out of the wall and the panels (thicker than both), so no face of it shares a plane
-  P(0.14, 2.8, 0.6, F, -1.27, 1.4, 0);
-  P(0.14, 2.8, 0.6, F, 1.27, 1.4, 0);
-  P(2.68, 0.14, 0.6, F, 0, 2.87, 0);
+  // and 5-6 cm into the opening, past the wall's edges (1.2 m aside, 2.8 m up): level with them, the inside of the
+  // frame flickered white
+  P(0.2, 2.8, 0.6, F, -1.25, 1.4, 0);
+  P(0.2, 2.8, 0.6, F, 1.25, 1.4, 0);
+  P(2.7, 0.22, 0.6, F, 0, 2.85, 0);
   P(0.12, 0.12, 0.34, 0xd8c27a, 0.8, 1.2, 0);
 }
 function doorGlass(g, id, axis, pos) {

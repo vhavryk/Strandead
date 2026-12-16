@@ -342,7 +342,7 @@ vec3 fieldCol(vec2 p,float fw){
     )
     .replace(
       "#include <color_fragment>",
-      "#include <color_fragment>\nvec3 fFc=vec3(0.);float fRm=1.;\n#ifdef FLYF\nif(uFly>.5){vec2 gp=gndP();fFc=fieldCol(gp,length(fwidth(gp)));fFc=mix(fFc,vec3(.53,.58,.35),.6*smoothstep(1200.,2100.,length(vViewPosition)));fRm=0.;diffuseColor.rgb=mix(fFc*vec3(1.23,1.33,1.38)*diffuse,diffuseColor.rgb,fRm);}\n#endif\n",
+      "#include <color_fragment>\nvec3 fFc=vec3(0.);float fRm=1.;\n#ifdef FLYF\nif(uFly>.5){vec2 gp=gndP();fFc=fieldCol(gp,length(fwidth(gp)));fFc=mix(fFc,vec3(.53,.58,.35),.6*smoothstep(1200.,2100.,length(vViewPosition)));fRm=0.;diffuseColor.rgb=mix(fFc*vec3(1.38,1.49,1.55)*diffuse,diffuseColor.rgb,fRm);}\n#endif\n",
     )
     .replace(
       "#include <tonemapping_fragment>",
@@ -5075,9 +5075,11 @@ function intCeiling(g, id, hx, hz) {
 function intWallTrim(g, id, L, a, cx, cz) {
   const S = intLook(id),
     // (6-8 cm apart: the white line 1 cm in front of the panel flickered on phones)
-    pn = A(g, Bx(L, 1.1, 0.56), S.p, cx, 0.55, cz),
-    sk = A(g, Bx(L, 0.16, 0.68), 0x2c2a30, cx, 0.08, cz),
-    ln = A(g, Bx(L, 0.06, 0.64), 0xffffff, cx, 1.13, cz);
+    // (each a little longer than the wall, by a different amount: cut level with it, their ends next to the door shared
+    // one plane and flickered white)
+    pn = A(g, Bx(L + 0.1, 1.1, 0.56), S.p, cx, 0.55, cz),
+    sk = A(g, Bx(L + 0.22, 0.16, 0.68), 0x2c2a30, cx, 0.08, cz),
+    ln = A(g, Bx(L + 0.16, 0.06, 0.64), 0xffffff, cx, 1.13, cz);
   pn.rotation.y = sk.rotation.y = ln.rotation.y = -a;
 }
 // pickup beams (medkits, ammo boxes, the axe): a glow that fades out upwards instead of a solid see-through tube
@@ -5468,9 +5470,11 @@ function solidDoor(g, axis, pos, id) {
   });
   P(2.44, 2.76, 0.18, D, 0, 1.38, 0); // its edges go into the frame: no light gap at the sides
   // the frame stands 6-8 cm out of the wall and the panels (thicker than both), so no face of it shares a plane
-  P(0.14, 2.8, 0.6, F, -1.27, 1.4, 0);
-  P(0.14, 2.8, 0.6, F, 1.27, 1.4, 0);
-  P(2.68, 0.14, 0.6, F, 0, 2.87, 0);
+  // and 5-6 cm into the opening, past the wall's edges (1.2 m aside, 2.8 m up): level with them, the inside of the
+  // frame flickered white
+  P(0.2, 2.8, 0.6, F, -1.25, 1.4, 0);
+  P(0.2, 2.8, 0.6, F, 1.25, 1.4, 0);
+  P(2.7, 0.22, 0.6, F, 0, 2.85, 0);
   P(0.12, 0.12, 0.34, 0xd8c27a, 0.8, 1.2, 0);
 }
 function doorGlass(g, id, axis, pos) {
@@ -19481,7 +19485,7 @@ function whereTxt() {
   try {
     h = location.host || location.protocol;
   } catch (e) {}
-  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build 2ac3a0";
+  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build ff7d45";
 }
 function steerTxt() {
   const st = Math.min(1, Math.hypot(jx, jz));

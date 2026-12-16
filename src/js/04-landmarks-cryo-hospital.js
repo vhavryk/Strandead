@@ -2,7 +2,7 @@
 const ROADG = new THREE.BoxGeometry(40, 0.08, 5),
   ROADG2 = new THREE.BoxGeometry(5, 0.08, 40),
   ROADM = (() => {
-    const q = M(0x7d7d8c);
+    const q = M(0x737991);
     q.polygonOffset = true;
     q.polygonOffsetFactor = -2;
     q.polygonOffsetUnits = -2;
@@ -12,8 +12,14 @@ function wall(g, x1, z1, x2, z2, id) {
   const h = 4,
     L = Math.hypot(x2 - x1, z2 - z1),
     a = Math.atan2(z2 - z1, x2 - x1);
-  const m = A(g, Bx(L, h, 0.5), 0xcfd3da, (x1 + x2) / 2, h / 2, (z1 + z2) / 2);
+  const m = A(g, Bx(L, h, 0.5), intLook(id).w, (x1 + x2) / 2, h / 2, (z1 + z2) / 2);
   m.rotation.y = -a;
+  // a little self-light: without it the sky's purple light turns every wall lilac
+  if (m.material.emissive) {
+    m.material.color.multiplyScalar(0.7);
+    m.material.emissive.setHex(intLook(id).w).multiplyScalar(0.3);
+  }
+  intWallTrim(g, id, L, a, (x1 + x2) / 2, (z1 + z2) / 2); // lower panel + skirting
   for (let t = 0; t <= L; t += 1.2) ob(g, x1 + ((x2 - x1) * t) / L, z1 + ((z2 - z1) * t) / L, 0.9, id);
 }
 function hall(g, id, hx, hz, door) {
@@ -24,9 +30,9 @@ function hall(g, id, hx, hz, door) {
   wall(g, w, -hz, w, hz, id);
   wall(g, d, -hz, d, -3, id);
   wall(g, d, 3, d, hz, id);
-  A(g, Bx(hx * 2 + 1, 0.4, hz * 2 + 1), 0x9aa0ab, 0, 4.2, 0);
-  A(g, Bx(hx * 2, 0.1, hz * 2), 0x6c7480, 0, 0.05, 0);
-  for (let x = -hx + 4; x < hx; x += 6) A(g, Bx(1.6, 0.15, 0.6), 0xffffff, x, 3.95, 0, 0xdfe9ff);
+  intCeiling(g, id, hx, hz); // ceiling, lamps and their glows (03z-interior-look.js)
+  intFloor(g, id, hx, hz);
+  intPosters(g, id, hx, hz);
 }
 function rectPad(p, ax, x, z, W, arr) {
   p.geometry.dispose();
@@ -55,8 +61,14 @@ function arrive(pad) {
   pl.position.z = WV.z + (u.ax == "z" ? u.arr || 0 : 0);
 }
 function mkPad(g, x, z) {
-  const p = A(g, Cy(1.5, 1.5, 0.12, 16), 0x2a4a5a, x, 0.06, z, 0x0a2a3a);
-  p.userData.ring = A(g, Cy(1.9, 1.9, 0.06, 16), 0x1a2a3a, x, 0.03, z);
+  // the floor's top is at 0.1: the pad stands 8 cm above it and the ring 4 cm (2 cm flickered), drawn in front
+  const p = A(g, Cy(1.5, 1.5, 0.18, 16), 0x2a4a5a, x, 0.09, z, 0x0a2a3a);
+  p.userData.ring = A(g, Cy(1.9, 1.9, 0.14, 16), 0x1a2a3a, x, 0.07, z);
+  for (const m of [p.material, p.userData.ring.material]) {
+    m.polygonOffset = true;
+    m.polygonOffsetFactor = -2;
+    m.polygonOffsetUnits = -2;
+  }
   return p;
 }
 function buildCryoIn(g) {
@@ -71,7 +83,7 @@ function buildCryoIn(g) {
     ob(g, 8, z, 0.9, "cryoin");
   }
   A(g, Bx(0.3, 1.2, 6), 0x2a6fd1, 12.4, 5.2, 0, 0x1a4a9a);
-  solidDoor(g, "x", 12);
+  solidDoor(g, "x", 12, "cryoin");
   for (const z of [-2.4, -1.2, 0, 1.2, 2.4]) ob(g, 12, z, 0.9, "cryoin");
   (TP.cryo = TP.cryo || {}).in = rectPad(mkPad(g, 9.6, 0), "x", 11.7, 0, 16, -1.6);
 }
@@ -84,6 +96,7 @@ const EXT = {
   armory: { m: "com-h", fp: 18, face: [0, 1] },
   demo: { m: "com-sky-c", fp: 18, face: [0, -1] },
   military: { m: "com-e", fp: 22, face: [0, -1], flip: 1 },
+  hq: { m: "com-a", fp: 18, face: [0, -1] }, // Captain John's headquarters at the military base, door to the south
 };
 const INTC = {
   cryo: [-1000, -70],
@@ -92,8 +105,9 @@ const INTC = {
   workshop: [-80, -110],
   armory: [560, -30],
   demo: [-540, 1858],
-  market: [2000, -110],
+  market: [2000, -300],
   military: [-496, -120],
+  hq: [-400, -5200],
 };
 const YAWIN = {
   cryo: Math.PI / 2,
@@ -104,6 +118,7 @@ const YAWIN = {
   demo: Math.PI,
   market: Math.PI,
   military: Math.PI,
+  hq: Math.PI,
 };
 const NPCIN = {
   hospital: "mira",
@@ -112,26 +127,39 @@ const NPCIN = {
   armory: "aid",
   demo: "sapper",
   military: "rex",
+  hq: "john",
 };
-function solidDoor(g, axis, pos) {
+function solidDoor(g, axis, pos, id) {
   const P = (w, h, d, c, t, y, s) =>
     axis == "x" ? A(g, Bx(d, h, w), c, pos + s, y, t) : A(g, Bx(w, h, d), c, t, y, pos + s);
-  const W = 0x6b727c,
+  const LK = intLook(id || "cryoin"),
+    W = LK.w,
     D = 0x7a4a2a,
     F = 0x3a3f46;
-  P(1.8, 3.6, 0.3, W, -2.1, 1.8, 0);
-  P(1.8, 3.6, 0.3, W, 2.1, 1.8, 0);
-  P(2.4, 1.0, 0.3, W, 0, 3.1, 0);
-  P(2.4, 2.6, 0.18, D, 0, 1.3, 0);
-  P(0.14, 2.6, 0.34, F, -1.27, 1.3, 0);
-  P(0.14, 2.6, 0.34, F, 1.27, 1.3, 0);
-  P(2.68, 0.14, 0.34, F, 0, 2.67, 0);
-  P(0.08, 2.6, 0.2, F, 0, 1.3, 0);
-  P(0.12, 0.12, 0.4, 0xd8c27a, 0.8, 1.2, 0);
-  P(0.12, 0.12, 0.4, 0xd8c27a, -0.8, 1.2, 0);
+  // single door, a bit taller; the wall above it reaches the ceiling so no sky shows through
+  P(1.8, 4.2, 0.3, W, -2.1, 2.1, 0);
+  P(1.8, 4.2, 0.3, W, 2.1, 2.1, 0);
+  P(2.4, 1.4, 0.3, W, 0, 3.5, 0);
+  // the surround in the hall's wall colour (lit like the walls), with the lower panel and skirting either side
+  // (depths spread 6-11 cm apart: 1-3 cm apart they flickered against each other on phones, little depth precision)
+  for (const s of [-2.1, 2.1]) {
+    P(1.8, 1.1, 0.42, LK.p, s, 0.55, 0);
+    P(1.8, 0.16, 0.52, 0x2c2a30, s, 0.08, 0);
+  }
+  g.children.slice(-7).forEach((m) => {
+    if (m.material && m.material.emissive && m.material.color.getHex() == W) {
+      m.material.color.multiplyScalar(0.7);
+      m.material.emissive.setHex(W).multiplyScalar(0.3);
+    }
+  });
+  P(2.36, 2.76, 0.18, D, 0, 1.38, 0);
+  P(0.14, 2.8, 0.42, F, -1.27, 1.4, 0);
+  P(0.14, 2.8, 0.42, F, 1.27, 1.4, 0);
+  P(2.68, 0.14, 0.42, F, 0, 2.87, 0);
+  P(0.12, 0.12, 0.34, 0xd8c27a, 0.8, 1.2, 0);
 }
 function doorGlass(g, id, axis, pos) {
-  solidDoor(g, axis, pos);
+  solidDoor(g, axis, pos, id);
   for (const t of [-2.4, -1.2, 0, 1.2, 2.4]) axis == "x" ? ob(g, pos, t, 0.9, id) : ob(g, t, pos, 0.9, id);
 }
 const APP = { cryo: [1, 0, 12.9], hospital: [-1, 0, 14.9], biolab: [0, -1, 11.9] };
@@ -156,6 +184,7 @@ const EXTD = {
   armory: [15.8, 23.1, 18],
   demo: [16.6, 52.9, 18],
   military: [22, 12, 13.5],
+  hq: [18, 12, 12],
 };
 function extDims(key) {
   const e = EXT[key];
@@ -340,7 +369,7 @@ function dressExt(g) {
   }
   if (key == "demo" && g.userData.dsg) {
     const fs = (e.face || [0, 1])[1] > 0 ? -1 : 1,
-      fz = (fs < 0 ? bb.min.z : bb.max.z) - gz,
+      fz = (fs < 0 ? bb.min.z : bb.max.z) - g.position.z,
       [s1, p1] = g.userData.dsg;
     p1.position.z = fz + fs * 0.2;
     s1.position.z = fz + fs * 0.4;
@@ -371,7 +400,6 @@ function buildHospital(g) {
   A(g, Bx(4, 1, 1.2), 0x9a6b44, 6, 0.5, 5);
   ob(g, 5, 5, 1.2, "hospitalin");
   ob(g, 7, 5, 1.2, "hospitalin");
-  mkCube(g, 6, 1.0, 5, "medkit", 0x5affc8);
   ph(g, A(g, Bx(0.8, 2.2, 2.5), 0xdfe9ff, 13, 1.1, -3));
   ob(g, 13, -3, 1.4, "hospitalin");
   A(g, Bx(0.3, 3, 1), 0xd1292f, -14.4, 5.8, 0, 0x801010);

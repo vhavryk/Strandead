@@ -1,0 +1,413 @@
+// ---- hit feedback: damage numbers over enemies, camera shake and phone vibration ----
+const JUICE = {
+  POP_MAX: 10, // damage numbers on screen at once
+  POP_LIFE: 0.8, // s
+  SHAKE_HURT: 0.035, // camera shake when you take damage (+0.008 per point, up to 0.07)
+  SHAKE_KILL: 0.018, // a short kick when an enemy dies
+  VIB_HURT: 35, // ms
+  VIB_KILL: 15, // ms
+};
+const POPS = [];
+let POPI = 0;
+(function () {
+  const st = document.createElement("style");
+  st.textContent =
+    ".dpop{position:fixed;left:0;top:0;z-index:4;pointer-events:none;font:800 22px/1 system-ui,sans-serif;color:#ffe066;" +
+    "text-shadow:0 0 3px #000,0 2px 4px #000;white-space:nowrap;opacity:0;will-change:transform,opacity}" +
+    ".dpop.k{color:#ff5a4a;font-size:30px}" +
+    ".dpop.on{animation:dpop " +
+    JUICE.POP_LIFE +
+    "s ease-out forwards}" +
+    "@keyframes dpop{0%{opacity:0;translate:0 0;scale:1.5}12%{opacity:1;scale:1}100%{opacity:0;translate:0 -46px;scale:.9}}";
+  document.head.appendChild(st);
+})();
+const _pv = new THREE.Vector3();
+function dmgPop(f, d, kill) {
+  if (!(d > 0) || !f || !f.m) return;
+  _pv.set(f.m.position.x, f.m.position.y + 2.1 * (f.m.scale.y || 1), f.m.position.z).project(cam);
+  if (_pv.z > 1 || Math.abs(_pv.x) > 1.1 || Math.abs(_pv.y) > 1.1) return;
+  let e = POPS[POPI];
+  if (!e) {
+    e = document.createElement("div");
+    e.className = "dpop";
+    document.body.appendChild(e);
+    POPS[POPI] = e;
+  }
+  POPI = (POPI + 1) % JUICE.POP_MAX;
+  e.textContent = Math.abs(d - Math.round(d)) < 0.05 ? Math.round(d) : d.toFixed(1);
+  e.className = "dpop" + (kill ? " k" : "");
+  e.style.transform =
+    "translate(" + ((_pv.x * 0.5 + 0.5) * innerWidth - 12 + (Math.random() - 0.5) * 20) + "px," + (-_pv.y * 0.5 + 0.5) * innerHeight + "px)";
+  void e.offsetWidth; // restart the animation
+  e.className += " on";
+}
+// called from hitFx(): the damage is the drop in the enemy's health since the last hit
+function juiceHit(f, kill) {
+  let h0 = f._lh;
+  if (h0 === undefined || f.hp > h0) h0 = f.maxhp || Math.max(f.hp, 0) + 1;
+  const d = h0 - Math.max(f.hp, 0);
+  f._lh = f.hp;
+  dmgPop(f, d, kill);
+  if (kill) {
+    sfx("kill");
+    deathFx(f);
+    SHK = Math.max(SHK, JUICE.SHAKE_KILL);
+    vib(JUICE.VIB_KILL);
+    f._lh = undefined;
+  }
+}
+function juiceHurt(n) {
+  sfx("hurt");
+  SHK = Math.max(SHK, Math.min(0.07, JUICE.SHAKE_HURT + 0.008 * (n || 1)));
+  vib(JUICE.VIB_HURT);
+}
+function vib(ms) {
+  try {
+    if (navigator.vibrate) navigator.vibrate(ms);
+  } catch (e) {}
+}
+// ---- held item sway: a small figure-eight while walking (faster and wider when running), slow breathing when still ----
+const BOB = { p: 0, a: 0, t: 0, WALK: 0.022, RUN: 0.034, BREATH: 0.006 };
+function bobApply(dt, moving, run) {
+  const want = moving ? (run ? BOB.RUN : BOB.WALK) : 0;
+  BOB.a += (want - BOB.a) * Math.min(1, dt * 8); // eases in and out instead of snapping
+  const c0 = Math.cos(BOB.p);
+  BOB.p += dt * (run ? 13 : 8.5) * (moving ? 1 : 0.6);
+  if (moving && Math.sign(Math.cos(BOB.p)) != Math.sign(c0)) sfx("step"); // a footstep at each low point of the sway
+  BOB.t += dt;
+  const br = Math.sin(BOB.t * 1.6) * BOB.BREATH;
+  tool.position.x += Math.sin(BOB.p) * BOB.a;
+  tool.position.y += -Math.abs(Math.cos(BOB.p)) * BOB.a * 0.9 + br;
+}
+// ---- short fade from black whenever the view jumps: into/out of a building, teleports, into/out of a car or plane ----
+const FADE = { e: null, x: null, z: 0, d: false, f: false, i: false, JUMP: 25, TIME: 0.35 };
+function fadeFlash() {
+  WS.fades = (WS.fades || 0) + 1; // counted for the Debug dump (black-flash hunt)
+  if (!FADE.e) {
+    const e = document.createElement("div");
+    e.style.cssText =
+      "position:fixed;inset:0;z-index:6;background:#000;pointer-events:none;opacity:0;will-change:opacity;transform:translateZ(0)";
+    document.body.appendChild(e);
+    FADE.e = e;
+  }
+  const e = FADE.e;
+  e.style.transition = "none";
+  e.style.opacity = "1";
+  void e.offsetWidth;
+  e.style.transition = "opacity " + FADE.TIME + "s ease-out";
+  e.style.opacity = "0";
+}
+function fadeWatch() {
+  const x = pl.position.x,
+    z = pl.position.z,
+    jump = FADE.x !== null && !FLYING && !DRIVE && (x - FADE.x) * (x - FADE.x) + (z - FADE.z) * (z - FADE.z) > FADE.JUMP * FADE.JUMP;
+  if (FADE.x !== null && (jump || DRIVE != FADE.d || FLYING != FADE.f || INSIDE != FADE.i)) fadeFlash();
+  FADE.x = x;
+  FADE.z = z;
+  FADE.d = DRIVE;
+  FADE.f = FLYING;
+  FADE.i = INSIDE;
+}
+// ---- obstacles near the hero (150 m), gathered once a frame: the hero and every enemy only test these, instead of
+// each of them walking the whole world's list every frame ----
+const NEARO = [],
+  NEAR_R = 150;
+function nearObs() {
+  NEARO.length = 0;
+  const px = pl.position.x,
+    pz = pl.position.z;
+  for (const o of obstacles) {
+    const lim = NEAR_R + (o.r || 0);
+    if (o.x - px < lim && px - o.x < lim && o.z - pz < lim && pz - o.z < lim) NEARO.push(o);
+  }
+}
+// ---- "+2 Wood" over the crosshair whenever a resource is gained, from any source (axe, saw, harvester, collector,
+// drops, crates): the inventory is compared each frame, gains inside 0.25 s are added up into one label ----
+const RES = { keys: ["wood", "stone", "crystal", "sample", "gland", "spore"], last: null, pend: {}, pt: 0, wall: 0 };
+const RESN = { wood: "Wood", stone: "Stone", crystal: "Crystal", sample: "Sample", gland: "Gland", spore: "Spore" },
+  RESC = { wood: "#c9f59a", stone: "#d9dde6", crystal: "#8fd8ff", sample: "#ffb8f0", gland: "#ffcf7a", spore: "#b8ffb0" };
+(function () {
+  const st = document.createElement("style");
+  st.textContent =
+    ".rpop{position:fixed;left:50%;top:58%;z-index:4;pointer-events:none;font:800 clamp(18px,3.2vh,26px)/1 system-ui,sans-serif;" +
+    "text-shadow:0 0 3px #000,0 2px 4px #000;white-space:nowrap;transform:translateX(-50%);animation:rpop 1.1s ease-out forwards}" +
+    "@keyframes rpop{0%{opacity:0;translate:0 10px;scale:.8}15%{opacity:1;translate:0 0;scale:1.1}30%{scale:1}100%{opacity:0;translate:0 -38px}}";
+  document.head.appendChild(st);
+})();
+function resWatch() {
+  const now = performance.now(),
+    gap = now - RES.wall > 400; // just back from a menu or a load: take the counts as they are, no labels
+  RES.wall = now;
+  if (!RES.last || gap) {
+    RES.last = {};
+    for (const k of RES.keys) RES.last[k] = inv[k] || 0;
+    RES.pend = {};
+    return;
+  }
+  for (const k of RES.keys) {
+    const v = inv[k] || 0,
+      d = v - RES.last[k];
+    if (d > 0 && d < 100) {
+      RES.pend[k] = (RES.pend[k] || 0) + d;
+      if (!RES.pt) RES.pt = now;
+    }
+    RES.last[k] = v;
+  }
+  if (RES.pt && now - RES.pt > 250) {
+    let i = 0;
+    for (const k in RES.pend) {
+      const e = document.createElement("div");
+      e.className = "rpop";
+      e.style.color = RESC[k];
+      e.style.marginTop = i++ * 30 + "px";
+      e.textContent = "+" + RES.pend[k] + " " + RESN[k];
+      document.body.appendChild(e);
+      setTimeout(() => e.remove(), 1150);
+    }
+    RES.pend = {};
+    RES.pt = 0;
+  }
+}
+// ---- an enemy's death: a flash puff and a ring rolling out over the ground in its colour (pooled, 0.5 s) ----
+const DFX = { pool: [], N: 6, LIFE: 0.5 };
+function deathFx(f) {
+  if (!f || !f.m) return;
+  if (!DFX.pool.length) {
+    const rg = new THREE.RingGeometry(0.7, 1, 28);
+    rg.rotateX(-Math.PI / 2);
+    const sg = new THREE.IcosahedronGeometry(1, 1);
+    for (let i = 0; i < DFX.N; i++) {
+      const mk = (g) =>
+        new THREE.Mesh(
+          g,
+          new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }),
+        );
+      const r = mk(rg),
+        s = mk(sg);
+      r.visible = s.visible = false;
+      scene.add(r);
+      scene.add(s);
+      DFX.pool.push({ r, s, t: 0, k: 1 });
+    }
+  }
+  const e = DFX.pool.reduce((a, b) => (a.t <= b.t ? a : b)), // the free one, or the oldest
+    k = Math.max(1, f.m.scale.x || 1),
+    p = f.m.position,
+    c = typeof EBC != "undefined" && EBC[f.type] ? EBC[f.type] : 0xffa040;
+  e.t = DFX.LIFE;
+  e.k = k;
+  e.r.position.set(p.x, p.y + 0.08, p.z);
+  e.s.position.set(p.x, p.y + 1.1 * k, p.z);
+  e.r.material.color.setHex(c);
+  e.s.material.color.setHex(c).lerp(new THREE.Color(0xffffff), 0.35);
+  e.r.visible = e.s.visible = true;
+}
+function deathFxUpd(dt) {
+  for (const e of DFX.pool) {
+    if (e.t <= 0) continue;
+    e.t -= dt;
+    const a = Math.max(0, e.t / DFX.LIFE),
+      u = 1 - a;
+    e.r.scale.setScalar(e.k * (0.6 + u * 4.2));
+    e.r.material.opacity = a * 0.9;
+    e.s.scale.setScalar(e.k * (0.5 + u * 1.6));
+    e.s.material.opacity = a * a * 0.8;
+    if (e.t <= 0) e.r.visible = e.s.visible = false;
+  }
+}
+// ---- "TASK COMPLETE" banner when the story moves on: slides in at the top centre with the next task, 2.6 s ----
+const STG = { s: null, wall: 0, e: null };
+(function () {
+  const st = document.createElement("style");
+  st.textContent =
+    "#tcb{position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 74px);z-index:7;pointer-events:none;transform:translateX(-50%);" +
+    "padding:10px 22px 12px;border-radius:16px;background:rgba(20,16,40,.82);border:2px solid #ffcf5a;text-align:center;" +
+    "font-family:system-ui,sans-serif;color:#fff;box-shadow:0 6px 18px rgba(0,0,0,.35);display:none;max-width:86vw}" +
+    "#tcb b{display:block;font-weight:900;font-size:clamp(20px,3.8vh,30px);letter-spacing:2px;color:#ffcf5a}" +
+    "#tcb i{display:block;font-style:normal;font-weight:600;font-size:clamp(14px,2.4vh,19px);margin-top:4px;opacity:.92}" +
+    "#tcb.on{display:block;animation:tcb 2.6s ease-out forwards}" +
+    "@keyframes tcb{0%{opacity:0;translate:0 -24px;scale:.9}10%{opacity:1;translate:0 0;scale:1.05}16%{scale:1}82%{opacity:1}100%{opacity:0;translate:0 -10px}}";
+  document.head.appendChild(st);
+})();
+function stageWatch() {
+  const now = performance.now(),
+    gap = now - STG.wall > 400; // just loaded or back from a menu: no banner for a stage that was already reached
+  STG.wall = now;
+  if (STG.s === null || gap || !(Q.s > STG.s)) {
+    STG.s = Q.s;
+    return;
+  }
+  STG.s = Q.s;
+  if (!STG.e) {
+    STG.e = document.createElement("div");
+    STG.e.id = "tcb";
+    document.body.appendChild(STG.e);
+  }
+  let next = "";
+  try {
+    const o = obj0();
+    if (o && o[0]) next = o[0];
+  } catch (e) {}
+  STG.e.innerHTML = "<b>TASK COMPLETE</b>" + (next ? "<i>Next: " + next.replace(/</g, "&lt;") + "</i>" : "");
+  STG.e.classList.remove("on");
+  void STG.e.offsetWidth;
+  STG.e.classList.add("on");
+  sfx("done");
+}
+// ---- a tree / rock / crystal hit with the axe: a short wobble and a spray of chips in its colour ----
+const WOB = [],
+  CHIPC = { wood: 0x8a5a2b, stone: 0xa3a3ae, crystal: 0x7fd0ff };
+function nodeHitFx(n) {
+  if (!n || !n.m) return;
+  sparks(n.x, 1.0 * (n.bs || 1), n.z, CHIPC[n.type] || 0xaaaaaa, 9);
+  if (!WOB.includes(n)) WOB.push(n);
+  n.wob = 0.3;
+  n.wr0 = n.wr0 === undefined ? n.m.rotation.z : n.wr0;
+}
+function nodeWobUpd(dt) {
+  for (let i = WOB.length - 1; i >= 0; i--) {
+    const n = WOB[i];
+    n.wob -= dt;
+    if (n.wob <= 0 || !n.m) {
+      if (n.m) n.m.rotation.z = n.wr0 || 0;
+      WOB.splice(i, 1);
+      continue;
+    }
+    n.m.rotation.z = (n.wr0 || 0) + Math.sin(n.wob * 55) * 0.09 * (n.wob / 0.3); // dies away in 0.3 s
+  }
+}
+// ---- spores in the air: a few dozen faint glowing motes drifting around the hero (one draw call) ----
+const SPO = { m: null, N: 25, R: 14, v: null }; // N: spores around the hero (was 60)
+function sporeUpd(dt) {
+  if (!SPO.m) {
+    const cv = document.createElement("canvas");
+    cv.width = cv.height = 32;
+    const c = cv.getContext("2d"),
+      g = c.createRadialGradient(16, 16, 0, 16, 16, 16);
+    g.addColorStop(0, "rgba(255,255,255,1)");
+    g.addColorStop(0.35, "rgba(255,255,255,0.55)");
+    g.addColorStop(1, "rgba(255,255,255,0)");
+    c.fillStyle = g;
+    c.fillRect(0, 0, 32, 32);
+    const geo = new THREE.BufferGeometry(),
+      p = new Float32Array(SPO.N * 3);
+    SPO.v = new Float32Array(SPO.N * 3);
+    for (let i = 0; i < SPO.N; i++) {
+      p[i * 3] = pl.position.x + (Math.random() * 2 - 1) * SPO.R;
+      p[i * 3 + 1] = pl.position.y + 0.4 + Math.random() * 5;
+      p[i * 3 + 2] = pl.position.z + (Math.random() * 2 - 1) * SPO.R;
+      SPO.v[i * 3] = (Math.random() - 0.5) * 0.5;
+      SPO.v[i * 3 + 1] = 0.05 + Math.random() * 0.2;
+      SPO.v[i * 3 + 2] = (Math.random() - 0.5) * 0.5;
+    }
+    geo.setAttribute("position", new THREE.BufferAttribute(p, 3));
+    SPO.m = new THREE.Points(
+      geo,
+      new THREE.PointsMaterial({
+        size: 0.16,
+        map: new THREE.CanvasTexture(cv),
+        color: 0xc8ffd8,
+        transparent: true,
+        opacity: 0.7,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      }),
+    );
+    SPO.m.frustumCulled = false;
+    scene.add(SPO.m);
+  }
+  SPO.m.visible = !FLYING && !DRIVE && !INSIDE && !(typeof pIn == "function" && pIn(pl.position.x, pl.position.z));
+  if (!SPO.m.visible) return;
+  const a = SPO.m.geometry.attributes.position,
+    p = a.array,
+    px = pl.position.x,
+    py = pl.position.y,
+    pz = pl.position.z,
+    R = SPO.R,
+    w = T * 0.6;
+  for (let i = 0; i < SPO.N; i++) {
+    const j = i * 3;
+    p[j] += (SPO.v[j] + Math.sin(w + i) * 0.15) * dt;
+    p[j + 1] += SPO.v[j + 1] * dt;
+    p[j + 2] += (SPO.v[j + 2] + Math.cos(w * 0.8 + i) * 0.15) * dt;
+    // after a teleport: scatter again round the hero
+    if (Math.abs(p[j] - px) > 3 * R || Math.abs(p[j + 2] - pz) > 3 * R) {
+      p[j] = px + (Math.random() * 2 - 1) * R;
+      p[j + 2] = pz + (Math.random() * 2 - 1) * R;
+      p[j + 1] = py + 0.4 + Math.random() * 5;
+    }
+    // wrap round the hero so the cloud always surrounds him
+    if (p[j] - px > R) p[j] -= 2 * R;
+    else if (px - p[j] > R) p[j] += 2 * R;
+    if (p[j + 2] - pz > R) p[j + 2] -= 2 * R;
+    else if (pz - p[j + 2] > R) p[j + 2] += 2 * R;
+    if (p[j + 1] > py + 5.5 || p[j + 1] < py - 1) p[j + 1] = py + 0.4;
+  }
+  a.needsUpdate = true;
+}
+// ---- the moment of death: in the 0.9 s before YOU DIED the camera drops towards the ground and tips over,
+// and the picture fades to grey ----
+const DTH = { t0: -1, on: false };
+function deathStart() {
+  DTH.t0 = T;
+  DTH.on = true;
+  const c = ren.domElement;
+  c.style.transition = "filter .9s ease-out";
+  c.style.filter = "grayscale(1) brightness(.75)";
+}
+function deathK() {
+  return DYING && DTH.on ? Math.min(1, (T - DTH.t0) / 0.9) : 0;
+}
+function deathSink() {
+  const k = deathK();
+  return k * k * 1.3;
+}
+function deathRoll() {
+  const k = deathK();
+  return k * k * 0.5;
+}
+// called every frame: after a revive or a new game the colour comes back
+function deathFxReset() {
+  if (DTH.on && !DYING) {
+    DTH.on = false;
+    const c = ren.domElement;
+    c.style.transition = "none";
+    c.style.filter = "";
+  }
+}
+// ---- a yellow "!" over the person the active task leads to (seen from afar, bobbing) ----
+const QMK = { s: null };
+function questMarkUpd() {
+  if (!QMK.s) {
+    const cv = document.createElement("canvas");
+    cv.width = cv.height = 64;
+    const c = cv.getContext("2d");
+    c.fillStyle = "#ffcf5a";
+    c.strokeStyle = "#2a1b45";
+    c.lineWidth = 5;
+    c.beginPath();
+    c.arc(32, 32, 26, 0, 6.2832);
+    c.fill();
+    c.stroke();
+    c.fillStyle = "#2a1b45";
+    c.font = "900 40px system-ui,sans-serif";
+    c.textAlign = "center";
+    c.textBaseline = "middle";
+    c.fillText("!", 32, 34);
+    QMK.s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), fog: false, depthTest: true }));
+    QMK.s.scale.set(0.9, 0.9, 1);
+    scene.add(QMK.s);
+  }
+  let who = null;
+  try {
+    const t = activeTarget();
+    if (t && t.x != null)
+      for (const n of NPCS)
+        if (n.m && n.m.visible && Math.hypot(n.x - t.x, n.z - t.z) < 30) {
+          who = n;
+          break;
+        }
+  } catch (e) {}
+  QMK.s.visible = !!who && !FLYING;
+  if (who) QMK.s.position.set(who.x, who.m.position.y + 3.2 + Math.sin(T * 3) * 0.12, who.z);
+}

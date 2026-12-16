@@ -8,6 +8,7 @@ const DEST = [
   ["Biolab", 0, 1016],
   ["Supermarket", 2000, -40],
   ["Demolition shop", -540, 1928],
+  ["Military base", -400, -5040],
 ];
 const ARR = ["↑", "↗", "→", "↘", "↓", "↙", "←", "↖"],
   SGT = new Map();
@@ -95,6 +96,13 @@ function segInfo(i, j, k) {
 }
 function poiHit(x, z) {
   for (const p of POIS) if (Math.hypot(x - p.x, z - p.z) < p.r) return true;
+  // villages sit on two fixed 992 m lattices but join POIS only when the player comes near;
+  // test the lattice directly so far signs (and their mockups) never land inside a village
+  for (const o of [0, 496]) {
+    const vx = Math.round((x - o) / 992) * 992 + o,
+      vz = Math.round((z - o) / 992) * 992 + o;
+    if (!(Math.abs(vx) < 400 && Math.abs(vz) < 400) && Math.hypot(x - vx, z - vz) < 62) return true;
+  }
   return false;
 }
 function signList(P, hx, hz, ref) {
@@ -106,7 +114,7 @@ function signList(P, hx, hz, ref) {
   const ah = all.filter((d) => d.vx * hx + d.vz * hz > 0.2 * d.dist);
   if (ah.length) all = ah;
   all.sort((p, q) => p.rd - q.rd);
-  const PIN = ["Hospital", "Supermarket", "Biolab", "Demolition shop"];
+  const PIN = ["Hospital", "Supermarket", "Biolab", "Demolition shop", "Military base"];
   return all.length
     ? [
         all[0],
@@ -155,106 +163,34 @@ function signLine(P, hx, hz, rank, ref) {
   );
 }
 const KSOK = () => !!(kmodels["ks-hw"] && kmodels["ks-stop"]);
-const SGT3 = new Map(),
-  SGM = new Map(),
-  SGG = new Map();
-function destDraw(L, sc) {
-  const W = 512,
-    H1 = 120,
-    Hh = H1 * L.length,
-    cv = document.createElement("canvas");
-  cv.width = Math.round(W * sc);
-  cv.height = Math.round(Hh * sc);
-  const x = cv.getContext("2d");
-  x.scale(sc, sc);
-  x.fillStyle = "#1d5a3a";
-  x.fillRect(0, 0, W, Hh);
-  x.strokeStyle = "#fff";
-  x.lineWidth = 5;
-  x.strokeRect(3, 3, W - 6, Hh - 6);
-  x.fillStyle = "#fff";
-  x.textBaseline = "middle";
-  x.textAlign = "center";
-  L.forEach((s, i) => {
-    let fs = 75;
-    x.font = "bold " + fs + "px sans-serif";
-    const w = x.measureText(s).width;
-    if (w > 470) {
-      fs = Math.floor((fs * 470) / w);
-      x.font = "bold " + fs + "px sans-serif";
-    }
-    x.fillText(s, W / 2, i * H1 + H1 / 2 + 3);
-  });
-  return cv;
-}
-let SGQL = [],
-  SGQM = 0;
-function signQ(on) {
-  SGQM = on ? 1 : 0;
-  SGQL = [...SGT3.values()];
-}
-function signQUpd() {
-  let n = 0;
-  while (SGQL.length && n < 30) {
-    const t = SGQL.pop();
-    if (t.sgQ === SGQM) continue;
-    t.sgQ = SGQM;
-    t.image = destDraw(t.sgL, SGQM ? 0.25 : 0.5);
-    t.needsUpdate = true;
-    n++;
-  }
-}
-function destTexB(line) {
-  const L = Array.isArray(line) ? line : [line],
-    key = L.join("|");
-  let t = SGT3.get(key);
-  if (t) return t;
-  t = new THREE.CanvasTexture(destDraw(L, FLYING ? 0.25 : 0.5));
-  t.sgL = L;
-  t.sgQ = FLYING ? 1 : 0;
-  t.generateMipmaps = true;
-  t.minFilter = THREE.LinearMipmapLinearFilter;
-  t.anisotropy = 4;
-  SGT3.set(key, t);
-  return t;
-}
-function sgMat(t) {
-  let q = SGM.get(t.uuid);
-  if (!q) {
-    q = new THREE.MeshBasicMaterial({ map: t });
-    q.polygonOffset = true;
-    q.polygonOffsetFactor = -4;
-    q.polygonOffsetUnits = -4;
-    SGM.set(t.uuid, q);
-  }
-  return q;
-}
-function sgGeo(w, hh) {
-  const k = w.toFixed(2) + "x" + hh.toFixed(2);
-  let g = SGG.get(k);
-  if (!g) {
-    g = new THREE.PlaneGeometry(w, hh);
-    SGG.set(k, g);
-  }
-  return g;
-}
+// (sign texts come from the shared letter atlas, 11b-sign-text.js; the per-text canvas textures are gone)
+// road sign gantries: 1.5x wider and raised to 13.2 m (the far mockups use the same constants)
+const SGW = 1.5,
+  SGH = 13.2;
 const SGLB = new THREE.BoxGeometry(1, 1, 1),
   SGLM = new THREE.MeshBasicMaterial({ color: 0x1d5a3a, side: THREE.DoubleSide }),
-  SGPB = new THREE.BoxGeometry(0.5, 9.2, 0.5),
+  SGPB = new THREE.BoxGeometry(0.5, SGH, 0.5),
   SGPM = new THREE.MeshLambertMaterial({ color: 0x6a6f78 });
+// road signs while flying: off for now (real signs, far mockups and the merged far mesh)
+var SIGNFLY = false;
 function sgApply(o) {
   const dd = Math.hypot(o.position.x - pl.position.x, o.position.z - pl.position.z);
+  const was = o.userData.nr;
   if (dd < 300) o.userData.nr = 1;
   else if (dd > 370) o.userData.nr = 0;
   else if (o.userData.nr === undefined) o.userData.nr = 0;
-  const far = FLYING && !o.userData.nr;
+  if (was !== undefined && was !== o.userData.nr) o.userData.chg = FRN;
+  const far = FLYING && !o.userData.nr,
+    // swap without a gap: for ~25 frames after a switch both the real sign and the merged far one are shown
+    hold = FLYING && o.userData.chg !== undefined && FRN - o.userData.chg < 25,
+    real = !far || hold;
   for (const c of o.children) {
     const u = c.userData;
-    if (u.sgp) c.visible = !!FLYING && !far;
-    else if (u.sgt) c.visible = !far;
+    if (u.sgp) c.visible = !!FLYING && real;
+    else if (u.sgt) c.visible = real;
     else if (u.sgl) c.visible = false;
   }
-  return far;
+  return far || hold;
 }
 let SGMB = null,
   SGMP = null,
@@ -353,16 +289,15 @@ function ksBoard(g, line, wid, bottom, back) {
     const px = new THREE.Group();
     for (const q of [-1, 1]) {
       const b = new THREE.Mesh(SGPB, SGPM);
-      b.position.set(0, 4.6, q * 0.54 * wid);
+      b.position.set(0, SGH / 2, q * 0.54 * wid);
       px.add(b);
     }
     px.userData.sgp = 1;
     px.visible = !!FLYING;
     g.add(px);
   }
-  const yc = yb + 0.5875 * sy,
-    mk = sgMat;
-  const f = new THREE.Mesh(sgGeo(pw, ph), mk(destTexB(line)));
+  const yc = yb + 0.5875 * sy;
+  const f = txtFace(line, pw, ph); // text from the shared letter atlas (11b-sign-text.js)
   f.position.set(-0.055 * sx, yc, 0);
   f.rotation.y = -Math.PI / 2;
   f.userData.sgt = 1;
@@ -378,7 +313,7 @@ function ksBoard(g, line, wid, bottom, back) {
   g.userData.sg = 1;
   if (back) {
     const nb = Array.isArray(back) ? back.length : 1,
-      k = new THREE.Mesh(sgGeo(pw, (pw * 240 * nb) / 1024), mk(destTexB(back)));
+      k = txtFace(back, pw, (pw * 240 * nb) / 1024);
     k.position.set(0.045 * sx, yc, 0);
     k.rotation.y = Math.PI / 2;
     k.userData.sgt = 1;
@@ -387,13 +322,47 @@ function ksBoard(g, line, wid, bottom, back) {
 }
 var SIGNC = { large: 0, turn: 0 },
   SIGDBG = null,
-  PINN = ["Hospital", "Supermarket", "Biolab", "Demolition shop"];
+  PINN = ["Hospital", "Supermarket", "Biolab", "Demolition shop", "Military base"];
 // Sign placement algorithm. Road graph = junction cells (>=3 neighbours) joined by straight segments (segInfo: length L, owner end).
 // TURN sign: on every approach to a junction, 30 m before it, over the road; two lines: nearest place to the left / to the right.
 // LARGE sign: on every segment (owner end only) with L>=260: c=floor((L-260)/100)+1 signs spaced exactly 100 m, centred on the segment,
 // so every large sign is >=130 m from both junction ends (turn signs sit 30 m from the ends => >=100 m apart). Front text is for traffic
 // heading to the owner junction (places ahead, nearest first from where they entered), back text for the opposite direction.
 const JBC = new Map();
+let RCBB = null;
+// junction cells of one block. A road cell lies on the 992 m lattice (latCell), in RCELL, or next to them (rcFill),
+// so away from RCELL only the rows/columns within 1 cell of a lattice line are tested (was all 1024 cells, ~31 ms
+// for a new district at speed). Same cells, same order as the full scan.
+function jbScan(i0, j0, B) {
+  if (!RCBB) {
+    RCBB = [1e9, -1e9, 1e9, -1e9];
+    for (const k of RCELL) {
+      const c = k.split(","),
+        i = +c[0],
+        j = +c[1];
+      RCBB = [Math.min(RCBB[0], i), Math.max(RCBB[1], i), Math.min(RCBB[2], j), Math.max(RCBB[3], j)];
+    }
+    RCBB = [RCBB[0] - 2, RCBB[1] + 2, RCBB[2] - 2, RCBB[3] + 2];
+  }
+  const l = [],
+    test = (i, j) => {
+      if (!rcHas(i, j)) return;
+      if (rcHas(i, j - 1) + rcHas(i + 1, j) + rcHas(i, j + 1) + rcHas(i - 1, j) >= 3) l.push([i, j]);
+    },
+    i1 = i0 + B,
+    j1 = j0 + B;
+  if (!(i1 <= RCBB[0] || i0 > RCBB[1] || j1 <= RCBB[2] || j0 > RCBB[3])) {
+    for (let i = i0; i < i1; i++) for (let j = j0; j < j1; j++) test(i, j);
+    return l;
+  }
+  const near = (m) => m <= 1 || m >= 61,
+    rowOk = (j) => near(((j % 62) + 62) % 62),
+    colOk = (i) => near((((i - 31) % 62) + 62) % 62);
+  for (let j = j0; j < j1; j++) if (rowOk(j)) for (let i = i0; i < i1; i++) test(i, j);
+  for (let i = i0; i < i1; i++) if (colOk(i)) for (let j = j0; j < j1; j++) if (!rowOk(j)) test(i, j);
+  l.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  return l;
+}
 function junctionsNear(xa, za, xb, zb) {
   const B = 32,
     res = [];
@@ -402,19 +371,15 @@ function junctionsNear(xa, za, xb, zb) {
       const kk = bi + "," + bj;
       let l = JBC.get(kk);
       if (!l) {
-        l = [];
-        for (let i = bi * B; i < (bi + 1) * B; i++)
-          for (let j = bj * B; j < (bj + 1) * B; j++) {
-            if (!rcHas(i, j)) continue;
-            if (rcHas(i, j - 1) + rcHas(i + 1, j) + rcHas(i, j + 1) + rcHas(i - 1, j) >= 3) l.push([i, j]);
-          }
+        l = jbScan(bi * B, bj * B, B);
         if (RIVOK) JBC.set(kk, l);
       }
       for (const q of l) res.push(q);
     }
   return res;
 }
-function signsForChunk(ch) {
+// (wrapped by signsForChunk in 11b-sign-text.js, which merges the texts of the chunk afterwards)
+function signsForChunk0(ch) {
   if (!KSOK()) {
     ch.sgPend = 1;
     return;
@@ -422,18 +387,29 @@ function signsForChunk(ch) {
   ch.sgPend = 0;
   const x0 = ch.cx * CS,
     z0 = ch.cz * CS,
-    R0 = 56;
+    R0 = 82; // segInfo walks up to 80 cells, so every segment that can reach this chunk is seen
   for (const [i, j] of junctionsNear(x0 - R0 * RC, z0 - R0 * RC, x0 + CS + R0 * RC, z0 + CS + R0 * RC)) {
     const mask = [rcHas(i, j - 1), rcHas(i + 1, j), rcHas(i, j + 1), rcHas(i - 1, j)].map(Number);
     const cx = i * RC,
       cz = j * RC;
     for (let k = 0; k < 4; k++) {
       if (!mask[k]) continue;
-      const a = DIRS[k],
-        sg = segInfo(i, j, k),
+      const a = DIRS[k];
+      // cheap reject before the segment walk: the road runs along this junction's row or column,
+      // so it can only reach the chunk if that row/column crosses it and it heads towards it
+      if (a[1] == 0 ? cz < z0 || cz >= z0 + CS || (a[0] > 0 ? x0 + CS <= cx : x0 > cx) : cx < x0 || cx >= x0 + CS || (a[1] > 0 ? z0 + CS <= cz : z0 > cz))
+        continue;
+      const sg = segInfo(i, j, k),
         L = sg.L,
         rx = a[1],
         rz = -a[0];
+      {
+        // skip segments that never pass through this chunk (cheap test before the place lookup)
+        const ex = cx + a[0] * L,
+          ez = cz + a[1] * L;
+        if (Math.max(cx, ex) < x0 || Math.min(cx, ex) >= x0 + CS || Math.max(cz, ez) < z0 || Math.min(cz, ez) >= z0 + CS)
+          continue;
+      }
       const put = (d, line, back, kind, wid) => {
         const px = cx + a[0] * d,
           pz = cz + a[1] * d;
@@ -447,19 +423,21 @@ function signsForChunk(ch) {
         )
           return;
         const g = G();
-        ksBoard(g, line, wid || 22.8, 9.2, back);
+        ksBoard(g, line, wid || 22.8 * SGW, SGH, back);
         g.rotation.y = Math.atan2(a[1], -a[0]);
         g.position.set(px, 0, pz);
         ch.grp.add(g);
         ch.rd.push(g);
-        if (FLYING && sgApply(g)) {
+        g.userData.sign = 1;
+        if (FLYING && !SIGNFLY) g.visible = false;
+        else if (FLYING && sgApply(g)) {
           for (const c of g.children) if (c.userData.sgl) c.visible = true;
           SGMK = "";
         }
         SIGNC[kind]++;
         if (SIGDBG) SIGDBG.push([px, pz, kind]);
-        for (const s of [-0.54 * (wid || 22.8), 0.54 * (wid || 22.8)])
-          obstacles.push({ x: px + rx * s, z: pz + rz * s, r: 0.6, c: ch.key });
+        for (const s of [-0.54 * (wid || 22.8 * SGW), 0.54 * (wid || 22.8 * SGW)])
+          obstacles.push({ x: px + rx * s, z: pz + rz * s, r: 0.6, c: ch.key, sg: 1 });
       };
       if (TURNS && L >= 170) {
         const hx = -a[0],
@@ -522,7 +500,7 @@ function signsForChunk(ch) {
             sel,
             signLines([cx + a[0] * 60, cz + a[1] * 60], a[0], a[1], [cx, cz], sel.length),
             "turn",
-            16,
+            16 * SGW,
           );
       }
       if (!sg.owner || L < 320) continue;
@@ -547,7 +525,7 @@ function signsForChunk(ch) {
 const FSC = new Map();
 function fscDrop(o) {
   scene.remove(o.grp);
-  for (let i = obstacles.length - 1; i >= 0; i--) if (obstacles[i].c == o.key) obstacles.splice(i, 1);
+  arrDrop(obstacles, (b) => b.c == o.key);
   FSC.delete(o.key);
 }
 function fscUpd() {
@@ -556,7 +534,7 @@ function fscUpd() {
     cx0 = Math.floor(pl.position.x / CS),
     cz0 = Math.floor(pl.position.z / CS);
   for (const o of [...FSC.values()])
-    if (chunks.has(o.key) || Math.max(Math.abs(o.cx - cx0), Math.abs(o.cz - cz0)) > R + 2) fscDrop(o);
+    if (chunks.has(o.key) || Math.max(Math.abs(o.cx - cx0), Math.abs(o.cz - cz0)) > R + 4) fscDrop(o);
   let n = 0;
   const C = [];
   for (let dx = -R; dx <= R; dx++)
@@ -568,7 +546,7 @@ function fscUpd() {
     }
   C.sort((p, q) => p[0] - q[0]);
   for (const [, dx, dz] of C) {
-    if (n >= 5) break;
+    if (n >= 6) break;
     {
       const cx = cx0 + dx,
         cz = cz0 + dz,
@@ -744,7 +722,7 @@ function mergeTiles(ch) {
         k = (mt.name || "") + ":" + mt.color.getHex();
       let g = G2.get(k);
       if (!g) {
-        g = { mat: mt, it: [] };
+        g = { mat: mt, it: [], om: m.userData.om || null }; // om: the tile's own material while it flies with FRM
         G2.set(k, g);
       }
       g.it.push(m);
@@ -761,6 +739,7 @@ function mergeTiles(ch) {
     }
     const P = new Float32Array(nv * 3),
       N = new Float32Array(nv * 3),
+      UV = g.it[0].geometry.attributes.uv ? new Float32Array(nv * 2) : null, // textured tiles (City Kit Roads) keep their UVs
       I = new Uint32Array(ni);
     let vo = 0,
       io = 0;
@@ -780,6 +759,10 @@ function mergeTiles(ch) {
           N[(vo + i) * 3 + 1] = V.y;
           N[(vo + i) * 3 + 2] = V.z;
         } else N[(vo + i) * 3 + 1] = 1;
+        if (UV && ge.attributes.uv) {
+          UV[(vo + i) * 2] = ge.attributes.uv.getX(i);
+          UV[(vo + i) * 2 + 1] = ge.attributes.uv.getY(i);
+        }
       }
       if (ge.index) {
         for (let i = 0; i < ge.index.count; i++) I[io++] = ge.index.getX(i) + vo;
@@ -789,10 +772,12 @@ function mergeTiles(ch) {
     const bg = new THREE.BufferGeometry();
     bg.setAttribute("position", new THREE.BufferAttribute(P, 3));
     bg.setAttribute("normal", new THREE.BufferAttribute(N, 3));
+    if (UV) bg.setAttribute("uv", new THREE.BufferAttribute(UV, 2));
     bg.setIndex(new THREE.BufferAttribute(I, 1));
     bg.computeBoundingSphere();
     const mm = new THREE.Mesh(bg, g.mat);
     mm.userData.merged = 1;
+    if (g.om) mm.userData.om = g.om;
     out.push(mm);
   }
   for (const o of tl) {
@@ -805,8 +790,12 @@ function mergeTiles(ch) {
     ch.rd.push(mm);
   }
 }
-function buildRoads(ch) {
-  if (ch.rd) for (const o of ch.rd) ch.grp.remove(o);
+function buildRoads(ch, noSigns) {
+  if (ch.rd)
+    for (const o of ch.rd) {
+      ch.grp.remove(o);
+      if (o.userData && o.userData.txm) o.geometry.dispose(); // merged sign texts (11b-sign-text.js)
+    }
   ch.rd = [];
   const x0 = ch.cx * CS,
     z0 = ch.cz * CS;
@@ -816,18 +805,8 @@ function buildRoads(ch) {
       const mask = [rcHas(i, j - 1), rcHas(i + 1, j), rcHas(i, j + 1), rcHas(i - 1, j)].map(Number);
       const pk = tilePick(mask);
       let o;
-      if (
-        pk &&
-        kmodels[pk[0]] &&
-        !(
-          FLYING &&
-          Math.max(
-            Math.abs(ch.cx - Math.floor(pl.position.x / CS)),
-            Math.abs(ch.cz - Math.floor(pl.position.z / CS)),
-          ) > 2
-        )
-      )
-        o = tileCell(pk[0], pk[1]);
+      // the real tiles also on the far chunks in flight (merged per chunk), so every road has the same colour
+      if (pk && kmodels[pk[0]]) o = tileCell(pk[0], pk[1]);
       else {
         o = new THREE.Mesh(PHG, ROADM);
         o.position.y = 0.04;
@@ -845,7 +824,8 @@ function buildRoads(ch) {
     const f = FSC.get(ch.key);
     if (f) fscDrop(f);
   }
-  if (SIGNS)
+  // noSigns: genChunk builds the signs as a step of their own on a later frame
+  if (SIGNS && !noSigns)
     try {
       signsForChunk(ch);
     } catch (e) {
@@ -858,7 +838,8 @@ function buildRoads(ch) {
         bx = RX(zb);
       if (bx >= x0 && bx < x0 + CS) {
         const b = mkBridge();
-        b.position.set(bx, 0, zb);
+        b.userData.br = 1;
+        b.position.set(bx, FLYING ? 1.5 : 0, zb); // in flight the water is raised 0.6 (+ depth precision): lift the bridge well above it
         ch.grp.add(b);
         ch.rd.push(b);
       }
@@ -867,7 +848,7 @@ function buildRoads(ch) {
 }
 function mkBridge() {
   const b = G();
-  A(b, Bx(48, 1.2, 15), 0x9aa0ab, 0, -0.55, 0);
+  A(b, Bx(48, 1.2, 15), 0x9aa0ab, 0, -0.68, 0); // deck top below the road tiles, no z-fighting with them
   A(b, Bx(48, 0.5, 0.6), 0x6a7280, 0, 0.45, 7.4);
   A(b, Bx(48, 0.5, 0.6), 0x6a7280, 0, 0.45, -7.4);
   for (const x of [-18, -6, 6, 18]) A(b, Cy(0.9, 0.9, 3, 8), 0x8a909b, x, -1.4, 0);

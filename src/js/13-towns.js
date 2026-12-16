@@ -1,27 +1,21 @@
 // ---- towns: buildings (Kenney City Kits) with parked cars and sick people ----
-const NG = ["nat-g0", "nat-g1", "nat-g2"],
-  NC = ["nat-c0", "nat-c1"],
-  NA = ["nat-a0", "nat-a1", "nat-a2"];
+// resource trees: green (NG, the first 3 are also used by buildTown), conifers (NC), autumn (NA)
+const NG = ["nat-g0", "nat-g1", "nat-g2", "nat-t42", "nat-t48", "nat-t60", "nat-t65", "nat-t69", "nat-t82", "nat-t84", "nat-t85"],
+  NC = ["nat-c0", "nat-c1", "nat-t86", "nat-t87", "nat-t88"],
+  NA = ["nat-a0", "nat-a1", "nat-a2", "nat-t51", "nat-t63", "nat-t68", "nat-t72"];
 const NXW = {
   "nat-y8": 3.6,
   "nat-y10": 2.2,
   "nat-y18": 3.3,
-  "nat-y20": 3.6,
   "nat-y22": 3.6,
-  "nat-y26": 3.5,
   "nat-y28": 3.5,
   "nat-y30": 3.5,
-  "nat-y32": 3.3,
   "nat-y34": 3.3,
   "nat-y36": 3.3,
-  "nat-y38": 2.9,
-  "nat-y42": 5.9,
   "nat-y44": 2.9,
   "nat-y46": 2.2,
   "nat-y48": 5.9,
   "nat-y52": 2.2,
-  "nat-y56": 3.5,
-  "nat-y58": 5.6,
   "nat-y60": 3.5,
   "nat-y62": 5.6,
   "nat-y66": 5.6,
@@ -30,7 +24,6 @@ const NXW = {
   "nat-y76": 2.4,
   "nat-y78": 2.2,
   "nat-y80": 5.9,
-  "nat-y82": 5.9,
   "nat-y84": 5.9,
   "nat-y92": 3.5,
   "nat-y96": 2.2,
@@ -46,9 +39,27 @@ const NXW = {
   "nat-y176": 3.5,
   "nat-y178": 2.2,
   "nat-y180": 3.5,
+  // the rest of the pack's trees (not the blue ones)
+  "nat-t42": 3.3,
+  "nat-t43": 3.3,
+  "nat-t48": 5.6,
+  "nat-t51": 5.6,
+  "nat-t60": 5.5,
+  "nat-t63": 5.5,
+  "nat-t65": 5.9,
+  "nat-t68": 5.9,
+  "nat-t69": 3.0,
+  "nat-t72": 3.0,
+  "nat-t82": 3.5,
+  "nat-t83": 5.9,
+  "nat-t84": 3.6,
+  "nat-t85": 3.4,
+  "nat-t86": 3.5,
+  "nat-t87": 2.2,
+  "nat-t88": 3.5,
 };
-const NX = ["nat-x0", "nat-x1", "nat-x2", "nat-x3", "nat-x4", "nat-x5", "nat-x6", ...Object.keys(NXW)];
-const TW = (nm) => (nm.startsWith("nat-c") ? 2.4 : 3.4);
+const NX = ["nat-x0", "nat-x1", "nat-x2", "nat-x3", "nat-x4", "nat-x6", ...Object.keys(NXW)]; // nat-x5 (blue) left out
+const TW = (nm) => (NC.includes(nm) ? 2.4 : 3.4);
 const TINTS = [
     0xffffff, 0xffe0bd, 0xcfe8ff, 0xdcf5c8, 0xffcfd8, 0xe8d6ff, 0xfff0a0, 0xb8c8e0, 0xf0c8a0, 0xc8f0e8,
   ],
@@ -70,6 +81,31 @@ function tintModel(m, c) {
       o.material = Array.isArray(o.material) ? o.material.map((x) => tintMat(x, c)) : tintMat(o.material, c);
   });
 }
+// ordinary houses are 1..2 times bigger, picked from their position (the same every run)
+function szH(x, z) {
+  const v = Math.sin(x * 3.1416 + z * 17.2791 + 5.37) * 24634.6345;
+  return 1 + (v - Math.floor(v));
+}
+// Kenney "Variation A" colours for about 40% of the commercial buildings (picked from the position, the same every run)
+const COMVM = new Map();
+function comVar(m, x, z, force) {
+  const v = Math.sin(x * 12.9898 + z * 78.233 + 1.7) * 43758.5453;
+  if (!force && v - Math.floor(v) >= 0.4) return;
+  if (!KTX.coma) return;
+  m.traverse((o) => {
+    if (!o.isMesh || !o.material || Array.isArray(o.material)) return;
+    let n = COMVM.get(o.material.uuid);
+    if (!n) {
+      n = o.material.clone();
+      n.map = KTX.coma;
+      n.needsUpdate = true;
+      COMVM.set(o.material.uuid, n);
+    }
+    o.material = n;
+  });
+}
+// building footprints: { g, lx, lz, hx, hz, id }
+var FPR = [];
 function bld(g, name, lx, lz, face, fp, col) {
   if (!kmodels[name]) return null;
   const m = kmodels[name].clone(true);
@@ -81,6 +117,7 @@ function bld(g, name, lx, lz, face, fp, col) {
           TINTS.length
       ],
     );
+  if (name.startsWith("com-") && !EXT[g.userData.id]) comVar(m, g.position.x + lx, g.position.z + lz);
   m.updateMatrixWorld(true);
   const b = new THREE.Box3().setFromObject(m),
     s = b.getSize(new THREE.Vector3()),
@@ -97,11 +134,17 @@ function bld(g, name, lx, lz, face, fp, col) {
   g.add(o);
   if (col !== 0) {
     const id = g.userData.id;
+    {
+      // footprint rectangle of the building (for pulling the hero out if he ends up inside the model)
+      const hx = ((face[0] ? s.z : s.x) * k) / 2,
+        hz = ((face[0] ? s.x : s.z) * k) / 2;
+      FPR.push({ g, lx, lz, hx, hz, id });
+    }
     if (EXT[id]) {
       const hxw = ((face[0] ? s.z : s.x) * k) / 2,
         hzw = ((face[0] ? s.x : s.z) * k) / 2,
         st = 2.2,
-        pt = (x, z) => ob(g, lx + x, lz + z, 1.4, id);
+        pt = (x, z) => (ob(g, lx + x, lz + z, 1.4, id), (obstacles[obstacles.length - 1].bld = 1)); // a building wall (the car takes 30%)
       for (let x = -hxw + 1.2; x <= hxw - 1.2 + 0.01; x += st) {
         pt(x, -hzw + 1.2);
         pt(x, hzw - 1.2);
@@ -114,7 +157,7 @@ function bld(g, name, lx, lz, face, fp, col) {
       const hxw = ((face[0] ? s.z : s.x) * k) / 2,
         hzw = ((face[0] ? s.x : s.z) * k) / 2,
         st = 2.2,
-        pt = (x, z) => ob(g, lx + x, lz + z, 1.4, id);
+        pt = (x, z) => (ob(g, lx + x, lz + z, 1.4, id), (obstacles[obstacles.length - 1].bld = 1)); // a building wall (the car takes 30%)
       for (let x = -hxw + 1.2; x <= hxw - 1.2 + 0.01; x += st) {
         pt(x, -hzw + 1.2);
         pt(x, hzw - 1.2);
@@ -124,12 +167,50 @@ function bld(g, name, lx, lz, face, fp, col) {
         pt(hxw - 1.2, z);
       }
       ob(g, lx, lz, Math.max(1.5, Math.min(hxw, hzw) * 0.55), id);
+      obstacles[obstacles.length - 1].bld = 1;
     }
   }
-  return { wd: (s.x * k) / 2, dp: (s.z * k) / 2 };
+  return { wd: (s.x * k) / 2, dp: (s.z * k) / 2, nm: name };
 }
+// yard pieces (fences, paths, planters) are hidden in the car and the plane, so there they are only noted and
+// made later by ypFlush (from hideDecor / hideSmall when the small decor shows again): a village drove past costs less.
+// Their collision (ob) is added by the callers as before
+const YPQ = [];
 function yp(g, name, x, z, yaw, sc) {
   if (!kmodels[name]) return null;
+  if (FLYING || SMH) {
+    ypLater(g, () => ypMake(g, name, x, z, yaw, sc));
+    return null;
+  }
+  return ypMake(g, name, x, z, yaw, sc);
+}
+// notes a piece to make later in group g (also used by the parks' small items)
+function ypLater(g, f) {
+  if (!g.userData.ypQ) {
+    g.userData.ypQ = [];
+    YPQ.push(g);
+  }
+  g.userData.ypQ.push(f);
+}
+// pieces to make, spread over frames (ypPump, called from streamIn): at most ~1.5 ms a frame
+const YPF = [];
+function ypFlush() {
+  if (!YPQ.length) return;
+  for (const g of YPQ.splice(0)) {
+    const q = g.userData.ypQ;
+    g.userData.ypQ = null;
+    if (q) for (const f of q) YPF.push([g, f]);
+  }
+}
+function ypPump() {
+  if (!YPF.length) return;
+  const t0 = performance.now();
+  while (YPF.length && performance.now() - t0 < 1.5) {
+    const [g, f] = YPF.shift();
+    if (inScene(g)) f();
+  }
+}
+function ypMake(g, name, x, z, yaw, sc) {
   const o = kmodels[name].clone(true),
     w = new THREE.Group();
   w.add(o);
@@ -188,8 +269,10 @@ function yard(g, id, lx, lz, face, inf, lat, rnd) {
 function sickAt(g, lx, lz) {
   if (REC) return;
   const x = g.position.x + lx,
-    z = g.position.z + lz,
-    m = human(0x7aa87a, true);
+    z = g.position.z + lz;
+  // half of the sick people at the houses (fixed per spot, so it is the same every time the place is built)
+  if (((Math.floor(x) * 73856093) ^ (Math.floor(z) * 19349663)) & 1) return;
+  const m = human(0x7aa87a, true);
   m.position.set(x, 0, z);
   scene.add(m);
   const s = {

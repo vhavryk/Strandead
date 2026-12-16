@@ -3,8 +3,9 @@ const ET = {
   crawler: { hp: 6, spd: 4.6, sc: 0.8, dmg: 1, agro: 16 },
   phantom: { hp: 7, spd: 5, sc: 0.85, dmg: 1, agro: 18 },
   spitter: { hp: 9, spd: 2.6, sc: 1, dmg: 1, agro: 20, hold: 8 },
-  brute: { hp: 24, spd: 2.3, sc: 1.6, dmg: 2, agro: 14, reach: 2.3 },
-  burster: { hp: 10, spd: 3.4, sc: 1.1, dmg: 1, agro: 20 },
+  // brutes and bursters keep 10-12 m from the hero (back off when nearer than 10 m): they hit from range anyway
+  brute: { hp: 24, spd: 2.3, sc: 1.6, dmg: 2, agro: 14, reach: 2.3, hold: 11 },
+  burster: { hp: 10, spd: 3.4, sc: 1.1, dmg: 1, agro: 20, hold: 11 },
 };
 const ORDER = [
     "crawler",
@@ -59,14 +60,45 @@ function assignType(f, i) {
   f.acc = a;
   f.m.add(a);
 }
+// a roaming alien that comes back takes a random kind: with only a few of them in the pool the first kinds of ORDER
+// (crawler, phantom, brute) were the only ones ever seen, spitters and bursters never showed up outside
+function retype(f) {
+  if (f.boss || f.gn || f.ship) return;
+  // random kind; phantoms come half as often as each of the others
+  const W = [
+      ["crawler", 2],
+      ["phantom", 1],
+      ["brute", 2],
+      ["spitter", 2],
+      ["burster", 2],
+    ],
+    tot = 9;
+  let r = Math.random() * tot,
+    t = "crawler";
+  for (const [k, w] of W) {
+    if (r < w) {
+      t = k;
+      break;
+    }
+    r -= w;
+  }
+  const i = ORDER.indexOf(t);
+  if (ORDER[i] === f.type) return;
+  if (f.acc) f.m.remove(f.acc);
+  assignType(f, i);
+  try {
+    if (typeof skinFoe == "function") skinFoe(f);
+  } catch (e) {}
+}
 inv.gland = 0;
 inv.spore = 0;
-foes.forEach((f, i) => assignType(f, i));
+foes.forEach((f, i) => assignType(f, i < 5 ? [0, 1, 2, 3, 5][i] : i)); // crawler, phantom, brute, spitter, burster
 const BOOMS = [];
 var SHK = 0,
   BFL = null;
 function boom(x, z, col, K) {
   K = K || 1;
+  if (Math.hypot(x - pl.position.x, z - pl.position.z) < 120) sfx("boom");
   const mx = (h, t) => {
       const r = (h >> 16) & 255,
         g = (h >> 8) & 255,
@@ -159,6 +191,7 @@ function boom(x, z, col, K) {
   }
 }
 function boomUpd(dt) {
+  if (typeof celebUpd == "function") celebUpd(dt);
   SHK = Math.max(0, SHK - dt * 0.22);
   for (let i = BOOMS.length - 1; i >= 0; i--) {
     const q = BOOMS[i];
@@ -188,7 +221,7 @@ function boomUpd(dt) {
   }
 }
 const WAVES = [];
-function slam(f) {
+function slam(f, R) { // R: a burster's blast wave of that radius (only shown: its damage is dealt at once)
   const p = f.m.position,
     it = inInt(p.x, p.z),
     y = (it ? UG : H(p.x, p.z)) + 0.15,
@@ -227,37 +260,40 @@ function slam(f) {
     x: p.x,
     z: p.z,
     it,
+    bs: f.boss ? 1 : 0,
+    R: R || 0,
     t: 0,
-    hit: false,
-    a: mk(0xffb050, 0.85, 0.78),
-    b: mk(0xfff0c8, 0.55, 0.9),
-    c: wl(0xff9a30, 0.55, 2.4),
-    d: wl(0xffe9b0, 0.4, 1.4),
+    hit: !!R,
+    a: mk(f.boss ? BCOL.m : 0xffb050, 0.85, 0.78),
+    b: mk(f.boss ? BCOL.l : 0xfff0c8, 0.55, 0.9),
+    c: wl(f.boss ? BCOL.d : 0xff9a30, 0.55, 2.4),
+    d: wl(f.boss ? BCOL.l : 0xffe9b0, 0.4, 1.4),
   });
-  sparks(p.x, 0.4, p.z, 0xffb050, 14);
+  sparks(p.x, 0.4, p.z, f.boss ? BCOL.m : 0xffb050, 14);
 }
 function waveUpd(dt) {
   for (let i = WAVES.length - 1; i >= 0; i--) {
     const w = WAVES[i];
     w.t += dt;
     const k = Math.min(1, w.t / 1.1),
-      r = 0.6 + k * 8.4,
+      SC = w.R ? 2 : w.bs ? 5 : 1, // boss waves are 5x wider
+      r = 0.6 + k * ((w.R || (w.bs ? 50 : 25)) - 0.6), // slam reach: 25 m, boss 50 m
       fd = Math.max(0, 1 - Math.max(0, w.t - 0.7) / 0.8);
     w.a.scale.setScalar(r);
     w.b.scale.setScalar(Math.max(0.3, r - 1.4));
-    w.c.scale.set(r, 1, r);
-    w.d.scale.set(Math.max(0.3, r - 1.1), 1, Math.max(0.3, r - 1.1));
+    w.c.scale.set(r, SC, r);
+    w.d.scale.set(Math.max(0.3, r - 1.1), SC, Math.max(0.3, r - 1.1));
     w.a.material.opacity = 0.85 * fd;
     w.b.material.opacity = 0.55 * fd;
     w.c.material.opacity = 0.55 * fd * (1 - k * 0.5);
     w.d.material.opacity = 0.4 * fd * (1 - k * 0.5);
     if (!w.hit && inInt(pl.position.x, pl.position.z) == w.it) {
       const d = Math.hypot(pl.position.x - w.x, pl.position.z - w.z);
-      if (Math.abs(d - r) < 1.2 || (d < r && k < 1 && w.t < 0.12)) {
+      if (Math.abs(d - r) < 1.2 * SC || (d < r && k < 1 && w.t < 0.12)) {
         w.hit = true;
         DIEBY = "brute";
         DIET = T;
-        hurt(2);
+        hurt(w.bs ? 10 : 2);
       }
     }
     if (w.t > 1.55) {
@@ -288,7 +324,7 @@ function dropFor(f) {
     bossDown(f);
     return;
   }
-  if (f.gn && f.gn.sw) swCount(f);
+  swCount(f);
   try {
     deathBoom(f);
   } catch (e) {}
@@ -318,12 +354,21 @@ const PROJ = [],
   projR = new THREE.TorusGeometry(0.28, 0.06, 4, 8),
   projM = M(0xff5fa8, 0xb01c60),
   projM2 = M(0xffb3d6, 0xc04080);
-function mkProj() {
+// boss effects use the boss palette: deep crimson with a lighter glow
+const BCOL = { d: 0xb01020, m: 0xe02838, l: 0xff6a78 };
+var BPM = null,
+  BPM2 = null;
+function mkProj(bs) {
+  if (bs && !BPM) {
+    BPM = new THREE.MeshBasicMaterial({ color: BCOL.m });
+    BPM2 = new THREE.MeshBasicMaterial({ color: BCOL.l, transparent: true, opacity: 0.6 });
+  }
   const o = G(),
     sp = G(),
-    a = new THREE.Mesh(projG, projM),
-    r = new THREE.Mesh(projR, projM2),
-    r2 = new THREE.Mesh(projR, projM2);
+    a = new THREE.Mesh(projG, bs ? BPM : projM),
+    r = new THREE.Mesh(projR, bs ? BPM2 : projM2),
+    r2 = new THREE.Mesh(projR, bs ? BPM2 : projM2);
+  if (bs) o.scale.setScalar(4);
   r.position.z = -0.3;
   r2.position.z = -0.6;
   r2.scale.setScalar(0.7);
@@ -346,10 +391,21 @@ function dmgMsg(a) {
   if (!DMGE) {
     DMGE = document.createElement("div");
     DMGE.style.cssText =
-      "position:fixed;inset:0;z-index:5;pointer-events:none;opacity:0;box-shadow:inset 0 0 14vmin 3vmin rgba(255,20,30,.9),inset 0 0 40vmin 6vmin rgba(200,0,10,.45)";
+      // a gradient on its own compositor layer: fading it only changes opacity (the old huge inset box-shadow was
+      // repainted every frame of the fade and dropped the FPS on phones)
+      "position:fixed;inset:0;z-index:5;pointer-events:none;opacity:0;will-change:opacity;transform:translateZ(0);display:none;" +
+      "background:radial-gradient(ellipse at center,rgba(200,0,10,0) 45%,rgba(200,0,10,.35) 72%,rgba(255,20,30,.9) 100%)";
+    DMGE.addEventListener("transitionend", () => {
+      if (DMGE.style.opacity == "0") DMGE.style.display = "none";
+    });
     document.body.appendChild(DMGE);
   }
+  // no red screen flash any more: the heart in the health panel blackens with lost health instead (see tdirUpd)
+  if (DMGMSG && BN) say("You are bleeding, use a medkit");
+  BN = 0;
+  return;
   DMGE.style.transition = "none";
+  DMGE.style.display = "block";
   DMGE.style.opacity = Math.min(1, 0.5 + a * 0.25);
   void DMGE.offsetWidth;
   DMGE.style.transition = "opacity .5s ease-out";
@@ -357,6 +413,8 @@ function dmgMsg(a) {
   if (DMGMSG && BN) say("You are bleeding, use a medkit");
   BN = 0;
 }
+var LOWT = 0,
+  HBT = 0;
 const THR = [];
 (function () {
   const st = document.createElement("style");
@@ -488,6 +546,7 @@ function hurt(n) {
   inv_t = 1;
   if (shBlock()) return;
   hp -= n;
+  juiceHurt(n); // camera shake and a short buzz
   if (!bleed) {
     bleed = true;
     BN = 1;
@@ -503,6 +562,7 @@ var DIEBY = null,
 function die() {
   if (DYING) return;
   DYING = true;
+  deathStart(); // the camera falls and the world turns grey before the YOU DIED screen
   const by = T - DIET < 1.5 && DIEBY ? DIEBY : bleed ? "bleed" : "";
   try {
     localStorage.removeItem("stranded_save_v1");
@@ -516,8 +576,10 @@ function die() {
     brute: "Crushed by a brute shockwave",
     spitter: "Burned by spitter acid",
     burster: "Caught in a burster explosion",
+    carboom: "Killed in a car explosion",
     bleed: "Bled out",
     mission: "Mission failed: 1000 people were killed",
+    people: "Mission failed: you killed more than 50 people",
     drone: "Shot down by an alien drone",
   };
   let task = "Survive";
@@ -526,6 +588,7 @@ function die() {
     if (q && q[0]) task = q[0];
   } catch (e) {}
   $("dd-cause").textContent = CAUSE[by] || "You did not make it";
+  $("dd-rev").style.display = by == "mission" || by == "people" ? "none" : "";
   $("dd-time").textContent = Math.floor(T / 60) + ":" + String(Math.floor(T % 60)).padStart(2, "0");
   $("dd-kills").textContent = KILLTOT;
   $("dd-task").textContent = "Last task: " + task;
@@ -538,7 +601,7 @@ function die() {
 }
 const FALL = [];
 function knockTree(n) {
-  n.t = 30;
+  nodeTaken(n);
   FALL.push({ n, t: 0 });
 }
 var BHT = 0,
@@ -560,7 +623,7 @@ function behindUpd(dt) {
       const dx = f.m.position.x - px,
         dz = f.m.position.z - pz,
         d = Math.hypot(dx, dz);
-      if (d > 30 || d < 0.01 || inInt(f.m.position.x, f.m.position.z) != it) continue;
+      if (d > 40 || d < 0.01 || inInt(f.m.position.x, f.m.position.z) != it) continue; // warn about enemies behind within 40 m
       if ((dx * fx + dz * fz) / d < -0.5) {
         n++;
         if (d < nd) nd = d;
@@ -575,8 +638,28 @@ function behindUpd(dt) {
   }
 }
 function combatUpd(dt) {
+  if (hp > 0 && hp < MAXHP * 0.15 && !DYING && !MENUON) {
+    LOWT -= dt;
+    if (LOWT <= 0) {
+      LOWT = 1.2;
+      dmgMsg(1);
+    }
+  } else LOWT = 0;
+  // low health (under 25%): a heartbeat you hear and see (the heart icon pulses), faster the lower it gets
+  if (hp > 0 && hp < MAXHP * 0.25 && !DYING && !MENUON) {
+    HBT -= dt;
+    if (HBT <= 0) {
+      HBT = 0.55 + (0.5 * hp) / (MAXHP * 0.25);
+      sfx("beat");
+      const b = $("bar");
+      b.classList.remove("blk");
+      void b.offsetWidth;
+      b.classList.add("blk");
+    }
+  } else HBT = 0;
   heartsUpd(dt);
   boomUpd(dt);
+  carFlyUpd(dt);
   waveUpd(dt);
   cubeUpd(dt);
   cdropUpd(dt);
@@ -595,13 +678,15 @@ function combatUpd(dt) {
   }
   if (DRIVE) {
     driveUpd(dt);
-    stream();
-    stream();
+    streamMore();
+    streamMore();
   }
   riverGuard();
   refTool();
   if (GUN.cur == "rifle" && (keys.Space || HELD) && cd <= 0 && !dlgOpen && !DRIVE) shoot();
-  $("dot").style.display = DRIVE ? "none" : "block";
+  // no crosshair with the tools: chainsaw, rock harvester, axe, crystal collector
+  const toolOut = GUN.cur == "saw" || GUN.cur == "harv" || GUN.cur == "magnet" || (GUN.cur == "melee" && TOOLX.axe && TOOLX.axe.visible);
+  $("dot").style.display = DRIVE || FLYING || toolOut ? "none" : "block";
   const px = pl.position.x,
     pz = pl.position.z;
   if (gear.pipe && PICK.m) {
@@ -656,16 +741,16 @@ function combatUpd(dt) {
     const dx = px - f.m.position.x,
       dz = pz - f.m.position.z,
       d = Math.hypot(dx, dz);
-    if (f.cd <= 0 && d > 3 && d < 18 && inInt(f.m.position.x, f.m.position.z) == inInt(px, pz)) {
+    if (f.cd <= 0 && d > 3 && d < (f.boss ? 90 : 18) && inInt(f.m.position.x, f.m.position.z) == inInt(px, pz)) {
       f.cd = 2.6;
       f.n3 = (f.n3 || 0) + 1;
       for (const o of f.n3 % 3 == 0 ? [-0.35, 0, 0.35] : [0]) {
-        const m = mkProj(),
+        const m = mkProj(f.boss),
           a = Math.atan2(dx, dz) + o;
         m.position.set(f.m.position.x, 1.3, f.m.position.z);
         m.rotation.y = a;
         scene.add(m);
-        PROJ.push({ m, vx: Math.sin(a) * 10, vz: Math.cos(a) * 10, t: 2.2, tr: 0 });
+        PROJ.push({ m, vx: Math.sin(a) * (f.boss ? 50 : 10), vz: Math.cos(a) * (f.boss ? 50 : 10), t: f.boss ? 2.4 : 2.2, tr: 0, bs: f.boss ? 1 : 0 });
       }
     }
   }
@@ -678,14 +763,17 @@ function combatUpd(dt) {
     p.tr -= dt;
     if (p.tr <= 0) {
       p.tr = 0.05;
-      sparks(p.m.position.x, p.m.position.y, p.m.position.z, 0xff6fb0, 1);
+      sparks(p.m.position.x, p.m.position.y, p.m.position.z, p.bs ? BCOL.m : 0xff6fb0, 1);
     }
-    if (Math.hypot(p.m.position.x - px, p.m.position.z - pz) < 0.9) {
+    if (
+      Math.hypot(p.m.position.x - px, p.m.position.z - pz) < (p.bs ? 4.5 : 0.9) &&
+      inInt(p.m.position.x, p.m.position.z) == inInt(px, pz)
+    ) {
       DIEBY = "spitter";
       DIET = T;
-      hurt(1);
+      hurt(p.bs ? 5 : 1);
       p.t = 0;
-      sparks(p.m.position.x, p.m.position.y, p.m.position.z, 0xffb3d6, 8);
+      sparks(p.m.position.x, p.m.position.y, p.m.position.z, p.bs ? BCOL.l : 0xffb3d6, 8);
     }
     if (p.t <= 0) {
       scene.remove(p.m);
@@ -729,6 +817,7 @@ function unlock(id, name) {
   window.UNL[id] = 1;
   ui();
   say("Recipe unlocked: " + name);
+  if (RDESC[id] && rec.some((q) => q.id == id)) showRecipe(id);
 }
 function talkAid(n) {
   const N = n.name;
@@ -739,11 +828,10 @@ function talkAid(n) {
       [
         "Alive and not coughing? Rare.",
         "I am Aid. Weapons are my trade. I know the recipes, you gather the materials.",
-        "Here is the pistol recipe: two wood, four stone and one crystal. Open the craft menu.",
+        "The pistol is in the display case here: two wood, four stone and one crystal. Bring them and just take it.",
       ],
       () => {
         AID.s = 1;
-        unlock("pistol", "pistol");
       },
     );
   else if (AID.s == 1) {
@@ -766,18 +854,16 @@ function talkAid(n) {
         N,
         [
           "Spores… there is energy in them.",
-          "Plasma blade: three crystals, two spores and one gland.",
           "And the assault rifle: four wood, six stone, three crystals and one spore. Hold the button to fire.",
         ],
         () => {
           AID.s = 3;
-          unlock("plasma", "plasma blade");
           unlock("rifle", "assault rifle");
         },
       );
     else
       talkLines(N, [
-        "The next recipe is the plasma blade. Bring spores. They come from the ones that spit acid from afar and from the swollen ones that blow up.",
+        "The next weapon is the assault rifle. Bring spores. They come from the ones that spit acid from afar and from the swollen ones that blow up.",
       ]);
   } else talkLines(N, ["You have all the recipes. The rest is up to your hands."]);
 }

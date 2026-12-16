@@ -34,7 +34,9 @@ function mkHouseEnt(g, d, id, side, t, lx, lz, face, inf) {
   const dist = Math.max(inf.dp + 1.6, 5.6),
     pd = mkPad(g, lx + face[0] * dist, lz + face[1] * dist),
     key = id + ":" + side + ":" + t,
-    e = { key, pad: pd, face, seed: hhash(key) };
+    e = { key, pad: pd, face, seed: hhash(key), big: !!inf.nm && !inf.nm.startsWith("sub-"),
+    // what kind of place it is decides what the cheering people say: a family home in town, a village house, a high-rise, a shop/office
+    kind: !inf.nm || inf.nm.startsWith("sub-") ? (/^(suburb|oldtown)$/.test(id) || /^park/.test(id) ? "home" : "village") : inf.nm.startsWith("com-sky") ? "tower" : "shop" };
   const pa = Math.max(inf.dp + 0.1, 4.8);
   rectPad(
     pd,
@@ -121,6 +123,7 @@ function mkAmmoBox() {
     bm = A(o, Cy(1, 1, 6, 16), 0x6aa0ff, 0, 2, 0, 0x2060d0);
   bm.material.transparent = true;
   bm.material.opacity = 0.28;
+  beamify(bm); // fades out upwards, with a ring of light on the ground
   o.userData.bm = bm;
   A(w, Bx(0.9, 0.5, 0.6), 0x5a6b3a, 0, 0, 0);
   A(w, Bx(0.92, 0.12, 0.62), 0xffd24a, 0, 0, 0, 0x806010);
@@ -136,6 +139,7 @@ function mkGunLoot(id) {
     bm = A(o, Cy(1, 1, 6, 16), col, 0, 2, 0, col);
   bm.material.transparent = true;
   bm.material.opacity = 0.3;
+  beamify(bm); // fades out upwards, with a ring of light on the ground
   o.userData.bm = bm;
   const n = GMOD[id][0];
   if (kmodels[n]) w.add(fitWorld(n, GMOD[id][2] * 0.9, "gun"));
@@ -184,7 +188,7 @@ function addHouseLoot(g) {
     try {
       if (kmodels["blocky-a"]) {
         while (m.children.length) m.remove(m.children[0]);
-        m.add(hum(["blocky-a", "blocky-f", "blocky-i", "blocky-b"][(e.seed >>> 3) & 3], 1.75, "idle", 1));
+        m.add(hum(["blocky-a", "blocky-f", "blocky-i", "blocky-b"][(e.seed >>> 3) & 3], survH(e.seed), "idle", 1));
       }
     } catch (er) {}
     m.position.set(p[0], 0, p[1]);
@@ -243,9 +247,60 @@ function nearHN() {
     }
     if (Math.hypot(q.x - pl.position.x, q.z - pl.position.z) < 3.2) return q;
   }
+  {
+    const e = typeof nearEndP == "function" ? nearEndP() : null;
+    if (e) return e;
+  }
+  if (typeof HCEL != "undefined")
+    for (const o of HCEL.values())
+      for (const c of o.ppl)
+        if (Math.hypot(c.m.position.x - pl.position.x, c.m.position.z - pl.position.z) < 3) return { cel: 1, k: c.k, kind: c.kind };
   return null;
 }
+// thank-you lines after the clean-up, by the kind of house the people stand at
+const HCL = {
+  freed: [
+    ["You broke the capsule! I thought I would die in there.", "Thank you! I am going home now."],
+    ["They kept us asleep in those pods for weeks...", "You saved my life. Thank you, hero!"],
+    ["I can breathe again! Thank you!", "Blow those nests up so they never take anyone again."],
+    ["My family thinks I am dead. I have to find them.", "Thank you, thank you!"],
+  ],
+  end: [
+    ["Look, it is the hero who saved us all!", "Thank you! The town is alive again."],
+    ["No more nests, no more monsters. We can walk in the woods again!", "We will never forget you."],
+    ["It is a beautiful day for a walk, thanks to you.", "Thank you, hero!"],
+    ["The kids are playing outside again!", "You gave us our lives back."],
+  ],
+  home: [
+    ["You did it! You cured us and drove the monsters away.", "Thank you, hero. We can finally live again."],
+    ["Our kids are playing in the yard again. Thank you!", "The fever is gone. You gave us our home back."],
+    ["We hid in the basement for weeks. Now we can open the windows.", "Come by for dinner when this is over, hero."],
+    ["My wife is on her feet again. We owe you everything.", "Only the big ones are left out there. Be careful."],
+  ],
+  village: [
+    ["Our village was empty for so long. Now there is smoke from the chimneys.", "Thank you for the medicine, stranger."],
+    ["You walked all this way for a few of us. Thank you.", "The animals are calm again, and so are we."],
+    ["We were sick and hiding, and now we are free.", "Thank you. We will never forget you."],
+    ["You came back for us. Thank you!", "Only the big ones are left out there. Be careful."],
+  ],
+  tower: [
+    ["We watched from the roof as you drove them off.", "The whole building says thank you!"],
+    ["No more screaming in the stairwell. Thank you.", "Look at the streets, no aliens anywhere!"],
+    ["The lifts are still dead, but we are alive. Thanks to you.", "Thank you for the vaccine and for saving our town."],
+    ["Every floor is cheering for you, hero.", "Only the big ones are left out there. Be careful."],
+  ],
+  shop: [
+    ["The shop is open again, thanks to you.", "Take a breath, you earned it. Thank you."],
+    ["We kept the lights on for anyone who survived.", "You cured us and drove the monsters away. Thank you!"],
+    ["Business can wait. We are alive, and that is because of you.", "Thank you for the vaccine, hero."],
+    ["Nobody left in the office, they all went home well.", "Only the big ones are left out there. Be careful."],
+  ],
+};
 function talkHN(q) {
+  if (q.cel) {
+    const L = HCL[q.kind] || HCL.village;
+    return talkLines("Survivor", L[(((q.k >>> 0) % L.length) + L.length) % L.length]);
+  }
   talkLines("Survivor", HNL[(q.k >>> 2) & 3]);
 }
 function houseUpd(dt) {
@@ -253,7 +308,7 @@ function houseUpd(dt) {
     HOUSE.cur = null;
     HOUSE.lock = null;
   }
-  if (DRIVE) return;
+  if (DRIVE || FLYING) return; // (flying over a house door went into the house)
   for (let i = HPADS.length - 1; i >= 0; i--) {
     const e = HPADS[i];
     if (!inScene(e.pad)) {
@@ -330,65 +385,107 @@ const TOWND = {
   downtown: { axis: "z", seed: 23, models: ["com-a", "com-c", "com-sky-b", "com-c", "com-low-b"] },
   oldtown: { axis: "x", seed: 37, models: ["sub-a", "sub-h", "com-a", "com-c", "com-c"] },
 };
-function townPlan(d) {
+// where the houses stand along the street: 10 m between neighbouring houses. The random numbers are drawn in exactly the
+// order buildTown draws them; the house size comes from its original slot, and houses that no longer fit in the street are dropped
+const HGAP = 10;
+function townLay(d, px, pz) {
   const rnd = rng(d.seed),
     slots = d.slots || [-48, -32, -16, 0, 16, 32, 48],
     ax = d.axis == "x",
-    out = [];
+    M = new Map(),
+    S = { "-1": [], 1: [] };
   for (const side of [-1, 1])
-    for (const t of slots) {
-      if (rnd() < 0.2) continue;
+    slots.forEach((t, i) => {
+      if (rnd() < 0.2) return;
       const nm = d.models[Math.floor(rnd() * d.models.length)],
         lat = side * (24 + (rnd() < 0.3 ? 4 : 0)),
-        lx = ax ? t : lat,
-        lz = ax ? lat : t,
-        face = ax ? [0, -side] : [-side, 0];
-      const ok = !!kmodels[nm];
-      if (ok) out.push([nm, lx, lz, face, nm.startsWith("com-sky") ? 14 : 12]);
-      if (nm.startsWith("sub-") && ok && kmodels["sub-fence"]) rnd();
-      if (rnd() < 0.7) {
-        rnd();
-        rnd();
-        rnd();
-        rnd();
-        rnd();
-        rnd();
-      }
-      if (rnd() < 0.6) rnd();
+        fb = nm.startsWith("com-sky") ? 14 : 12,
+        kb = szH(px + (ax ? t : lat), pz + (ax ? lat : t)),
+        h = { i, t, nm, lat, kb, w: fb * kb, T: null };
+      S[side].push(h);
+      M.set(side + ":" + i, h);
+      if (nm.startsWith("sub-") && kmodels[nm] && kmodels["sub-fence"]) rnd();
+      if (rnd() < 0.7) for (let q = 0; q < 6; q++) rnd();
+      if (rnd() < 0.9) rnd();
+    });
+  const lo = slots[0] - 8,
+    hi = slots[slots.length - 1] + 8;
+  for (const side of [-1, 1]) {
+    let pos = lo,
+      end = lo;
+    const L = S[side];
+    for (const h of L) {
+      if (pos + h.w > hi) continue;
+      h.T = pos + h.w / 2;
+      end = pos + h.w;
+      pos = end + HGAP;
     }
+    const sh = (hi - end) / 2; // centre the row in the street
+    for (const h of L) if (h.T != null) h.T += sh;
+  }
+  return M;
+}
+// the houses buildTown places (name, position, facing, footprint): used for far mockups
+function townPlan(d, px, pz) {
+  const ax = d.axis == "x",
+    out = [];
+  for (const [k, h] of townLay(d, px, pz)) {
+    if (h.T == null || !kmodels[h.nm]) continue;
+    const side = +k.split(":")[0],
+      lx = ax ? h.T : h.lat,
+      lz = ax ? h.lat : h.T,
+      face = ax ? [0, -side] : [-side, 0],
+      fb = h.nm.startsWith("com-sky") ? 14 : 12,
+      sh = (h.kb - 1) * fb * 0.35;
+    out.push([h.nm, lx - face[0] * sh, lz - face[1] * sh, face, fb * h.kb]);
+  }
   return out;
 }
 function buildTown(g, d) {
   const rnd = rng(d.seed),
     slots = d.slots || [-48, -32, -16, 0, 16, 32, 48],
     ax = d.axis == "x",
-    id = g.userData.id;
+    id = g.userData.id,
+    LAY = townLay(d, g.position.x, g.position.z);
   for (const side of [-1, 1])
-    for (const t of slots) {
+    for (let si = 0; si < slots.length; si++) {
+      const t0 = slots[si];
       if (rnd() < 0.2) continue;
       const nm = d.models[Math.floor(rnd() * d.models.length)],
         lat = side * (24 + (rnd() < 0.3 ? 4 : 0)),
+        h = LAY.get(side + ":" + si),
+        on = h && h.T != null,
+        t = on ? h.T : t0,
         lx = ax ? t : lat,
         lz = ax ? lat : t,
         face = ax ? [0, -side] : [-side, 0];
-      const inf = bld(g, nm, lx, lz, face, nm.startsWith("com-sky") ? 14 : 12);
-      if (inf) mkHouseEnt(g, d, id, side, t, lx, lz, face, inf);
-      if (nm.startsWith("sub-")) yard(g, id, lx, lz, face, inf, Math.abs(lat), rnd);
+      let inf = null;
+      if (on) {
+        const fb = nm.startsWith("com-sky") ? 14 : 12,
+          kb = h.kb,
+          sh = (kb - 1) * fb * 0.35,
+          lx2 = lx - face[0] * sh,
+          lz2 = lz - face[1] * sh;
+        inf = bld(g, nm, lx2, lz2, face, fb * kb);
+        if (inf) mkHouseEnt(g, d, id, side, t0, lx2, lz2, face, inf); // the key keeps the slot: saves stay valid
+        if (nm.startsWith("sub-")) yard(g, id, lx2, lz2, face, inf, Math.abs(lat) + sh, rnd);
+      } else if (nm.startsWith("sub-") && kmodels[nm] && kmodels["sub-fence"]) rnd(); // the yard's random number
       if (rnd() < 0.7) {
         const cn = CNAMES[Math.floor(rnd() * CNAMES.length)],
           cl = side * (11 + rnd() * 2.5),
           co = (rnd() - 0.5) * 6,
-          ct = t + (co < 0 ? -1 : 1) * (5 + Math.abs(co));
-        carAt(
-          g,
-          cn,
-          ax ? ct : cl,
-          ax ? cl : ct,
-          (ax ? Math.PI / 2 : 0) + (rnd() < 0.5 ? 0 : Math.PI) + (rnd() - 0.5) * (rnd() < 0.3 ? 2.5 : 0.3),
-        );
+          ct = t + (co < 0 ? -1 : 1) * (5 + Math.abs(co)),
+          y1 = rnd() < 0.5 ? 0 : Math.PI,
+          y2 = rnd() - 0.5,
+          y3 = rnd() < 0.3 ? 2.5 : 0.3;
+        if (on) carAt(g, cn, ax ? ct : cl, ax ? cl : ct, (ax ? Math.PI / 2 : 0) + y1 + y2 * y3);
       }
-      if (rnd() < 0.6)
-        sickAt(g, ax ? t + (rnd() - 0.5) * 8 : side * 17.5, ax ? side * 17.5 : t + (rnd() - 0.5) * 8);
+      if (rnd() < 0.9) {
+        // half as many people: the random numbers are used as before (the town layout stays the same), every second one is skipped
+        const sx = ax ? t + (rnd() - 0.5) * 8 : side * 17.5,
+          sz = ax ? side * 17.5 : t + (rnd() - 0.5) * 8;
+        if (on && (Math.floor(Math.abs(sx * 13 + sz * 7 + g.position.x + g.position.z)) & 1) == 0) sickAt(g, sx, sz);
+      }
     }
   for (const side of [-1, 1])
     for (const t of d.decor || [-40, -8, 24, 56]) {
@@ -396,4 +493,81 @@ function buildTown(g, d) {
       bld(g, NG[Math.floor(rnd() * 3)], ax ? t : side * 34, ax ? side * 34 : t, [0, 1], 4.5, 0);
     }
   assignLoot(g, d);
+}
+// ---- when the streets are cleared (only bosses left) people come out and cheer by their houses ----
+const HCEL = new Map(),
+  HCV = new THREE.Vector3();
+let HCT = 0;
+function hcelDrop(k) {
+  const o = HCEL.get(k);
+  if (!o) return;
+  for (const q of o.ppl) {
+    scene.remove(q.m);
+    const mx = q.m.userData.mx,
+      i = mx ? kmix.indexOf(mx) : -1;
+    if (i >= 0) kmix.splice(i, 1);
+  }
+  HCEL.delete(k);
+}
+function hcelUpd(dt) {
+  HCT += dt;
+  const on = allClear() && !FLYING && !HOUSE.cur && !pIn(pl.position.x, pl.position.z),
+    px = pl.position.x,
+    pz = pl.position.z;
+  if (!on) {
+    for (const k of [...HCEL.keys()]) hcelDrop(k);
+    return;
+  }
+  const live = new Set();
+  for (const e of HPADS) {
+    if (!inScene(e.pad) || !e.pad.parent) continue;
+    e.pad.getWorldPosition(HCV);
+    const d = Math.hypot(HCV.x - px, HCV.z - pz);
+    if (d > 130) continue;
+    live.add(e.key);
+    if (HCEL.has(e.key) || HCEL.size >= 30 || d < 20) continue; // never pop up right next to the player
+    const r = rng(e.seed ^ 0x77c3),
+      n = e.big ? 3 : r() < 0.5 ? 1 : 2,
+      ks = SMODELS.filter((q) => kmodels[q]),
+      o = { ppl: [] };
+    if (!ks.length) continue;
+    const fx = e.face[0],
+      fz = e.face[1];
+    for (let i = 0; i < n; i++) {
+      // beside the door pad, a little further out, so the pad stays free
+      const side = (i == 0 ? 1 : i == 1 ? -1 : 0) * (2 + r() * 0.8) + (i == 2 ? 0.3 : 0),
+        out = i == 2 ? 3.4 : 1.6,
+        l = new THREE.Vector3(e.pad.position.x + fx * out - fz * side, 0, e.pad.position.z + fz * out + fx * side);
+      e.pad.parent.localToWorld(l);
+      try {
+        const m = hum(ks[Math.floor(r() * ks.length)], 1.7 + r() * 0.4, "static", 1);
+        if (m.userData.mx) m.userData.mx.stopAllAction();
+        const gy = H(l.x, l.z);
+        m.position.set(l.x, gy, l.z);
+        const arms = [];
+        m.traverse((a) => {
+          if (a.name == "arm-left" || a.name == "arm-right") arms.push([a, a.position.x >= 0 ? 1 : -1, a.rotation.z]);
+        });
+        scene.add(m);
+        o.ppl.push({ m, arms, y: gy, ph: r() * 6.283, sp: 4.5 + r() * 1.5, k: e.seed + i, kind: e.kind });
+      } catch (x) {}
+    }
+    HCEL.set(e.key, o);
+  }
+  for (const k of [...HCEL.keys()]) if (!live.has(k)) hcelDrop(k);
+  for (const o of HCEL.values())
+    for (const q of o.ppl) {
+      const p = q.m.position;
+      // they cheer for 20 s after you show up, then just stand and watch
+      q.t = (q.t || 0) + dt;
+      if (q.t < 20) {
+        p.y = q.y + Math.max(0, Math.sin(HCT * q.sp + q.ph)) * 0.45;
+        for (const [a, s] of q.arms) a.rotation.z = s * (2.5 + 0.5 * Math.sin(HCT * 11 + q.ph));
+      } else if (!q.calm) {
+        q.calm = 1;
+        p.y = q.y;
+        for (const [a, , r0] of q.arms) a.rotation.z = r0;
+      }
+      q.m.rotation.y = Math.atan2(px - p.x, pz - p.z);
+    }
 }

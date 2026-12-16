@@ -5,9 +5,9 @@ function hallN(g, id, hx, hz) {
   wall(g, hx, -hz, hx, hz, id);
   wall(g, -hx, -hz, -3, -hz, id);
   wall(g, 3, -hz, hx, -hz, id);
-  A(g, Bx(hx * 2 + 1, 0.4, hz * 2 + 1), 0x9aa0ab, 0, 4.2, 0);
-  A(g, Bx(hx * 2, 0.1, hz * 2), 0x6c7480, 0, 0.05, 0);
-  for (let x = -hx + 4; x < hx; x += 6) A(g, Bx(1.6, 0.15, 0.6), 0xffffff, x, 3.95, 0, 0xdfe9ff);
+  intCeiling(g, id, hx, hz); // ceiling, lamps and their glows (03z-interior-look.js)
+  intFloor(g, id, hx, hz);
+  intPosters(g, id, hx, hz);
 }
 function buildBiolab(g) {
   hallN(g, "biolabin", 14, 10);
@@ -37,7 +37,6 @@ function buildWorkshop(g) {
   ob(g, 9.5, -7.4, 1.6, "workshopin");
   A(g, Ic(0.2), 0xffa040, 8.6, 1.15, -7.4, 0xff7a10);
   A(g, Ic(0.15), 0xffa040, 10.2, 1.1, -7.5, 0xff7a10);
-  mkCube(g, -5.4, 0, 1.8, "collector", 0xffd24a);
   doorGlass(g, "workshopin", "x", 14);
   (TP.workshop = TP.workshop || {}).in = rectPad(mkPad(g, 11.6, 0), "x", 13.7, 0, 18, -1.6);
 }
@@ -74,11 +73,13 @@ function buildDemo(g) {
   sg.position.set(0, 3.1, 9.6);
   sg.rotation.y = Math.PI;
   g.add(sg);
-  if (!MAGTAKEN) {
+  if (false) {
+    // the magazine crate moved to the military base (Captain John)
     const o = G(),
       bm = A(o, Cy(0.9, 0.9, 5, 14), 0xff9a30, 0, 2.5, 0, 0xc05a10);
     bm.material.transparent = true;
     bm.material.opacity = 0.3;
+    beamify(bm); // fades out upwards, with a ring of light on the ground
     A(o, Bx(1.4, 0.9, 0.9), 0x5a6b3a, 0, 0.45, 0);
     A(o, Bx(1.42, 0.2, 0.92), 0xffd24a, 0, 0.45, 0, 0x806010);
     o.position.set(10, 0, 3);
@@ -86,7 +87,6 @@ function buildDemo(g) {
     O(10, 3, 1.2);
     MAGOBJ = { m: o, x: g.position.x + 10, z: g.position.z + 3 };
   }
-  mkCube(g, -4.5, 0, -4.5, "magcharge", 0x5ab8ff);
   doorGlass(g, "demoin", "z", -10);
   (TP.demo = TP.demo || {}).in = rectPad(mkPad(g, 0, -7.4), "z", 0, -9.7, 28, 1.6);
 }
@@ -108,6 +108,7 @@ function buildPolice(g) {
   A(g, Bx(3, 1, 1.2), 0x9a6b44, -12, 0.5, -6);
   ob(g, -12, -6, 1.5, "militaryin");
   A(g, Bx(5, 1.2, 0.3), 0x1d4fa8, 0, 5.2, -10.4, 0x0a2a70);
+  mkCube(g, 3, 0, -2, "shield", 0x6ab0ff);
   doorGlass(g, "militaryin", "z", -10);
   (TP.military = TP.military || {}).in = rectPad(mkPad(g, 0, -7.4), "z", 0, -9.7, 32, 1.6);
 }
@@ -124,6 +125,30 @@ function buildArmory(g) {
   A(g, Bx(3, 1, 1.2), 0x9a6b44, 3, 0.5, -1);
   ob(g, 3, -1, 1.6, "armoryin");
   A(g, Bx(3, 1, 0.3), 0xd1493a, 0, 5.2, -10.4, 0x801810);
+  {
+    const o = G();
+    A(o, Bx(2.2, 1, 1.2), 0x9a6b44, 0, 0.5, 0);
+    A(o, Bx(2.4, 0.1, 1.4), 0x2a2d33, 0, 1.02, 0);
+    const r = G();
+    A(r, Cy(0.17, 0.17, 1.9, 8), 0x4a5a3a, 0, 0, 0).rotation.z = Math.PI / 2;
+    A(r, Cy(0.24, 0.17, 0.35, 8), 0x2a2d33, 0.98, 0, 0).rotation.z = Math.PI / 2;
+    A(r, Bx(0.3, 0.25, 0.2), 0x6b4a3a, 0.1, -0.28, 0);
+    A(r, Bx(0.1, 0.1, 0.1), 0xff4a2a, -0.5, 0.22, 0, 0xff2010);
+    if (kmodels["pk-rocket"]) {
+      while (r.children.length) r.remove(r.children[0]);
+      {
+        const w = fitRocket(2.2, true);
+        w.rotation.y = Math.PI / 2;
+        r.add(w);
+      }
+    }
+    r.position.set(0, 1.3, 0);
+    o.add(r);
+    o.position.set(-3, 0, 0.5);
+    g.add(o);
+    ob(g, -3, 0.5, 1.3, "armoryin");
+    RKTB = { o, r, x: g.position.x - 3, z: g.position.z + 0.5 };
+  }
   DISP.length = 0;
   [
     ["pistol", -8, 0.9],

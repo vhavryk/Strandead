@@ -1,4 +1,4 @@
-// ---- sweep after the ship is destroyed: kill 100 enemies around every key place; a cleared place stays enemy-free within 300 m ----
+// ---- sweep after the ship is destroyed: kill 50 enemies around every key place; a cleared place stays enemy-free within 300 m ----
 var SWKILL = {},
   SWZ = null;
 const SWP = [
@@ -25,9 +25,9 @@ function swInit() {
       z: p.z,
       R: 300,
       sw: 1,
-      need: 100,
+      need: 50,
       killed: k,
-      done: k >= 100,
+      done: k >= 50,
       act: false,
       prev: false,
       sp: 0,
@@ -42,11 +42,27 @@ function inCleared(x, z) {
 function swAllDone() {
   return !!SWZ && SWZ.length > 0 && SWZ.every((q) => q.done);
 }
+function swZoneAt(f) {
+  if (Q.s != 14 || !SWZ) return null;
+  const p = f.m.position;
+  let b = null,
+    bd = 1e9;
+  for (const q of SWZ) {
+    if (q.done) continue;
+    const d = Math.hypot(q.x - p.x, q.z - p.z);
+    if (d < q.R + 60 && d < bd) ((b = q), (bd = d));
+  }
+  return b;
+}
 function swCount(f) {
-  const G = f.gn;
-  f.dead = 1e9;
-  if (f.cnt) return;
-  f.cnt = 1;
+  if (f.boss || f.ship) return;
+  const G = f.gn ? (f.gn.sw ? f.gn : null) : swZoneAt(f);
+  if (!G) return;
+  if (f.gn) {
+    f.dead = 1e9;
+    if (f.cnt) return;
+    f.cnt = 1;
+  }
   G.killed++;
   SWKILL[G.id] = G.killed;
   if (G.killed >= G.need && !G.done) {
@@ -86,7 +102,7 @@ function swUpd() {
     }
   }
 }
-// guards around the other nests (same as the ship's): 55 enemies appear when the player comes within 260 m
+// guards around the other nests (same as the ship's): 10 enemies appear when the player comes within 260 m
 function nestGuards() {
   for (const n of NESTS) {
     if (n.id == "ship") continue;
@@ -95,7 +111,7 @@ function nestGuards() {
     G.act = act;
     if (act && !G.sp) {
       G.sp = 1;
-      for (let i = 0; i < 55; i++) {
+      for (let i = 0; i < 10; i++) {
         addFoe();
         const f = foes[foes.length - 1];
         assignType(f, foes.length - 1);
@@ -123,7 +139,7 @@ function shipUpd(dt) {
   SHIPACT = Q.s < 13 && dS < 260;
   if (SHIPACT && !SHIPFOES) {
     SHIPFOES = 1;
-    for (let i = 0; i < 55; i++) {
+    for (let i = 0; i < 10; i++) {
       addFoe();
       const f = foes[foes.length - 1];
       assignType(f, foes.length - 1);
@@ -134,8 +150,8 @@ function shipUpd(dt) {
   if (SHIPACT !== SHIPPREV) {
     SHIPPREV = SHIPACT;
     for (const f of foes)
-      if ((f.ship || SHIPACT) && !f.gn) {
-        const [x, z] = far();
+      if (f.ship && !f.gn) {
+        const [x, z] = far(f);
         f.m.position.set(x, 0, z);
         if (f.ship) {
           f.dead = 0;
@@ -160,4 +176,8 @@ function shipUpd(dt) {
     SH2L.top.emissive.setHSL((T * 0.25) % 1, 1, 0.5);
     SH2L.bot.emissive.setHSL((0.08 + Math.sin(T * 1.5) * 0.06 + 1) % 1, 1, 0.5);
   }
+}
+// every place swept after the ship (only the bosses are left), or later
+function allClear() {
+  return Q.s >= 15 || (Q.s >= 14 && swAllDone());
 }

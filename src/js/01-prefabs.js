@@ -59,9 +59,13 @@ const PF = {
   },
   lamp() {
     const o = G();
+    // street lamps are hidden in the plane
+    LAMPS.push(o);
+    o.visible = !FLYING;
     A(o, Cy(0.2, 0.25, 0.3, 6), 0x44445a, 0, 0.15, 0);
-    A(o, Cy(0.08, 0.1, 3.2, 5), 0x44445a, 0, 1.6, 0);
-    A(o, Ic(0.3), 0xfff2a8, 0, 3.3, 0, 0xffd45a);
+    A(o, Cy(0.08, 0.11, 5.6, 5), 0x44445a, 0, 2.8, 0); // a taller pole: 5.6 m
+    A(o, Bx(0.9, 0.08, 0.08), 0x44445a, 0.35, 5.55, 0);
+    A(o, Ic(0.32), 0xfff2a8, 0.75, 5.4, 0, 0xffd45a);
     return o;
   },
   fountain() {
@@ -119,6 +123,17 @@ const PF = {
     return o;
   },
 };
+var LAMPS = [];
+function lampsFly(fly) {
+  for (let i = LAMPS.length - 1; i >= 0; i--) {
+    const o = LAMPS[i];
+    if (!inScene(o)) {
+      if (!o.parent || !inScene(o.parent)) LAMPS.splice(i, 1); // gone with its place
+      continue;
+    }
+    o.visible = !fly;
+  }
+}
 function mk2(t) {
   return t == "wood" ? PF[["pine", "oak", "birch"][Math.floor(R() * 3)]]() : PF[t]();
 }
@@ -213,6 +228,19 @@ function mk(type) {
   }
   return o;
 }
+// a felled tree / mined stone / crystal grows back after 5 minutes (was 30 s), also when its chunk is unloaded and rebuilt
+// (plain function declarations + wall clock: addNode also runs while the script is still loading)
+function harvK(n) {
+  return n.type + ":" + Math.round(n.x * 10) + "," + Math.round(n.z * 10);
+}
+function harvM() {
+  return window.HARVM || (window.HARVM = new Map());
+}
+function nodeTaken(n) {
+  n.t = 300;
+  sfx("pick");
+  harvM().set(harvK(n), performance.now() / 1000 + 300);
+}
 function addNode(type, x, z) {
   const m = mk2(type);
   m.position.set(x, H(x, z), z);
@@ -220,6 +248,15 @@ function addNode(type, x, z) {
   scene.add(m);
   const hp = type == "crystal" ? 4 : 3;
   const n = { m, type, hp, max: hp, x, z, t: 0, gain: type == "crystal" ? 1 : 2 };
+  // taken earlier and the chunk was rebuilt: it stays gone for the rest of its respawn time
+  const e = harvM().get(harvK(n)),
+    now = performance.now() / 1000;
+  if (e !== undefined) {
+    if (e > now) {
+      n.t = e - now;
+      m.visible = false;
+    } else harvM().delete(harvK(n));
+  }
   nodes.push(n);
   obstacles.push({ x, z, r: type == "wood" ? 0.7 : 1, n });
 }
@@ -263,7 +300,7 @@ function obViz() {
         if (nl >= OBLB.length) {
           const e = document.createElement("div");
           e.style.cssText =
-            "position:fixed;z-index:7;pointer-events:none;font:600 13.8px system-ui;color:#fff;background:#000a;padding:1px 4px;border-radius:4px;transform:translate(-50%,-50%);white-space:nowrap";
+            "position:fixed;z-index:7;pointer-events:none;font:600 16px system-ui;color:#fff;background:#000a;padding:1px 4px;border-radius:4px;transform:translate(-50%,-50%);white-space:nowrap";
           document.body.appendChild(e);
           OBLB.push(e);
         }
@@ -305,7 +342,24 @@ function obI(o, x, z) {
   if (o.I === undefined) o.I = inInt(o.x, o.z);
   return o.I && !inInt(x, z);
 }
+// is the PLAYER really inside an interior hall (not just standing on the surface above one)
+function pIn(x, z) {
+  return INSIDE === null ? inInt(x, z) : !!INSIDE;
+}
+// called ~1250 times a frame, nearly always for the hero's own spot (obI): the last answer is kept for the frame
+let IIX = NaN,
+  IIZ = NaN,
+  IIR = false,
+  IIT = -1;
 function inInt(x, z) {
+  if (x === IIX && z === IIZ && IIT === WS.t0) return IIR;
+  IIX = x;
+  IIZ = z;
+  IIT = WS.t0;
+  IIR = inInt0(x, z);
+  return IIR;
+}
+function inInt0(x, z) {
   try {
     for (const k in HSZ) {
       const c = INTC[k],
@@ -318,9 +372,27 @@ function inInt(x, z) {
 }
 const SHIP = { x: -1700, z: 1600 };
 var SHIPACT = false;
+// places where enemies were killed: no new enemy appears within KZR m of them for KZT seconds
+var KZ = [],
+  FARBAD = false;
+const KZR = 70,
+  KZT = 180;
+function kzAdd(x, z) {
+  for (const k of KZ)
+    if (Math.hypot(k.x - x, k.z - z) < 30) {
+      k.t = KZT;
+      return;
+    }
+  KZ.push({ x, z, t: KZT });
+}
+function inKZ(x, z) {
+  for (const k of KZ) if (Math.abs(k.x - x) < KZR && Math.abs(k.z - z) < KZR && Math.hypot(k.x - x, k.z - z) < KZR) return true;
+  return false;
+}
 function far(f) {
   let x = 0,
     z = 0;
+  FARBAD = false;
   if (f && f.gn) {
     if (f.gn.R) {
       let q = null;
@@ -336,23 +408,86 @@ function far(f) {
       d = R() < 0.75 ? 6 + R() * 26 : 40 + R() * 30;
     return [f.gn.x + Math.cos(a) * d, f.gn.z + Math.sin(a) * d];
   }
-  if (SHIPACT) {
+  if (SHIPACT && f && f.ship) {
     const a = R() * 6.283,
       d = R() < 0.75 ? 6 + R() * 26 : 40 + R() * 30;
     return [SHIP.x + Math.cos(a) * d, SHIP.z + Math.sin(a) * d];
   }
+  let ok = false;
   for (let i = 0; i < 14; i++) {
     const a = R() * 6.283,
       d = 45 + R() * 35;
     x = pl.position.x + Math.cos(a) * d;
     z = pl.position.z + Math.sin(a) * d;
-    if (!inWater(x, z) && !inInt(x, z) && !inCleared(x, z)) break;
+    if (!inWater(x, z) && !inInt(x, z) && !inCleared(x, z) && !inKZ(x, z)) {
+      ok = true;
+      break;
+    }
   }
+  FARBAD = !ok && KZ.length > 0 && inKZ(x, z); // only spots in a fresh kill zone: the enemy waits
   return [x, z];
 }
 
 // enemies
 const foes = [];
+// does the segment a->b cross the rectangle (cx, cz, hx, hz)?
+function segRect(ax, az, bx, bz, cx, cz, hx, hz) {
+  let t0 = 0,
+    t1 = 1;
+  const dx = bx - ax,
+    dz = bz - az;
+  for (const [p, q] of [
+    [-dx, ax - (cx - hx)],
+    [dx, cx + hx - ax],
+    [-dz, az - (cz - hz)],
+    [dz, cz + hz - az],
+  ]) {
+    if (p == 0) {
+      if (q < 0) return false;
+    } else {
+      const t = q / p;
+      if (p < 0) {
+        if (t > t1) return false;
+        if (t > t0) t0 = t;
+      } else {
+        if (t < t0) return false;
+        if (t < t1) t1 = t;
+      }
+    }
+  }
+  return true;
+}
+// a way point round the first building in the way from (ax, az) to (bx, bz), or null if the way is free
+function fprWay(ax, az, bx, bz) {
+  let best = null,
+    bt = 1e9;
+  for (const r of FPR) {
+    if (!r.g.parent) continue;
+    const cx = r.g.position.x + r.lx,
+      cz = r.g.position.z + r.lz;
+    if (Math.abs(cx - ax) > 60 || Math.abs(cz - az) > 60) continue;
+    if (!segRect(ax, az, bx, bz, cx, cz, r.hx, r.hz)) continue;
+    // corners, 2.5 m out
+    const ex = r.hx + 2.5,
+      ez = r.hz + 2.5;
+    for (const [sx, sz] of [
+      [-1, -1],
+      [1, -1],
+      [1, 1],
+      [-1, 1],
+    ]) {
+      const kx = cx + sx * ex,
+        kz = cz + sz * ez;
+      if (segRect(ax, az, kx, kz, cx, cz, r.hx + 0.3, r.hz + 0.3)) continue; // can not reach this corner directly
+      const c = Math.hypot(kx - ax, kz - az) + Math.hypot(bx - kx, bz - kz);
+      if (c < bt) {
+        bt = c;
+        best = [kx, kz];
+      }
+    }
+  }
+  return best;
+}
 function addFoe() {
   const m = new THREE.Group();
   const b = new THREE.Mesh(new THREE.IcosahedronGeometry(0.85, 0), M(0xff8a5c));
@@ -368,12 +503,13 @@ function addFoe() {
   scene.add(m);
   foes.push({ m, hp: 3, x, z, vx: 0, vz: 0, wt: 0, dead: 0, b });
 }
-for (let i = 0; i < 6; i++) addFoe();
+for (let i = 0; i < 5; i++) addFoe(); // 5 roaming aliens, one of every kind
 park();
 
 // state
 const inv = { wood: 0, stone: 0, crystal: 0 },
   gear = { sword: 0, shield: 0 };
+const SHMAX = 20; // most shield hits you can carry
 const GUN = { pistol: 0, shotgun: 0, ammo: 0, rammo: 0, shells: 0, cur: "melee", key: 0, nt: -9 };
 const MAXHP = 200;
 let bleed = false,
@@ -381,28 +517,38 @@ let bleed = false,
   hp = MAXHP,
   cd = 0,
   swing = 0,
+  AXP = false,
   inv_t = 0,
   won = false,
   msgT = 0;
 const rec = [
-  { id: "pistol", n: "Pistol", c: { wood: 2, stone: 4, crystal: 1 }, lock: 1 },
-  { id: "shield", n: "Shield", c: { wood: 2, stone: 3 } },
-  { id: "plasma", n: "Plasma blade", c: { crystal: 3, spore: 2, gland: 1 }, lock: 1 },
-  { id: "shotgun", n: "Shotgun", c: { wood: 3, stone: 5, crystal: 2, gland: 1 }, lock: 1 },
-  { id: "rifle", n: "Assault rifle", c: { wood: 4, stone: 6, crystal: 3, spore: 1 }, lock: 1 },
-  { id: "medkit", n: "Medkit", c: { crystal: 3 }, lock: 1 },
+  { id: "pistol", n: "Pistol", c: { wood: 2, stone: 4, crystal: 1 }, hid: 1 },
+  { id: "shield", n: "Shield (+5 hits, up to 20)", c: { wood: 4, stone: 4, crystal: 1 }, lock: 1 },
+  { id: "shotgun", n: "Shotgun", c: { wood: 3, stone: 5, crystal: 2, gland: 1 }, hid: 1 },
+  { id: "rifle", n: "Assault rifle", c: { wood: 4, stone: 6, crystal: 3, spore: 1 }, hid: 1 },
+  { id: "medkit", n: "Medkit", c: { crystal: 2 }, lock: 1 },
   { id: "collector", n: "Crystal collector", c: { wood: 2, stone: 4, crystal: 2 }, lock: 1 },
   { id: "magcharge", n: "Magnet charge (90 s)", c: { crystal: 3 }, lock: 1 },
-  { id: "rocket", n: "Rocket launcher", c: { crystal: 100 }, lock: 1 },
+  { id: "batt", n: "Harvester battery", c: { crystal: 2, stone: 2 }, lock: 1 },
+  { id: "fuel", n: "Chainsaw fuel (60 s)", c: { wood: 2, crystal: 1 }, lock: 1 },
+  { id: "rocket", n: "Rocket (+1)", c: { crystal: 5, wood: 2 }, lock: 1 },
   { id: "energy", n: "Energy drink (90 s)", c: { wood: 1, crystal: 2 }, lock: 1 },
   { id: "canister", n: "Spray canister", c: { wood: 4, stone: 4, crystal: 2 }, lock: 1 },
   { id: "bomb", n: "Bomb", c: { wood: 4, crystal: 8, gland: 1 }, lock: 1 },
+  { id: "cloak", n: "Invisibility cloak", c: { crystal: 6, gland: 1, spore: 1 }, lock: 1 },
+  { id: "ammo", n: "Pistol ammo (+12)", c: { stone: 2, crystal: 1 }, lock: 1 },
+  { id: "shells", n: "Shotgun shells (+6)", c: { stone: 3, crystal: 1 }, lock: 1 },
+  { id: "rammo", n: "Rifle ammo (+30)", c: { stone: 3, crystal: 2 }, lock: 1 },
 ];
 var EN = 0;
 var MEDCR = 0,
   COLCR = 0;
+var AQG = 0,
+  AQB = 99, // best smoothed frame time seen (ms)
+  AQNEED = 8, // calm checks in a row needed to step up
+  AQUT = -1e9; // when it last stepped up
 function aqFrame(n) {
-  if (!WS.last) return;
+  if (!WS.last || FLYING) return; // in the plane the resolution is fixed (pxRatio)
   const d = n - WS.last;
   if (d > 200 || d <= 0) return;
   AQE = AQE ? AQE * 0.9 + d * 0.1 : d;
@@ -413,8 +559,23 @@ function aqFrame(n) {
     return;
   }
   let k = AQS;
-  if (AQE > 33 && AQS > 0.6) k = Math.max(0.6, AQS - 0.15);
-  else if (AQE < 24 && AQS < 1) k = Math.min(1, AQS + 0.1);
+  // phones run at 60 Hz with vsync: a frame just over 16.7 ms already halves the rate to 30 fps, so the resolution is
+  // lowered as soon as frames take over ~18.5 ms (below a steady 60 fps); it goes back up only after ~8 calm checks in a row at a full 60 fps
+  // the screen's own best frame time (the smoothed minimum): a short hitch (a new shader, a loading burst) used to
+  // lower the resolution for good, because on a ~60-65 Hz screen frames can never get under 14.5 ms to raise it back
+  AQB = Math.min(AQB, AQE);
+  if (AQE > 18.8 && AQS > 0.6) { // below ~53 fps: a little lower resolution (5% steps) to get back to 60
+    k = Math.max(0.6, AQS - 0.05);
+    AQG = 0;
+    // dropped again soon after going up: wait twice as long before the next try (no see-saw)
+    if (performance.now() - AQUT < 12000) AQNEED = Math.min(64, AQNEED * 2);
+  } else if (AQE < Math.max(14.5, AQB * 1.07) && AQS < 1) { // steady at the screen's full rate: try one step up
+    if (++AQG >= AQNEED) {
+      k = Math.min(1, AQS + 0.05);
+      AQG = 0;
+      AQUT = performance.now();
+    }
+  } else AQG = 0;
   if (k !== AQS) {
     AQS = k;
     AQC = 3;
@@ -422,15 +583,63 @@ function aqFrame(n) {
     applyQ();
   }
 }
+// enemy level of detail: the skinned model is not drawn (and not animated) beyond the fog, behind the player or outside
+// the side of the view; from 45 m it is animated at a third of the rate
+const _fd = new THREE.Vector3();
+var KMF = 0;
+let BRUTET = -99, // last time a brute near the hero began a slam
+  BURSTT = -99; // ... and a burster lit its fuse
+function foeLod() {
+  cam.getWorldDirection(_fd);
+  const half = Math.min(1.9, Math.atan(Math.tan((cam.fov * Math.PI) / 360) * cam.aspect) + 0.3),
+    cl = Math.cos(half),
+    lim = Math.min(cam.far, scene.fog ? scene.fog.far : 110) + 12;
+  for (const f of foes) {
+    if (!f.sk) continue;
+    const p = f.m.position,
+      dx = p.x - cam.position.x,
+      dz = p.z - cam.position.z,
+      d2 = dx * dx + dz * dz,
+      d = Math.sqrt(d2);
+    let vis = d2 < lim * lim;
+    if (vis && d > 30) {
+      const fl = Math.hypot(_fd.x, _fd.z) || 1;
+      if ((dx * _fd.x + dz * _fd.z) / (d * fl) < cl) vis = false;
+    }
+    if (f.boss) vis = d2 < lim * lim * 4;
+    f.sk.visible = vis;
+    if (f.mx) {
+      f.mx.hid = !vis;
+      f.mx.far = !f.boss && d2 > 2025; // the boss is animated at full rate at any distance
+      if (f.boss) f.mx._boss = 1;
+      if (f.mx.fr === undefined) f.mx.fr = 0;
+    }
+  }
+}
 function wsFrame() {
   const n = performance.now();
   aqFrame(n);
+  if (WS.last && n - WS.last > 50 && n - WS.last < 1000) {
+    WS.long = (WS.long || 0) + 1;
+    WS.longL = (n - WS.last).toFixed(0) + " ms " + (FLYING ? "flying" : DRIVE ? "driving" : "walking");
+  }
+  {
+    const pg = ren.info.programs ? ren.info.programs.length : 0;
+    if (WS.pg !== undefined && pg > WS.pg) {
+      WS.npg = (WS.npg || 0) + pg - WS.pg;
+      WS.npgL = (FLYING ? "flying" : DRIVE ? "driving" : "walking") + ", " + pg + " in all";
+    }
+    WS.pg = pg;
+  }
   if (WS.on && WS.last) {
-    WS.fr.push(n - WS.last);
+    // a gap over 1 s is a pause (menu, app in the background), not a frame: not counted
+    if (n - WS.last < 1000) WS.fr.push(n - WS.last);
     if (WS.fr.length > 120) WS.fr.shift();
   }
   WS.last = n;
   WS.t0 = n;
+  if (PROF.until && n < PROF.until && !PROF.on) profOn();
+  if (PROF.on && !(PROF.until && n < PROF.until)) profOff();
 }
 function wsBreak() {
   const mp = new Map(),
@@ -451,8 +660,48 @@ function wsBreak() {
   for (const n of NPCS) set(n.m, "NPC");
   const R = {};
   let top = 0;
+  WS.mp = mp; // reused by wsObjBreak
   for (const o of scene.children) {
     if (!o.visible) continue;
+    const c = wsLabel(o, mp);
+    const e = R[c] || (R[c] = { m: 0, t: 0, n: 0 });
+    e.n++;
+    o.traverseVisible((q) => {
+      if (q.isMesh && q.geometry) {
+        e.m++;
+        const g = q.geometry;
+        e.t += ((g.index ? g.index.count : g.attributes.position ? g.attributes.position.count : 0) / 3) | 0;
+      }
+    });
+  }
+  return wsBreakOut(R);
+}
+// every object in the scene, hidden ones included, by kind: how many objects, how many of them hidden, how many bones
+function wsObjBreak() {
+  const mp = WS.mp || new Map(),
+    R = {};
+  for (const o of scene.children) {
+    const c = wsLabel(o, mp).replace(/ \[.*$/, ""),
+      e = R[c] || (R[c] = { n: 0, all: 0, hid: 0, bone: 0 });
+    e.n++;
+    const walk = (q, vis) => {
+      e.all++;
+      if (!vis) e.hid++;
+      if (q.isBone) e.bone++;
+      for (const k of q.children) walk(k, vis && k.visible);
+    };
+    walk(o, o.visible);
+  }
+  return Object.entries(R)
+    .sort((a, b) => b[1].all - a[1].all)
+    .slice(0, 12)
+    .map(
+      ([k, e]) =>
+        "  " + k + ": " + e.all + " objects in " + e.n + " groups" + (e.hid ? ", hidden " + e.hid : "") + (e.bone ? ", bones " + e.bone : ""),
+    );
+}
+function wsLabel(o, mp) {
+  {
     let c = mp.get(o);
     if (!c) {
       let k = 0,
@@ -482,16 +731,10 @@ function wsBreak() {
             "]"
           : "");
     }
-    const e = R[c] || (R[c] = { m: 0, t: 0, n: 0 });
-    e.n++;
-    o.traverseVisible((q) => {
-      if (q.isMesh && q.geometry) {
-        e.m++;
-        const g = q.geometry;
-        e.t += ((g.index ? g.index.count : g.attributes.position ? g.attributes.position.count : 0) / 3) | 0;
-      }
-    });
+    return c;
   }
+}
+function wsBreakOut(R) {
   const A = Object.entries(R),
     P = A.filter((x) => x[0].startsWith("POI ")),
     O = A.filter((x) => !x[0].startsWith("POI "));
@@ -532,17 +775,18 @@ function wsCopy() {
       a.select();
       document.execCommand("copy");
       a.remove();
-      say("Stats copied to clipboard");
+      say("Debug: stats copied to clipboard");
     } catch (e) {
-      say("Could not copy stats");
+      say("Debug: could not copy stats");
     }
   };
   try {
-    navigator.clipboard.writeText(full).then(() => say("Stats copied to clipboard"), fb);
+    navigator.clipboard.writeText(full).then(() => say("Debug: stats copied to clipboard"), fb);
   } catch (e) {
     fb();
   }
 }
+let WSO = [];
 function wsShow() {
   const n = performance.now();
   if (n - WS.shown < 500 || !WS.fr.length) return;
@@ -573,6 +817,17 @@ function wsShow() {
       " MB"
     : "n/a";
   const L = [
+    DRIVE && VAN
+      ? "CAR speed " +
+        Math.abs(VAN.v).toFixed(1) +
+        " m/s = " +
+        Math.round(Math.abs(VAN.v) * 3.6) +
+        " km/h  (max " +
+        vMax(VAN).toFixed(1) +
+        " m/s, condition " +
+        Math.round((VAN.hp ?? 1) * 100) +
+        "%)"
+      : "CAR: not driving",
     "FPS " +
       (1000 / a).toFixed(0) +
       "  frame " +
@@ -581,7 +836,67 @@ function wsShow() {
       p95.toFixed(1) +
       "  worst " +
       mx.toFixed(0),
-    "JS update " + WS.u.toFixed(1) + " ms   render submit " + WS.r.toFixed(1) + " ms",
+    "JS update " +
+      WS.u.toFixed(1) +
+      " ms (avg " +
+      (WS.ua || 0).toFixed(1) +
+      ", worst " +
+      Math.max(0, ...(WS.uh || [0])).toFixed(1) +
+      ")   render submit " +
+      WS.r.toFixed(1) +
+      " ms",
+    "  of JS: world streaming " +
+      (WS.st || 0).toFixed(1) +
+      " ms (new chunks " +
+      (WS.gc || 0).toFixed(1) +
+      " ms = ground " +
+      (WS.gt || 0).toFixed(1) +
+      " + signs " +
+      (WS.gs || 0).toFixed(1) +
+      " + trees/rocks " +
+      (WS.gn || 0).toFixed(1) +
+      " + people " +
+      (WS.gp || 0).toFixed(1) +
+      " + grass/flowers " +
+      (WS.gd || 0).toFixed(1) +
+      ", " +
+      ((WS.gn || 0) * (1000 / a)).toFixed(1) +
+      " per s; decor cull " +
+      (WS.dc || 0).toFixed(1) +
+      " ms), new effects " +
+      (WS.fx || 0).toFixed(1) +
+      " ms",
+    (() => {
+      const t = profTop(10);
+      if (!PROF.on) return "  JS by function: off (on for 60 s now: press the stats button again to include it)";
+      return "  JS by function (ms per frame): " + t.txt + "; outside these " + Math.max(0, (WS.ua || 0) - t.sum).toFixed(1);
+    })(),
+    "  " + profWorst(),
+    "  last place unloaded: " + (WS.pu || "-"),
+    "  black-flash suspects: fades " + (WS.fades || 0) +
+      ", frames over 50 ms " + (WS.long || 0) + (WS.longL ? " (last " + WS.longL + ")" : "") +
+      ", new shaders " + (WS.npg || 0) + (WS.npgL ? " (last " + WS.npgL + ")" : "") +
+      ", canvas re-created " + (WS.rsz || 0) +
+      "; shader warm-up: " + (SHW.done ? SHW.n + " programs in " + SHW.ms.toFixed(0) + " ms" : "not yet"),
+    "  tests: skip hidden objects " + (UMWOFF ? "OFF" : "on") + ", free unloaded places " + (PFOFF ? "OFF" : "on"),
+    "  freed from unloaded places: " + PFS.places + " places, " + PFS.geo + " geometries, " + PFS.mat + " materials, " + (PFS.tex || 0) + " textures; far-sign texts freed " + SGTF.n + ", textures used by the scene " + SGTF.used + "; last " + (PFS.last || "-"),
+    (() => {
+      // drone check: what the game thinks about hiding right now
+      const px = pl.position.x,
+        pz = pl.position.z;
+      return (
+        "Drone (10 kills): " +
+        (DR.m ? (DR.leave ? "flying away" : DR.ph ? "hunting" : "inbound") : "none") +
+        ", kills near " + KILLS + "/" + DRONEK +
+        ", INSIDE " + INSIDE +
+        ", in hall area " + inInt(px, pz) +
+        ", in house " + !!(typeof HOUSE != "undefined" && HOUSE.cur) +
+        ", cloak " + !!cloakOn() +
+        "; nest drone " + (RV.on ? (RV.m ? (RV.lv ? "flying away" : "hunting") : "coming") : "off") +
+        "; ship drone " + (ZN.m ? (ZN.lv ? "flying away" : "on") : "off") +
+        (ZN.cool > 0 ? " (back in " + Math.ceil(ZN.cool) + " s outside)" : "")
+      );
+    })(),
     "Draw calls " + i.render.calls + "   Triangles " + i.render.triangles,
     "Signs large " +
       SIGNC.large +
@@ -615,6 +930,134 @@ function wsShow() {
       kmix.length +
       "+" +
       kmixE.length,
+    "Enemies: " +
+      (() => {
+        let vis = 0,
+          alive = 0,
+          near = 0,
+          g = 0;
+        for (const f of foes) {
+          if (f.dead > 0) continue;
+          alive++;
+          if (f.ship || f.gn) g++;
+          if (f.m.visible && (!f.sk || f.sk.visible)) vis++;
+          if (Math.hypot(f.m.position.x - pl.position.x, f.m.position.z - pl.position.z) < 100) near++;
+        }
+        return (
+          "visible " + vis + ", alive " + alive + ", within 100 m " + near + ", guards " + g +
+          "  (story stage " + (typeof Q !== "undefined" ? Q.s : "?") + ", ship active " + SHIPACT + ")"
+        );
+      })(),
+    // invisible-enemy hunt: the nearest live enemy's own state
+    "Nearest enemy: " +
+      (() => {
+        let b = null,
+          bd = 1e9;
+        for (const f of foes) {
+          if (f.dead > 0) continue;
+          const d = Math.hypot(f.m.position.x - pl.position.x, f.m.position.z - pl.position.z);
+          if (d < bd) ((bd = d), (b = f));
+        }
+        if (!b) return "none";
+        let ms = 0,
+          sh = 0,
+          dg = 0;
+        b.m.traverse((o) => {
+          if (!o.isMesh) return;
+          ms++;
+          let v = true;
+          for (let q = o; q && q !== scene; q = q.parent) if (!q.visible) v = false;
+          if (v) sh++;
+          if (!o.geometry || !o.geometry.attributes.position || !o.material) dg++;
+        });
+        let top = b.m;
+        while (top.parent && top.parent !== scene) top = top.parent;
+        return (
+          bd.toFixed(1) + " m" +
+          ", y " + b.m.position.y.toFixed(1) +
+          ", root " + (b.m.visible ? "shown" : "HIDDEN") +
+          ", model " + (b.sk ? (b.sk.visible ? "shown" : "HIDDEN") : "none") +
+          ", in scene " + (top.parent === scene ? "yes" : "NO") +
+          ", meshes " + sh + "/" + ms + " drawable" + (dg ? ", broken " + dg : "") +
+          ", hp " + (b.hp != null ? Math.round(b.hp) : "?") + (b.boss ? ", boss" : "") + (b.gn ? ", guard" : "") +
+          (() => {
+            // where it is relative to the view, and whether three.js would draw it (its frustum test)
+            const v = new THREE.Vector3(),
+              dir = new THREE.Vector3();
+            b.m.getWorldPosition(v);
+            cam.getWorldDirection(dir);
+            v.y += 0.9;
+            v.sub(cam.position);
+            const ang = (Math.acos(Math.max(-1, Math.min(1, v.normalize().dot(dir)))) * 180) / Math.PI;
+            const fr = new THREE.Frustum().setFromProjectionMatrix(
+              new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse),
+            );
+            let pass = 0,
+              tot = 0,
+              far = "";
+            b.m.traverse((o) => {
+              if (!o.isMesh) return;
+              tot++;
+              if (!o.frustumCulled || fr.intersectsObject(o)) pass++;
+              const w = new THREE.Vector3().setFromMatrixPosition(o.matrixWorld);
+              const dd = w.distanceTo(b.m.position);
+              if (dd > 3) far = ", mesh drawn " + dd.toFixed(0) + " m from the enemy";
+            });
+            return ", " + ang.toFixed(0) + " deg off the view, frustum test " + pass + "/" + tot + far;
+          })()
+        );
+      })(),
+    "Nearest place: " +
+      (() => {
+        let b = null,
+          bd = 1e9;
+        for (const p of POIS) {
+          if (/in$/.test(p.id) || p.dead) continue;
+          const d = Math.hypot(p.x - pl.position.x, p.z - pl.position.z);
+          if (d < bd) {
+            bd = d;
+            b = p;
+          }
+        }
+        if (!b) return "none";
+        let mod = 0,
+          box = 0;
+        if (b.g)
+          for (const o of b.g.children)
+            if (o.isLOD && o.levels && o.levels.length > 1) {
+              if (o.levels[0].object.visible) mod++;
+              else if (o.levels[1].object.visible) box++;
+            }
+        return (
+          b.id + " " + Math.round(bd) + " m (r " + b.r + ")  real group " +
+          (b.g ? (b.g.visible ? "SHOWN" : "built, hidden") : "not built") +
+          "  far mockup " + (b.fp ? (b.fp.visible ? "SHOWN" : "hidden") : "none") +
+          "  houses: models " + mod + ", boxes " + box
+        );
+      })(),
+    "Signs: " +
+      (() => {
+        let all = 0,
+          far = 0,
+          real = 0,
+          hid = 0;
+        for (const ch of [...chunks.values(), ...FSC.values()])
+          if (ch.rd)
+            for (const o of ch.rd) {
+              if (!o.userData || !o.userData.sg) continue;
+              all++;
+              if (FLYING && !o.userData.nr) far++;
+              else {
+                real++;
+                if (ch.grp && !ch.grp.visible) hid++;
+              }
+            }
+        return (
+          "total " + all + ", far (merged) " + far + ", real " + real + " (in hidden chunks " + hid + ")" +
+          ", merged mesh " + (SGMB ? (SGMB.visible ? "shown" : "hidden") : "none") +
+          ", far chunks " + FSC.size + ", chunks " + chunks.size
+        );
+      })(),
     "JS heap " + mem,
     "Screen " +
       innerWidth +
@@ -626,6 +1069,31 @@ function wsShow() {
       ren.domElement.width +
       "x" +
       ren.domElement.height,
+    "Resolution max " +
+      Math.round(innerWidth * Math.min(devicePixelRatio, 3)) +
+      "x" +
+      Math.round(innerHeight * Math.min(devicePixelRatio, 3)) +
+      " (@" +
+      Math.min(devicePixelRatio, 3) +
+      ")  current " +
+      ren.domElement.width +
+      "x" +
+      ren.domElement.height +
+      " (@" +
+      ren.getPixelRatio() +
+      ")  " +
+      Math.round((ren.getPixelRatio() / Math.min(devicePixelRatio, 3)) * 100) +
+      "%  MSAA " +
+      (ren.getContextAttributes && ren.getContextAttributes().antialias ? "on" : "off") +
+      "  [" +
+      (QLOW ? "Low quality ON" : "High quality") +
+      (FLYING ? ", flight: fixed 1:1" : "") +
+      ", canvas re-created " +
+      (WS.rsz || 0) +
+      "x" +
+      ", adaptive scale " +
+      AQS.toFixed(2) +
+      "]",
     "Kenney ok " +
       kok +
       " fail " +
@@ -639,6 +1107,8 @@ function wsShow() {
       SIGNC.turn,
     "Houses: pads " +
       HPADS.length +
+      ", footprints " +
+      (typeof FPR != "undefined" ? FPR.length : 0) +
       ", nearest " +
       (() => {
         let b = 1e9,
@@ -654,6 +1124,37 @@ function wsShow() {
       "  inside " +
       !!HOUSE.cur,
     "Errors: " + ((window.ERRL || []).slice(-4).join(" || ") || "none"),
+    "Position x " +
+      pl.position.x.toFixed(1) +
+      ", z " +
+      pl.position.z.toFixed(1) +
+      "  river " +
+      (typeof riverDist == "function" ? riverDist(pl.position.x, pl.position.z).toFixed(1) : "?") +
+      " m  in water " +
+      (typeof inWater == "function" && inWater(pl.position.x, pl.position.z)),
+    "Nearest obstacles: " +
+      (() => {
+        const L = [];
+        for (const o of obstacles) {
+          if (o.v && !o.v.visible) continue;
+          const d = Math.hypot(o.x - pl.position.x, o.z - pl.position.z);
+          if (d < o.r + 15) L.push([d - o.r, o]);
+        }
+        L.sort((a, b) => a[0] - b[0]);
+        return (
+          L.slice(0, 5)
+            .map(
+              ([d, o]) =>
+                (o.c || (o.v ? "car" : o.n ? "resource " + o.n.type : "tree")) +
+                " r" +
+                o.r.toFixed(1) +
+                " " +
+                d.toFixed(1) +
+                " m",
+            )
+            .join("; ") || "none within 15 m"
+        );
+      })(),
     "Mode " +
       (FLYING ? "FLY" : DRIVE ? "DRIVE" : "WALK") +
       "  chunk radius " +
@@ -669,12 +1170,15 @@ function wsShow() {
     WSBT = n;
     try {
       WSB = wsBreak();
+      WSO = wsObjBreak();
     } catch (e) {
       WSB = ["breakdown error " + e.message];
     }
   }
   L.push("-- Visible meshes by group --");
   for (const x of WSB) L.push(x);
+  L.push("-- All scene objects by kind (hidden included) --");
+  for (const x of WSO) L.push(x);
   WS.box.textContent = L.join("\n");
   if (WS.copy) {
     WS.copy = 0;
@@ -682,7 +1186,7 @@ function wsShow() {
   }
 }
 function say(t) {
-  if (!/drone|^Debug/i.test(t)) return;
+  if (!/^Debug/.test(t)) return;
   const m = $("msg");
   m.textContent = t;
   m.style.opacity = 1;
@@ -698,28 +1202,26 @@ function ui() {
     (GUN.rifle ? "  Rifle ammo " + GUN.rammo : "") +
     (GUN.pistol || GUN.shotgun || GUN.rifle ? "  [" + GUN.cur + "]" : "") +
     (bleed ? "  BLEEDING" : "") +
-    (MED ? "  Medkit x1" : "") +
+    (MED ? "  Medkit x" + MED : "") +
     (inv.dose ? "  Doses " + inv.dose : "") +
     (inv.tank ? "  Canisters " + inv.tank : "") +
     (inv.mag ? "  Det. magazine" : "") +
     (EN > 0 ? "  Energy " + Math.ceil(EN) + "s" : "") +
     (gear.bomb ? "  Bomb" + (gear.bomb > 1 ? " x" + gear.bomb : "") : "") +
     (gear.cloak > 0 ? "  Cloak" + (gear.cloak > 1 ? " x" + gear.cloak : "") : "") +
-    (gear.rocket ? "  Rocket" : "");
-  $("hp").style.height = Math.max(0, (hp / MAXHP) * 100) + "%";
+    (gear.launcher ? "  Rockets " + (inv.rkt || 0) : "");
+  $("hp").style.height = Math.max(0, (hp / MAXHP) * 100) + "%"; $("hpn").textContent = Math.max(0, Math.ceil(hp));
   if (MEDCR > 0 && !MEDS.some((q) => q.craft && q.m && q.m.parent)) MEDCR = 0;
   if (COLCR > 0 && !CDROP.length) COLCR = 0;
   [...$("craft").children].forEach((b, i) => {
     const r = rec[i];
-    b.style.display = r.lock && !(window.UNL || {})[r.id] ? "none" : "block";
+    b.style.display = r.hid || (r.lock && !(window.UNL || {})[r.id]) ? "none" : "block";
     try {
       const why =
         r.id == "medkit"
-          ? MED >= 1
-            ? " (you carry one)"
-            : MEDCR > 0
-              ? " (pick up the dropped one)"
-              : ""
+          ? MED >= 3
+            ? " (you carry 3 - extra ones drop next to you)"
+            : ""
           : r.id == "collector"
             ? gear.collector
               ? " (you have it)"
@@ -727,21 +1229,31 @@ function ui() {
                 ? " (pick up the dropped one)"
                 : ""
             : "";
-      if (b._w !== why) {
-        b._w = why;
-        b.textContent =
+      // icon and name on the left, what you already have under the name, the cost on the right: a number in green
+      // when you have enough of that resource, in red when you do not
+      const wi = wI(r.id, ""),
+        hv = craftHave(r.id),
+        cost = Object.entries(r.c)
+          .map(([k, v]) => '<b class="' + ((inv[k] || 0) >= v ? "ok" : "no") + '">' + v + "</b>" + RU[k])
+          .join(" "),
+        h =
+          '<span class="ri">' +
+          wi +
+          '</span><span class="rn">' +
           r.n +
-          ": " +
-          Object.entries(r.c)
-            .map(([k, v]) => v + RU[k])
-            .join(" ") +
-          why;
+          (hv != null || why ? "<small>" + (hv != null ? "have " + hv : "") + why + "</small>" : "") +
+          '</span><span class="rc">' +
+          cost +
+          "</span>";
+      if (b._w !== h) {
+        b._w = h;
+        b.innerHTML = h;
       }
     } catch (e) {}
     b.disabled =
-      (gear[r.id] && r.id != "beacon" && r.id != "bomb") ||
-      (r.id == "medkit" && (MED >= 1 || MEDCR > 0)) ||
-      (r.id == "collector" && COLCR > 0) ||
+      (gear[r.id] && r.id != "beacon" && r.id != "bomb" && r.id != "cloak" && r.id != "shield") ||
+      (r.id == "shield" && (gear.shield | 0) >= SHMAX) ||
+            (r.id == "collector" && COLCR > 0) ||
       (r.id == "beacon" && won) ||
       Object.keys(r.c).some((k) => inv[k] < r.c[k]);
   });
@@ -759,6 +1271,18 @@ rec.forEach((r) => {
       dropCollector();
       COLCR++;
       say("Crystal collector crafted. It dropped in front of you");
+      ui();
+      return;
+    }
+    if (r.id == "fuel") {
+      inv.fuel = (inv.fuel || 0) + 1;
+      say("Chainsaw fuel crafted (" + inv.fuel + ")");
+      ui();
+      return;
+    }
+    if (r.id == "batt") {
+      inv.batt = (inv.batt || 0) + 1;
+      say("Harvester battery crafted (" + inv.batt + ")");
       ui();
       return;
     }
@@ -781,15 +1305,34 @@ rec.forEach((r) => {
       return;
     }
     if (r.id == "shield") {
-      gear.shield = 5;
+      // shields stack: +5 blocked hits each, at most 20
+      gear.shield = Math.min(SHMAX, (gear.shield | 0) + 5);
       bleed = false;
-      say("Shield crafted: it blocks the next 5 hits");
+      say("Shield: it blocks the next " + gear.shield + " hits");
+      ui();
+      return;
+    }
+    if (r.id == "ammo" || r.id == "shells" || r.id == "rammo") {
+      GUN[r.id] += r.id == "ammo" ? 12 : r.id == "shells" ? 6 : 30;
+      say(r.n + " crafted");
+      ui();
+      return;
+    }
+    if (r.id == "rocket") {
+      inv.rkt = (inv.rkt || 0) + 1;
+      say("Rocket crafted (" + inv.rkt + ")");
       ui();
       return;
     }
     if (r.id == "bomb") {
       gear.bomb = (gear.bomb || 0) + 1;
       say("Bomb crafted (" + gear.bomb + "). Plant it on an alien nest and run");
+      ui();
+      return;
+    }
+    if (r.id == "cloak") {
+      gear.cloak = (gear.cloak || 0) + 1;
+      say("Invisibility cloak crafted (" + gear.cloak + ")");
       ui();
       return;
     }
@@ -832,10 +1375,13 @@ rec.forEach((r) => {
       CL = {
         collector: "Crystal collector (dropped in front of you)",
         magcharge: "+1 Magnet charge",
+        batt: "+1 Harvester battery",
+        fuel: "+1 Chainsaw fuel",
         canister: "+1 Spray canister",
         energy: "+1 Energy drink",
-        shield: "Shield: 5 hits",
+        shield: "Shield: +5 hits (up to 20)",
         bomb: "+1 Bomb",
+        cloak: "+1 Invisibility cloak",
         medkit: "Medkit (dropped in front of you)",
         pistol: "Pistol crafted",
         shotgun: "Shotgun crafted",
@@ -853,7 +1399,7 @@ rec.forEach((r) => {
       const t = document.createElement("div");
       t.className = "cft";
       t.textContent = CL[r.id] || "+ " + r.n;
-      t.style.left = Math.max(6, rc.left + rc.width / 2 - 90) + "px";
+      t.style.left = Math.max(6, rc.left + rc.width / 2 - 140) + "px";
       t.style.top = rc.top + rc.height / 2 - 10 + "px";
       document.body.appendChild(t);
       setTimeout(() => t.remove(), 1500);
@@ -864,7 +1410,7 @@ rec.forEach((r) => {
 (function () {
   const st = document.createElement("style");
   st.textContent =
-    ".cf{animation:cfp .45s}@keyframes cfp{0%{transform:scale(1)}30%{transform:scale(.92);filter:brightness(1.8)}100%{transform:scale(1);filter:none}}.cft{position:fixed;z-index:99999;width:180px;text-align:center;pointer-events:none;font:700 15px sans-serif;color:#aaffb8;text-shadow:0 0 4px #000,0 0 2px #000;animation:cfu 1.4s ease-out forwards}@keyframes cfu{0%{opacity:0;transform:translateY(0)}15%{opacity:1}100%{opacity:0;transform:translateY(-42px)}}";
+    ".cf{animation:cfp .45s}@keyframes cfp{0%{transform:scale(1)}30%{transform:scale(.92);filter:brightness(1.8)}100%{transform:scale(1);filter:none}}.cft{position:fixed;z-index:99999;width:280px;text-align:center;pointer-events:none;font:800 clamp(20px,3.6vh,28px) system-ui,sans-serif;color:#aaffb8;text-shadow:0 0 4px #000,0 0 2px #000;animation:cfu 1.4s ease-out forwards}@keyframes cfu{0%{opacity:0;transform:translateY(0)}15%{opacity:1}100%{opacity:0;transform:translateY(-42px)}}";
   document.head.appendChild(st);
 })();
 (function () {
@@ -883,12 +1429,25 @@ rec.forEach((r) => {
     GUN.shells = Math.max(GUN.shells, 70);
     GUN.rammo = Math.max(GUN.rammo, 200);
     GUN.cur = "rifle";
+    gear.launcher = 1;
+    window.UNL.rktTaken = window.UNL.rocket = 1;
+    inv.rkt = Math.max(inv.rkt || 0, 20);
+    gear.collector = 1;
+    COLCR = 0;
+    inv.magc = Math.max(inv.magc || 0, 5);
+    // chainsaw and rock harvester, with fuel / batteries and their recipes
+    gear.saw = 1;
+    gear.rh = 1;
+    RHQ = 1;
+    window.UNL.fuel = window.UNL.batt = 1;
+    inv.fuel = Math.max(inv.fuel || 0, 5);
+    inv.batt = Math.max(inv.batt || 0, 5);
     ui();
     if (typeof refTool == "function") refTool();
-    say("Debug: all weapons and ammo");
+    say("Debug: all weapons, rocket launcher, collector, chainsaw and rock harvester");
   });
   mk("Give medkit", () => {
-    MED = 1;
+    MED = 3;
     ui();
     say("Debug: medkit added");
   });
@@ -918,20 +1477,20 @@ rec.forEach((r) => {
     ui();
     say("Debug: bomb crafted. Swap to Mine and press it");
   });
-  mk("Stats (draw calls)", () => {
+  // the report is built at the press and copied to the clipboard; nothing is shown on screen
+  mk("Stats: copy to clipboard", () => {
     if (!WS.box) {
       const b = document.createElement("pre");
-      b.style.cssText =
-        "position:fixed;left:8px;top:8px;margin:0;padding:6px 8px;background:rgba(0,0,0,.65);color:#9fe;font:13.8px/1.35 monospace;z-index:9;pointer-events:none;white-space:pre";
+      b.style.display = "none";
       document.body.appendChild(b);
       WS.box = b;
     }
-    WS.on = !WS.on;
-    WS.box.style.display = WS.on ? "block" : "none";
-    if (WS.on) WS.copy = 1;
-    else wsCopy();
-    WS.fr.length = 0;
+    WS.on = 1;
     WS.shown = 0;
+    wsShow();
+    wsCopy();
+    // per-function timing for the next 60 s (press again within that minute to get it in the report)
+    PROF.until = performance.now() + 60000;
   });
   mk("Plane: refill spray", () => {
     FLY.tank = TANK;
@@ -944,6 +1503,153 @@ rec.forEach((r) => {
     ui();
     say("Debug: +20 resources");
   });
+  // everything that gives items or resources goes into its own "Resources" page (with a Back button)
+  const rs = document.createElement("div");
+  rs.id = "rsp";
+  const RSN = [
+    "All weapons + ammo",
+    "Give medkit",
+    "Craft invisibility cloak",
+    "Give crystal collector (magnet)",
+    "Craft shield (5 hits)",
+    "Craft bomb",
+    "Plane: refill spray",
+    "Resources +20",
+  ];
+  const rtg = () => {
+    const on = rs.style.display != "flex";
+    rs.style.display = on ? "flex" : "none";
+    [...d.children].forEach((e) => {
+      if (e !== rs) e.style.display = on ? "none" : "";
+    });
+    if (typeof tl != "undefined") tl.style.display = "none";
+  };
+  mk("Resources", rtg);
+  d.appendChild(rs);
+  mk("\u2190 Back", rtg, rs).style.cssText = "background:#d1292f;color:#fff";
+  for (const b of [...d.children]) if (b.tagName == "BUTTON" && RSN.includes(b.textContent)) rs.appendChild(b);
+  // Taskpoints: jump the story to a saved point (state as if everything before it was done)
+  const tk = document.createElement("div");
+  tk.id = "tkp";
+  const ktg = () => {
+    const on = tk.style.display != "flex";
+    tk.style.display = on ? "flex" : "none";
+    [...d.children].forEach((e) => {
+      if (e !== tk) e.style.display = on ? "none" : "";
+    });
+  };
+  mk("Taskpoints", ktg);
+  d.appendChild(tk);
+  mk("\u2190 Back", ktg, tk).style.cssText = "background:#d1292f;color:#fff";
+  const tkGo = () => {
+    if (FLYING) return say("Land first"), false;
+    if (DRIVE) return say("Exit the vehicle first"), false;
+    if (HOUSE.cur) exitHouse();
+    return true;
+  };
+  // in front of the military base gate, looking in
+  const toBase = () => {
+    pl.position.set(-400 - 64, 0, -5040);
+    INSIDE = false;
+    yaw = Math.PI / 2;
+  };
+  const tp1 = () => {
+      // stages 0-6 done: axe, people talked to, samples, vaccinated (you + Aid, Oleg, Tess), mass vaccine, sprayer, spraying
+      gear.pipe = 1;
+      for (let i = 0; i < 3; i++) TALKED[i] = 1;
+      PV = 1;
+      VAC.aid = VAC.oleg = VAC.tess = 1;
+      TOLD.oleg = 1;
+      inv.dose = 0;
+      window.UNL.medkit = 1;
+      window.UNL.canister = 1;
+      PLFIND = false;
+      if (PLANE.g) PLANE.g.visible = true;
+      REC = true;
+      Q.s = 7;
+      WAR.left = 1000;
+      warBoost();
+      SURV.forEach((s) => (s.m.visible = false));
+      INSIDE = false;
+      pl.position.set(PLANE.x + 8, 0, PLANE.z + 6);
+      yaw = 0;
+  };
+  mk(
+    "1. After spraying",
+    () => {
+      if (!tkGo()) return;
+      tp1();
+      ktg();
+      ui();
+      say("Debug taskpoint: the vaccine is sprayed. Talk to Sergeant Rex at the police station");
+    },
+    tk,
+  );
+  mk(
+    "2. Find John",
+    () => {
+      if (!tkGo()) return;
+      tp1();
+      // Rex told about the ship, Bohdan sent you to the military base
+      REX = 1;
+      Q.s = 9;
+      JOHN.s = 0;
+      WAR.jb = 0;
+      inv.mag = 0;
+      MAGTAKEN = 0;
+      const bp = POIS.find((q) => q.id == "base"),
+        bi = POIS.find((q) => q.id == "hqin");
+      if (bi && bi.g && !bi.g.userData.crate) baseCrate(bi.g); // the crate back if it was taken
+      // the gate blocked again, no harvester
+      GBLK = { r: [3, 3, 3], pw: 1, seen: 0 };
+      RHQ = 0;
+      gear.rh = 0;
+      if (bp && bp.g) blkSync(bp.g);
+      toBase();
+      ktg();
+      ui();
+      say("Debug taskpoint: find Captain John at the military base");
+    },
+    tk,
+  );
+  mk(
+    "3. Magazine, no bomb",
+    () => {
+      if (!tkGo()) return;
+      tp1();
+      // John handed over the detonation magazine; Bohdan has not built the bomb yet
+      REX = 1;
+      Q.s = 10;
+      JOHN.s = 2;
+      WAR.jb = 20;
+      inv.mag = 1;
+      MAGTAKEN = 1;
+      GBLK = { r: [0, 0, 0], pw: 0, seen: 1 };
+      RHQ = 1;
+      gear.rh = 1;
+      gear.bomb = 0;
+      window.UNL.bomb = 0;
+      WAR.kts = 0;
+      window.UNL.batt = 1;
+      inv.crystal = Math.max(inv.crystal, 5);
+      inv.wood = Math.max(inv.wood, 4);
+      const bp = POIS.find((q) => q.id == "base"),
+        bi = POIS.find((q) => q.id == "hqin");
+      if (bp && bp.g) blkSync(bp.g);
+      if (bi && bi.g && bi.g.userData.crate) {
+        bi.g.remove(bi.g.userData.crate);
+        bi.g.userData.crate = null;
+      }
+      // outside Bohdan's demolition shop in Diana, facing its door
+      pl.position.set(-540, 0, 1928 + 18);
+      INSIDE = false;
+      yaw = 0;
+      ktg();
+      ui();
+      say("Debug taskpoint: you have the magazine. Take it to Bohdan in Diana");
+    },
+    tk,
+  );
   const tl = document.createElement("div");
   tl.id = "tpl";
   const tgl = () => {
@@ -952,6 +1658,7 @@ rec.forEach((r) => {
     [...d.children].forEach((e) => {
       if (e !== tl) e.style.display = on ? "none" : "";
     });
+    rs.style.display = "none";
   };
   mk("Teleport", tgl);
   d.appendChild(tl);
@@ -973,6 +1680,15 @@ rec.forEach((r) => {
       INSIDE = false;
       yaw = 0;
       say("Debug: teleported to the alien ship");
+    },
+    tl,
+  );
+  mk(
+    "Military base",
+    () => {
+      if (!tkGo()) return;
+      toBase();
+      say("Debug: teleported to the military base gate");
     },
     tl,
   );
@@ -1048,7 +1764,9 @@ cam.rotation.order = "YXZ";
 const cv = ren.domElement;
 cv.addEventListener("pointerdown", (e) => {
   lk = { x: e.clientX, y: e.clientY };
-  cv.setPointerCapture(e.pointerId);
+  try {
+    cv.setPointerCapture(e.pointerId);
+  } catch (_) {}
 });
 cv.addEventListener("pointermove", (e) => {
   if (!lk) return;
@@ -1077,16 +1795,18 @@ const st = $("stick"),
   kn = $("knob");
 function jm(e) {
   const r = st.getBoundingClientRect(),
-    dx = e.clientX - (r.left + 80),
-    dy = e.clientY - (r.top + 80),
-    d = Math.min(1, Math.hypot(dx, dy) / 67),
+    dx = e.clientX - (r.left + r.width / 2),
+    dy = e.clientY - (r.top + r.height / 2),
+    d = Math.min(1, Math.hypot(dx, dy) / (r.width * 0.42)),
     a = Math.atan2(dy, dx);
   jx = Math.cos(a) * d;
   jz = Math.sin(a) * d;
-  kn.style.transform = `translate(${jx * 53}px,${jz * 53}px)`;
+  kn.style.transform = `translate(${jx * r.width * 0.27}px,${jz * r.width * 0.27}px)`;
 }
 st.addEventListener("pointerdown", (e) => {
-  st.setPointerCapture(e.pointerId);
+  try {
+    st.setPointerCapture(e.pointerId);
+  } catch (_) {}
   jm(e);
 });
 st.addEventListener("pointermove", (e) => {
@@ -1102,9 +1822,66 @@ st.addEventListener("pointercancel", rel);
 function sprayEmpty() {
   return !!FLYING && FLY.tank <= 0 && !((inv.tank || 0) > 0);
 }
+const SELFT = [
+  ["Is anyone here?", "...Great. The walls are not talking back."],
+  ["Hello? Anybody?", "Nope. Just me, myself and my terrible ideas."],
+  ["Talking to myself again.", "On the bright side, I always agree with me."],
+  ["Hey, you. Yes, you.", "Oh wait. That is me. Awkward."],
+  ["Let us review the plan.", "Step one: survive. Step two: ...I will think of step two."],
+  ["Is the apocalypse always this quiet?", "Somebody should really turn the music on."],
+  ["I wonder what the aliens eat besides people.", "Please let it be broccoli."],
+  ["If I find a fridge in here, I am moving in.", "No fridge. Typical."],
+  ["Note to self: stop talking to yourself.", "Good advice. I will think about it. Probably."],
+  ["I would ask for directions, but nobody is home.", "Or alive. Mostly."],
+  ["Some say I talk to myself too much.", "I disagree. And so do I."],
+  ["Knock knock.", "Who is there? Nobody. Still funny, somehow."],
+  ["They do not pay me enough for this.", "They do not pay me at all. Even worse."],
+  ["Did I leave the stove on?", "Pretty sure the whole world is on fire anyway."],
+  ["What would a hero say right now?", "Probably something cooler. I will stick with: Hmm."],
+];
+// the recipe for what the weapon in hand (or the plane's sprayer) has run out of, if it is unlocked
+function emptyRec() {
+  const U = window.UNL || {},
+    ok = (id) => {
+      const r = rec.find((q) => q.id == id);
+      return r && !r.hid && (!r.lock || U[id]) ? id : null;
+    };
+  if (FLYING) return sprayEmpty() ? ok("canister") : null;
+  const c = GUN.cur;
+  if (c == "magnet" && !(MAGT > 0) && !(inv.magc > 0)) return ok("magcharge");
+  if (c == "harv" && gear.rh && !(HVT > 0) && !(inv.batt > 0)) return ok("batt");
+  if (c == "saw" && gear.saw && !(SAWT > 0) && !(inv.fuel > 0)) return ok("fuel");
+  if (c == "mine" && !MINES.length && !(gear.bomb > 0)) return ok("bomb");
+  if (c == "rocket" && gear.launcher && !(inv.rkt > 0)) return ok("rocket");
+  if (c == "pistol" && GUN.pistol && !(GUN.ammo > 0)) return ok("ammo");
+  if (c == "shotgun" && GUN.shotgun && !(GUN.shells > 0)) return ok("shells");
+  if (c == "rifle" && GUN.rifle && !(GUN.rammo > 0)) return ok("rammo");
+  return null;
+}
+// how many of that recipe the resources in hand are enough for
+function craftN(id) {
+  const r = rec.find((q) => q.id == id);
+  if (!r) return 0;
+  return Math.max(0, Math.min(...Object.keys(r.c).map((k) => Math.floor((inv[k] || 0) / r.c[k]))));
+}
+function craftNow(id) {
+  cd = 0.3;
+  sfx("craft");
+  const i = rec.findIndex((q) => q.id == id),
+    b = $("craft").children[i];
+  if (b && !b.disabled) b.click();
+  else {
+    say("Not enough resources for: " + rec[i].n);
+    cwOpen("c");
+  }
+}
 function hit() {
   if (dlgOpen) {
     dlgNext();
+    return;
+  }
+  if (window.HITCR) {
+    craftNow(window.HITCR);
     return;
   }
   if (FLYING) {
@@ -1139,6 +1916,22 @@ function hit() {
       return;
     }
   }
+  if (rktNear()) {
+    rktTake();
+    return;
+  }
+  if (sawNear()) {
+    sawTake();
+    return;
+  }
+  if (cloakNear()) {
+    cloakTake();
+    return;
+  }
+  if (rhNear()) {
+    rhTake();
+    return;
+  }
   if (nearPlane()) {
     cd = 1;
     startFlight();
@@ -1164,7 +1957,21 @@ function hit() {
     talkSurv(sv);
     return;
   }
-  if (nestHit()) return;
+  if (pIn(pl.position.x, pl.position.z)) {
+    cd = 1.2;
+    const L = SELFT[(R() * SELFT.length) | 0];
+    talkLines("Me", L);
+    return;
+  }
+  if (podHit() || nestHit()) return;
+  if (GUN.cur == "saw" && !DRIVE) {
+    sawHit();
+    return;
+  }
+  if (GUN.cur == "harv") {
+    harvHit();
+    return;
+  }
   if (GUN.cur == "magnet") {
     useMagnet();
     return;
@@ -1178,7 +1985,19 @@ function hit() {
     return;
   }
   cd = 0.45;
+  if (TOOLX.axe.visible) {
+    // the axe deals its damage when the chop lands, not at the click
+    if (swing > 0.04) return;
+    swing = 1;
+    AXP = true;
+    return;
+  }
   swing = 1;
+  meleeDmg();
+}
+function meleeDmg() {
+  sfx("chop");
+  if (typeof blkHit == "function" && blkHit()) return;
   let best = null,
     bd = 4.6;
   for (const n of nodes)
@@ -1206,11 +2025,12 @@ function hit() {
   if (best.n) {
     const n = best.n;
     n.hp--;
-    n.m.scale.setScalar(0.65 + (0.35 * n.hp) / n.max);
+    n.m.scale.setScalar((n.bs || 1) * (0.65 + (0.35 * n.hp) / n.max));
+    nodeHitFx(n); // wobble and chips
     if (n.hp <= 0) {
       inv[n.type] += n.gain;
       n.m.visible = false;
-      n.t = 30;
+      nodeTaken(n);
       say("+" + n.gain + " " + n.type);
     }
     ui();
@@ -1236,10 +2056,13 @@ function loop() {
   requestAnimationFrame(loop);
   if (MENUON) {
     clock.getDelta();
+    audHush(); // engines and wind stop while a menu is open
     return;
   }
   wsFrame();
-  const dt = Math.min(0.05, clock.getDelta());
+  const dtRaw = clock.getDelta(),
+    dt = Math.min(0.05, dtRaw),
+    dtM = Math.min(0.1, dtRaw); // walking uses real time: at low fps (outdoors) the hero was slower than indoors
   T += dt;
   MOVC = !!(DRIVE && VAN && Math.abs(VAN.v) > 0.5);
   fxUpd(dt);
@@ -1273,10 +2096,11 @@ function loop() {
     const c = Math.cos(yaw),
       s = Math.sin(yaw);
     const SPD = EN > 0 ? 18 : 6;
-    pl.position.x += (c * ix + s * iz) * SPD * dt;
-    pl.position.z += (-s * ix + c * iz) * SPD * dt;
+    pl.position.x += (c * ix + s * iz) * SPD * dtM;
+    pl.position.z += (-s * ix + c * iz) * SPD * dtM;
   }
-  for (const o of obstacles) {
+  nearObs(); // obstacles within 150 m: the hero and the enemies below test only these
+  for (const o of NEARO) {
     if (
       (o.v && (!o.v.visible || o.v.position.y < -5)) ||
       (o.n && o.n.t > 0) ||
@@ -1294,6 +2118,71 @@ function loop() {
     }
   }
 
+  // standing inside a building model: out through the door (pad) if it has one, else to the nearest outside edge
+  if (!DRIVE && !FLYING && !INSIDE && typeof FPR != "undefined" && !(HOUSE && HOUSE.cur) && !inInt(pl.position.x, pl.position.z)) {
+    const px = pl.position.x,
+      pz = pl.position.z;
+    for (let i = FPR.length - 1; i >= 0; i--) {
+      const r = FPR[i];
+      if (!r.g.parent) {
+        if (!inScene(r.g)) FPR.splice(i, 1);
+        continue;
+      }
+      if (r.nh) continue; // a footprint only for the drone and the aliens (its entrance is open)
+      const cx = r.g.position.x + r.lx,
+        cz = r.g.position.z + r.lz,
+        qx = px - cx,
+        qz = pz - cz;
+      if (Math.abs(qx) > r.hx - 0.6 || Math.abs(qz) > r.hz - 0.6) continue;
+      const pd = TP[r.id] && TP[r.id].out;
+      if (pd && inScene(pd)) {
+        pd.getWorldPosition(_wv);
+        pl.position.x = _wv.x;
+        pl.position.z = _wv.z;
+      } else {
+        // nearest side
+        const ex = r.hx - Math.abs(qx),
+          ez = r.hz - Math.abs(qz);
+        if (ex < ez) pl.position.x = cx + Math.sign(qx || 1) * (r.hx + 1.2);
+        else pl.position.z = cz + Math.sign(qz || 1) * (r.hz + 1.2);
+      }
+      say("You were inside the building walls, so you stepped back out");
+      break;
+    }
+  }
+  // stuck inside a building model (between its collision circles): the hero keeps pushing the stick but hardly moves.
+  // Remember the last spot that was clear of buildings; after 2 s of being stuck, step back out there
+  if (!DRIVE && !FLYING && !INSIDE && !inInt(pl.position.x, pl.position.z) && !(typeof HOUSE != "undefined" && HOUSE && HOUSE.cur)) {
+    const U = (window.STK = window.STK || { t: 0, x: pl.position.x, z: pl.position.z, fx: pl.position.x, fz: pl.position.z, ft: 0, k: 0 });
+    U.t += dt;
+    U.ft += dt;
+    if (U.ft > 0.5) {
+      U.ft = 0;
+      let clear = true;
+      for (const o of obstacles)
+        if (o.r >= 2 && Math.abs(o.x - pl.position.x) < o.r + 3 && Math.abs(o.z - pl.position.z) < o.r + 3 && Math.hypot(o.x - pl.position.x, o.z - pl.position.z) < o.r + 2.5) {
+          clear = false;
+          break;
+        }
+      if (clear) {
+        U.fx = pl.position.x;
+        U.fz = pl.position.z;
+      }
+    }
+    if (U.t > 2) {
+      const mv = Math.hypot(pl.position.x - U.x, pl.position.z - U.z);
+      if (U.k > 1.6 && mv < 1.2 && Math.hypot(U.fx - pl.position.x, U.fz - pl.position.z) > 1.5) {
+        pl.position.x = U.fx;
+        pl.position.z = U.fz;
+        say("You were stuck inside a building, so you stepped back outside");
+      }
+      U.t = 0;
+      U.k = 0;
+      U.x = pl.position.x;
+      U.z = pl.position.z;
+    }
+    if (l > 0.3) U.k += dt; // time spent pushing the stick in these 2 s
+  }
   if (DRIVE || FLYING) INSIDE = false;
   else if (INSIDE === null) INSIDE = inInt(pl.position.x, pl.position.z);
   pl.position.y =
@@ -1308,22 +2197,46 @@ function loop() {
     }
   }
   runBtn();
-  swing = Math.max(0, swing - dt * 3);
+  swing = Math.max(0, swing - dt * (TOOLX.axe.visible ? 1.52 : 3));
+  if (AXP && swing <= 0.6) {
+    AXP = false;
+    meleeDmg();
+  }
   {
     const p = 1 - swing;
     if (TOOLX.axe.visible) axeAnim(p);
     else {
-      tool.rotation.x = -swing * 1.6;
-      tool.rotation.z = 0;
+      tool.rotation.set(GUN.cur == "saw" ? 0 : -swing * 1.6, Math.PI, 0); // the saw does not jerk up and down
       tool.position.set(0.45, -0.4, -0.5);
     }
+    bobApply(dt, l > 0.1 && !DRIVE && !FLYING, EN > 0); // the held item sways while walking, breathes when standing
   }
   inv_t -= dt;
   if (bleed) {
     hp -= dt * (PV ? 0.6 : 1);
     if (hp <= 0) die();
   } else hp = Math.min(MAXHP, hp + dt * 0.5);
-  if (!FLYING) for (const mx of kmix) if (animNear(mx)) mx.update(dt);
+  if (!FLYING) foeLod();
+  if (!FLYING) {
+    // people: animated within 70 m; from 25 m on every 3rd frame with the accumulated time
+    KMF++;
+    for (const mx of kmix) {
+      // in the car people hold still: the animation stops in its current pose (a sitter stays seated; every
+      // person gets a valid pose when made, see hum) until the hero gets out
+      if (DRIVE) continue;
+      if (!animNear(mx)) continue;
+      const q = mx.getRoot();
+      q.getWorldPosition(_av);
+      const ex = _av.x - pl.position.x,
+        ez = _av.z - pl.position.z;
+      if (ex * ex + ez * ez > 625) {
+        mx.acc = (mx.acc || 0) + dt;
+        if ((KMF + (mx.sl || (mx.sl = 1 + Math.floor(Math.random() * 3)))) % 3) continue;
+        mx.update(mx.acc);
+        mx.acc = 0;
+      } else mx.update(dt);
+    }
+  }
   if (!FLYING)
     for (let i = kmixE.length - 1; i >= 0; i--) {
       const mx = kmixE[i],
@@ -1341,7 +2254,16 @@ function loop() {
         kmixE.splice(i, 1);
         continue;
       }
-      if (animNear(mx)) mx.update(dt);
+      if (mx.hid) continue; // enemy hidden (far away or outside the view): no skeleton animation
+      if (animNear(mx)) {
+        // 45 m and further: animate every 3rd frame with the accumulated time
+        if (mx.far) {
+          mx.acc = (mx.acc || 0) + dt;
+          if (++mx.fr % 3) continue;
+          mx.update(mx.acc);
+          mx.acc = 0;
+        } else mx.update(dt);
+      }
     }
   stream();
   cmpUpd();
@@ -1352,16 +2274,26 @@ function loop() {
       n.t -= dt;
       if (n.t <= 0) {
         n.hp = n.max;
-        n.m.scale.setScalar(1);
+        n.m.scale.setScalar(n.bs || 1);
         n.m.visible = !FLYING && !(DRIVE && n.type != "wood");
       }
     }
+  for (let i = KZ.length - 1; i >= 0; i--) if ((KZ[i].t -= dt) <= 0) KZ.splice(i, 1);
   for (const f of FLYING ? [] : foes) {
     if (f.dead > 0) {
+      // a kill (not a hidden or waiting enemy): that place stays empty for 3 minutes
+      if (!f.kzr && !f.boss && !f.gn && !f.ship && !f.ns) kzAdd(f.m.position.x, f.m.position.z);
+      f.kzr = 1;
       f.dead -= dt;
       if (f.dead <= 0) {
         const [x, z] = far(f);
+        if (FARBAD) {
+          f.dead = 2; // try again in 2 s
+          continue;
+        }
+        f.kzr = 0;
         f.m.position.set(x, 0, z);
+        retype(f);
         f.hp = f.maxhp || 3;
         f.dead = 0;
         f.m.visible = !FLYING;
@@ -1373,20 +2305,30 @@ function loop() {
       continue;
     }
     const p = f.m.position,
+      fx0 = p.x,
+      fz0 = p.z,
       dx = pl.position.x - p.x,
       dz = pl.position.z - p.z,
       d = Math.hypot(dx, dz);
     if (f.boss) bossTick(f, dt);
-    if (!f.gn && !f.ship && !f.boss && SWZ && inCleared(p.x, p.z)) {
+    if (!f.gn && !f.ship && !f.boss && !f.ns && SWZ && inCleared(p.x, p.z)) {
+      f.kzr = 1;
       f.dead = 30;
       f.m.visible = false;
       continue;
     }
     if (d > 85 && !f.boss) {
-      if (f.gn || f.ship) {
+      if (f.gn || f.ship || f.ns) {
         if (d > 110) continue;
       } else {
         const q = far(f);
+        if (FARBAD) {
+          // nowhere to stand outside the kill zones: wait hidden
+          f.kzr = 1;
+          f.dead = 2;
+          f.m.visible = false;
+          continue;
+        }
         p.x = q[0];
         p.z = q[1];
         continue;
@@ -1456,30 +2398,37 @@ function loop() {
           f.wd = 0;
           f.m.scale.setScalar(f.bsc);
           if (f.mt) for (const m of f.mt) m.emissive.setHex(0);
-          boom(p.x, p.z);
+          boom(p.x, p.z, f.boss ? BCOL.m : undefined, f.boss ? 5 : 2);
+          slam(f, f.boss ? 100 : 50); // the visible blast wave
           for (let i = 0; i < 24; i++) {
             const a = (i / 24) * 6.283;
-            sparks(p.x + Math.cos(a) * 3, 1, p.z + Math.sin(a) * 3, i % 2 ? 0xff9a1a : 0xffe04a, 2);
+            sparks(p.x + Math.cos(a) * (f.boss ? 15 : 10), 1, p.z + Math.sin(a) * (f.boss ? 15 : 10), f.boss ? (i % 2 ? BCOL.m : BCOL.l) : i % 2 ? 0xff9a1a : 0xffe04a, 2);
           }
-          if (d < 6.5 && inInt(p.x, p.z) == inInt(pl.position.x, pl.position.z)) {
+          // blast wave: 50 m and 10 damage (boss: 100 m and 40 damage)
+          if (d < (f.boss ? 100 : 50) && inInt(p.x, p.z) == inInt(pl.position.x, pl.position.z)) {
             DIEBY = "burster";
             DIET = T;
-            hurt(2);
+            hurt(f.boss ? 40 : 10);
           }
           if (f.boss) {
             f.m.scale.setScalar(f.bsc);
             f.fz = 0;
             f.wd = 0;
+            f.hp = Math.max(1, f.hp - 40); // the boss's own explosion costs it 40 HP but never kills it
           } else {
             f.dead = 10;
-            if (f.gn && f.gn.sw) swCount(f);
+            swCount(f);
+            warKill(f);
             f.m.visible = false;
             continue;
           }
         }
-      } else if (d < 5.2 && !INF && !DRIVE) {
+      } else if (d < (f.boss ? 50 : 20) && !INF && !DRIVE && (f.boss || T - BURSTT > 1.6)) {
+        // the fuse starts 20 m from the hero (boss 50 m); bursters take turns like the brutes: after one lights its
+        // fuse the others wait 1.6 s, so the blasts come one after another (the boss keeps its own rhythm)
         f.fz = 1.4;
         f.wd = 1.4;
+        if (!f.boss) BURSTT = T;
       }
     } else if (f.type == "brute") {
       f.sl = (f.sl || 0) - dt;
@@ -1489,18 +2438,42 @@ function loop() {
           f.sl = 4.5;
           slam(f);
         }
-      } else if (f.sl <= 0 && d < 5.6 && !INF && !DRIVE) f.wd = 0.9;
+      } else if (f.sl <= 0 && d < (f.boss ? 50 : 25) && !INF && !DRIVE && (f.boss || T - BRUTET > 1.6)) {
+        f.wd = 0.9; // slam starts from 25 m (boss 50 m)
+        // brutes near the hero take turns: after one starts, the others within 50 m wait 1.6 s (its wind-up and
+        // most of its wave); the boss keeps its own rhythm
+        if (!f.boss) BRUTET = T;
+      }
       f.m.scale.y = (f.bsc || 2.4) * (f.wd > 0 ? 0.75 + 0.25 * Math.abs(Math.sin(T * 30)) : 1);
     }
     let wx = 0,
       wz = 0,
       CH = 0;
-    if (d < (cloakOn() ? 0 : f.agro || 14)) {
+    // they notice the hero from 50 m (all kinds), bosses from 100 m
+    // no chase when the hero is in another world (inside a building hall / outside) or when it got stuck on something
+    const sameW = f.boss || inInt(p.x, p.z) == inInt(pl.position.x, pl.position.z);
+    if (f.stk > 0) f.stk -= dt;
+    if (sameW && !(f.stk > 0) && d < (cloakOn() ? 0 : f.boss ? 100 : 50)) {
       CH = 1;
-      const sp = f.wd > 0 ? 0 : f.hold ? (d < f.hold - 1 ? -1.2 : d < f.hold + 1 ? 0 : f.spd) : f.spd || 3.2;
+      if (f.boss && T - (f.rt || -99) > 25) {
+        f.rt = T; // a boss roars when it goes for you (at most every 25 s)
+        sfx("roar");
+      }
+      if (!f.seen && !f.boss) {
+        // message when an alien notices the hero (at most one every 4 s)
+        f.seen = 1;
+        if (T - (window.SEENT || -9) > 4) {
+          window.SEENT = T;
+          sfx("growl");
+          const nm = { crawler: "A crawler", phantom: "A phantom", brute: "A brute", spitter: "A spitter", burster: "A burster" }[f.type] || "An alien";
+          say(nm + " has spotted you and is coming! (" + Math.round(d) + " m)");
+        }
+      }
+      const sp = f.wd > 0 ? 0 : f.hold && !f.boss ? (d < f.hold - 1 ? -1.2 : d < f.hold + 1 ? 0 : f.spd) : f.spd || 3.2;
       wx = (dx / d) * sp;
       wz = (dz / d) * sp;
     } else {
+      if (d > 45) f.seen = 0; // lost the hero: it may "spot" him again later
       f.wt -= dt;
       if (f.wt <= 0) {
         f.wt = 2 + R() * 2;
@@ -1511,6 +2484,30 @@ function loop() {
       wx = f.wx || 0;
       wz = f.wz || 0;
     }
+    if (Q.s >= 7) {
+      // after the vaccine is sprayed the aliens are 50% faster
+      wx *= 1.5;
+      wz *= 1.5;
+    }
+    if (CH && (wx || wz) && !f.boss && typeof FPR != "undefined" && d > 2) {
+      // a building between the alien and the hero: run to the corner of the building that leads round it
+      f.wpT = (f.wpT || 0) - dt;
+      if (f.wpT <= 0) {
+        f.wpT = 0.5;
+        f.wp = fprWay(p.x, p.z, pl.position.x, pl.position.z);
+      }
+      if (f.wp) {
+        const qx = f.wp[0] - p.x,
+          qz = f.wp[1] - p.z,
+          L = Math.hypot(qx, qz);
+        if (L < 1.2) f.wpT = 0;
+        else {
+          const sp = Math.hypot(wx, wz);
+          wx = (qx / L) * sp;
+          wz = (qz / L) * sp;
+        }
+      }
+    }
     if (CH && (wx || wz)) {
       const L = Math.hypot(wx, wz),
         ux = wx / L,
@@ -1518,8 +2515,9 @@ function loop() {
       let bo = null,
         bt = 9,
         bl = 0;
-      for (const o of obstacles) {
+      for (const o of NEARO) {
         if (o.r < 1.4 || o.n || (o.v && (!o.v.visible || o.v.position.y < -5)) || obI(o, p.x, p.z)) continue;
+        if (f.boss && o.c && (o.c == "poi:ship" || o.c.indexOf("poi:nest") == 0)) continue; // the boss walks through its own nest
         const qx = o.x - p.x,
           qz = o.z - p.z;
         if (qx > 14 || qx < -14 || qz > 14 || qz < -14) continue;
@@ -1555,12 +2553,14 @@ function loop() {
         p.x = ox;
         p.z = oz;
       } else {
-        for (const o of obstacles) {
+        for (const o of NEARO) {
           if ((o.v && (!o.v.visible || o.v.position.y < -5)) || (o.n && o.n.t > 0) || obI(o, p.x, p.z))
             continue;
+          if (f.boss && o.c && (o.c == "poi:ship" || o.c.indexOf("poi:nest") == 0)) continue;
           const qx = p.x - o.x,
             qz = p.z - o.z;
-          if (qx > 3.5 || qx < -3.5 || qz > 3.5 || qz < -3.5) continue;
+          const lim = Math.max(3.5, o.r + 0.6); // big obstacles (houses, nest walls) reach further than 3.5 m
+          if (qx > lim || qx < -lim || qz > lim || qz < -lim) continue;
           const od = Math.hypot(qx, qz),
             mm = o.r + 0.5;
           if (od < mm && od > 0.001) {
@@ -1574,11 +2574,57 @@ function loop() {
         }
       }
     }
+    if (!f.boss && typeof FPR != "undefined" && !inInt(p.x, p.z))
+      // inside a building model (slipped between its collision circles or spawned there): out to the nearest side
+      for (const r of FPR) {
+        if (!r.g.parent) continue;
+        const cx = r.g.position.x + r.lx,
+          cz = r.g.position.z + r.lz,
+          qx = p.x - cx,
+          qz = p.z - cz;
+        if (Math.abs(qx) > r.hx - 0.6 || Math.abs(qz) > r.hz - 0.6) continue;
+        if (r.hx - Math.abs(qx) < r.hz - Math.abs(qz)) p.x = cx + Math.sign(qx || 1) * (r.hx + 1);
+        else p.z = cz + Math.sign(qz || 1) * (r.hz + 1);
+        f.wpT = 0;
+        break;
+      }
     f.vx *= 0.9;
     f.vz *= 0.9;
     p.y = H(p.x, p.z) + (f.ch ? 0 : 0.8 + Math.abs(Math.sin(T * 6 + f.x)) * 0.3);
-    f.m.rotation.y = Math.atan2(dx, dz);
-    if (!INF && !DRIVE && d < (f.reach || 1.4) && inv_t <= 0) {
+    if (CH && d > 3 && !f.boss && !(f.wd > 0) && !f.hold) {
+      // chasing but hardly moving for 1.5 s (blocked by a wall or a house): wander off for 3 s, then try again
+      const mv2 = Math.hypot(p.x - fx0, p.z - fz0);
+      f.stc = mv2 < (f.spd || 3) * dt * 0.25 ? (f.stc || 0) + dt : 0;
+      if (f.stc > 1.5) {
+        f.stc = 0;
+        f.stk = 3;
+        f.wt = 3;
+        const a = Math.atan2(-dx, -dz) + (R() - 0.5) * 2.4;
+        f.wx = Math.sin(a) * 1.6;
+        f.wz = Math.cos(a) * 1.6;
+      }
+    }
+    {
+      // face where it is going; close to the hero (attacking) or standing still: face the hero. Turning is smooth
+      // the movement direction is smoothed over ~0.4 s so steering jitter does not flip the body, and the turn speed is capped
+      const ik = Math.min(1, dt * 2.5),
+        idt = dt > 0 ? 1 / dt : 0;
+      f.mvx = (f.mvx || 0) + ((p.x - fx0) * idt - (f.mvx || 0)) * ik;
+      f.mvz = (f.mvz || 0) + ((p.z - fz0) * idt - (f.mvz || 0)) * ik;
+      const mv = f.mvx * f.mvx + f.mvz * f.mvz > 0.25 && d > 4,
+        ty = mv ? Math.atan2(f.mvx, f.mvz) : Math.atan2(dx, dz);
+      let da = ty - f.m.rotation.y;
+      da = Math.atan2(Math.sin(da), Math.cos(da));
+      const st = Math.min(Math.abs(da) * Math.min(1, dt * 4), (f.boss ? 2 : 3.5) * dt);
+      f.m.rotation.y += Math.sign(da) * st;
+    }
+    if (
+      !INF &&
+      !DRIVE &&
+      d < (f.reach || 1.4) &&
+      inv_t <= 0 &&
+      inInt(p.x, p.z) == inInt(pl.position.x, pl.position.z)
+    ) {
       DIEBY = f.type;
       DIET = T;
       inv_t = 1;
@@ -1600,14 +2646,16 @@ function loop() {
     msgT -= dt;
     if (msgT <= 0) $("msg").style.opacity = 0;
   }
-  $("hp").style.height = Math.max(0, (hp / MAXHP) * 100) + "%";
+  $("hp").style.height = Math.max(0, (hp / MAXHP) * 100) + "%"; $("hpn").textContent = Math.max(0, Math.ceil(hp));
   $("hp").style.background = bleed ? "#a45bff" : "#ff6b8a";
   $("bar").classList.toggle("low", hp > 0 && hp / MAXHP < 0.25);
   if (FLYING) flyCam();
+  else flyFxOff();
+  if (FLYING);
   else if (DRIVE) driveCam();
   else {
-    cam.position.set(pl.position.x, pl.position.y + 1.7, pl.position.z);
-    cam.rotation.set(pitch + (SHK > 0 ? (R() - 0.5) * SHK : 0), yaw + (SHK > 0 ? (R() - 0.5) * SHK : 0), 0);
+    cam.position.set(pl.position.x, pl.position.y + 1.7 - deathSink(), pl.position.z);
+    cam.rotation.set(pitch + (SHK > 0 ? (R() - 0.5) * SHK : 0), yaw + (SHK > 0 ? (R() - 0.5) * SHK : 0), deathRoll());
   }
   if (FLYING) {
     for (const v of VEH) if (v.g && v.g.visible) v.g.visible = false;
@@ -1624,16 +2672,50 @@ function loop() {
     for (const f of foes) if (f.m && f.m.visible) f.m.visible = false;
   }
   WS.u = performance.now() - WS.t0;
+  WS.ua = (WS.ua || 0) * 0.95 + WS.u * 0.05;
+  (WS.uh || (WS.uh = [])).push(WS.u);
+  if (WS.uh.length > 120) WS.uh.shift();
+  WS.st = (WS.st || 0) * 0.9 + (WS.stA || 0) * 0.1;
+  WS.fx = (WS.fx || 0) * 0.9 + (WS.fxA || 0) * 0.1;
+  WS.gc = (WS.gc || 0) * 0.95 + (WS.gcA || 0) * 0.05;
+  WS.gn = (WS.gn || 0) * 0.95 + (WS.gcN || 0) * 0.05;
+  WS.dc = (WS.dc || 0) * 0.95 + (WS.dcA || 0) * 0.05;
+  WS.gt = (WS.gt || 0) * 0.95 + (WS.gtA || 0) * 0.05;
+  for (const k of ["gs", "gn", "gp", "gd"]) WS[k] = (WS[k] || 0) * 0.95 + (WS[k + "A"] || 0) * 0.05;
+  WS.stA = WS.fxA = WS.gcA = WS.gcN = WS.dcA = WS.gtA = WS.gsA = WS.gnA = WS.gpA = WS.gdA = 0;
+  profFrame();
   const _r = performance.now();
+  ren.info.reset();
+  if (FLYING) {
+    // camera ray data for the flight ground shader (gndP in 00-core.js)
+    cam.updateMatrixWorld();
+    GIVP.value.multiplyMatrices(cam.matrixWorld, cam.projectionMatrixInverse);
+    ren.getDrawingBufferSize(GRES.value);
+  }
+  UMWS = !UMWOFF;
+  try {
+    scene.updateMatrixWorld();
+  } finally {
+    UMWS = false;
+  }
   ren.render(scene, cam);
-  if (tool.visible) {
+  if (tool.visible && !INSIDE) {
     ren.clearDepth();
-    WCAM.projectionMatrix.copy(cam.projectionMatrix);
-    WCAM.projectionMatrixInverse.copy(cam.projectionMatrixInverse);
+    WCAM.fov = cam.fov + 16; // held item ~25% smaller on screen
+    WCAM.aspect = cam.aspect;
+    {
+      // and a bit lower
+      const W = 1000,
+        Hh = Math.round(W / cam.aspect);
+      WCAM.setViewOffset(W, Hh, 0, -Math.round(Hh * 0.07), W, Hh);
+    }
+    WCAM.near = 0.02;
+    WCAM.far = 50;
+    WCAM.updateProjectionMatrix();
     ren.autoClear = false;
     ren.render(WSC, WCAM);
     ren.autoClear = true;
   }
   WS.r = performance.now() - _r;
-  if (WS.on) wsShow();
+  if (WS.on && WS.box && WS.box.style.display !== "none") wsShow(); // (the report is hidden: built only on copy)
 }

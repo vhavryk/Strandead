@@ -8,6 +8,8 @@ function mkPlane() {
   c.traverse((q) => {
     if (q.isMesh) q.frustumCulled = false;
   });
+  // the model's wings are not level (right tip 0.26 m higher over an 11 m span): roll it back by that angle
+  c.rotation.z = -Math.atan2(0.255, 11.07);
   w.add(c);
   w.rotation.y = Math.PI;
   w.scale.setScalar(S);
@@ -50,16 +52,21 @@ function buildPlane(g) {
   g.add(p);
   if (!kmodels["ap-plane"]) g.userData.fb = p;
   ob(g, 0, 0, 6.5, "plane");
-  A(g, Cy(0.3, 0.3, 30, 6), 0xff7a10, 0, 15, 9, 0xff5a00);
-  A(g, Bx(5, 2.2, 0.2), 0xff7a10, 2.5, 28.6, 9, 0xff5a00);
 }
 var PARKED = null;
+// an enemy within 5 m: no getting into a car or the plane (the buttons Drive / Board do not show)
+function foeClose() {
+  for (const f of foes)
+    if (!f.dead && f.m.visible && Math.hypot(f.m.position.x - pl.position.x, f.m.position.z - pl.position.z) < 5) return true;
+  return false;
+}
 const nearPlane = () =>
-  (PLANE.g &&
+  !foeClose() &&
+  ((PLANE.g &&
     PLANE.g.visible &&
     PLANE.g.parent &&
     Math.hypot(PLANE.x - pl.position.x, PLANE.z - pl.position.z) < 12) ||
-  (PARKED && !FLYING && Math.hypot(PARKED.x - pl.position.x, PARKED.z - pl.position.z) < 9);
+    (PARKED && !FLYING && Math.hypot(PARKED.x - pl.position.x, PARKED.z - pl.position.z) < 9));
 var FLYING = false;
 const FLY = {};
 const SPT = [
@@ -74,6 +81,7 @@ const SPT = [
     ["Alien nest", SHIP.x, SHIP.z, 70],
     ["Supermarket", 2000, -40, 60],
     ["Alien ship", 4000, -40, 70],
+    ["Military base", -400, -5040, 80],
   ].map((a) => ({ id: a[0], x: a[1], z: a[2], r: a[3] })),
   FZ = [
     [0, 0],
@@ -126,7 +134,11 @@ function ktDone() {
 function warKill(f) {
   if (f.boss) return;
   if (Q.s >= 7) WAR.left = Math.max(Q.s >= 14 ? 0 : 20, WAR.left - 1);
-  if (Q.s == 11 && WAR.kt[f.type] != null && WAR.kt[f.type] < 10) {
+  if (Q.s == 9 && JOHN.s == 1 && f.type == "brute" && (WAR.jb || 0) < 20) {
+    WAR.jb = (WAR.jb || 0) + 1;
+    say(WAR.jb >= 20 ? "20 brutes! Go back to Captain John at the military base" : "Brutes for John: " + WAR.jb + "/20");
+  }
+  if (WAR.kts && WAR.kt[f.type] != null && WAR.kt[f.type] < 10) {
     WAR.kt[f.type]++;
     if (WAR.kt[f.type] == 10) say("Enough " + f.type + " tissue");
   }
@@ -165,7 +177,7 @@ function bossTex() {
       q[i + 2] = q[i + 2] * 0.086;
     }
     x.putImageData(d, 0, 0);
-    x.fillStyle = "#fff";
+    x.fillStyle = "#ff1a24";
     x.fillRect(Math.floor(496 * k), Math.floor(496 * k), Math.ceil(16 * k), Math.ceil(16 * k));
     x.fillStyle = "#3d0509";
     x.fillRect(Math.floor(472 * k), Math.floor(496 * k), Math.ceil(16 * k), Math.ceil(16 * k));
@@ -189,6 +201,7 @@ function bossSkin(root) {
       if (!o.isMesh || !o.material || Array.isArray(o.material)) return;
       o.frustumCulled = false;
       const m = o.material.clone();
+      m.fog = false; // the boss stays visible through the fog
       if (bt) {
         m.map = bt;
         m.color.setHex(0xffffff);
@@ -210,7 +223,7 @@ function bossSkin(root) {
               py >= 0.44 &&
               py <= 0.512
             ) {
-              uv.setXY(i, 480 / 512, 504 / 512);
+              uv.setXY(i, 504 / 512, 504 / 512); // eyes: the scarlet palette cell
             } else if (
               u >= 424 &&
               u <= 442 &&
@@ -261,19 +274,96 @@ function bossSkin(root) {
     } catch (e) {}
   });
 }
-function bossEyes(c) {
-  return;
-  if (!c) return;
-  for (const sx of [-1, 1]) {
-    const e = new THREE.Mesh(
-      new THREE.SphereGeometry(0.06, 8, 6),
-      new THREE.MeshBasicMaterial({ color: 0x000000 }),
-    );
-    e.position.set(sx * 0.13, 0.7, 0.215);
-    c.add(e);
+// two glowing scarlet eyes on the head of the boss model (placed from its bounding box)
+function bossEyes(f) {
+  return; // eyes come from the palette now (see bossTex)
+  try {
+    const sk = f.sk;
+    if (!sk || !sk.children[0]) return;
+    f.m.updateMatrixWorld(true);
+    const bb = new THREE.Box3().setFromObject(sk.children[0]),
+      lo = sk.worldToLocal(bb.min.clone()),
+      hi = sk.worldToLocal(bb.max.clone()),
+      w = hi.x - lo.x,
+      h = hi.y - lo.y,
+      mat = new THREE.MeshBasicMaterial({ color: 0xff1020 }),
+      halo = new THREE.MeshBasicMaterial({ color: 0xff3040, transparent: true, opacity: 0.35, depthWrite: false });
+    for (const sx of [-1, 1]) {
+      const e = new THREE.Mesh(new THREE.SphereGeometry(h * 0.045, 10, 8), mat);
+      e.position.set((lo.x + hi.x) / 2 + sx * w * 0.19, lo.y + h * 0.78, hi.z - h * 0.02);
+      const g = new THREE.Mesh(new THREE.SphereGeometry(h * 0.075, 10, 8), halo);
+      e.add(g);
+      sk.add(e);
+    }
+  } catch (err) {}
+}
+// boss skeleton animation: walk / sprint / idle as the base, one-shot clips for each ability, die on death
+function bossClip(f, n) {
+  if (!f.mx || !f.en || !kanim[f.en]) return null;
+  f._bac = f._bac || {};
+  if (f._bac[n] === undefined) {
+    const cl = THREE.AnimationClip.findByName(kanim[f.en], n);
+    f._bac[n] = cl ? f.mx.clipAction(cl) : null;
+  }
+  return f._bac[n];
+}
+function bossPlay(f, n, once, ts) {
+  const a = bossClip(f, n);
+  if (!a) return 0;
+  ts = ts || 1;
+  if (f._bcur === a && !once) return 1;
+  if (f._bcur && f._bcur !== a) f._bcur.fadeOut(0.15);
+  a.reset();
+  a.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat, Infinity);
+  a.clampWhenFinished = !!once;
+  a.setEffectiveTimeScale(ts);
+  a.setEffectiveWeight(1);
+  a.fadeIn(0.15).play();
+  f._bcur = a;
+  return a.getClip().duration / ts;
+}
+function bossAnimUpd(f, dt) {
+  if (!f.mx || f.dead) return;
+  const p = f.m.position,
+    d = Math.hypot(pl.position.x - p.x, pl.position.z - p.z),
+    sp = f._ax === undefined ? 0 : Math.hypot(p.x - f._ax, p.z - f._az) / Math.max(dt, 0.001);
+  f._ax = p.x;
+  f._az = p.z;
+  let dur = 0;
+  if (f.type == "brute" && f.wd > 0 && !f._wd0) dur = bossPlay(f, "attack-melee-right", 1, 0.47); // slam wind-up 0.9 s
+  else if (f.type == "burster" && f.fz > 0 && !f._fz0) dur = bossPlay(f, "emote-yes", 1, 0.48); // swelling 1.4 s
+  else if (f.type == "spitter" && f.cd > (f._cd0 || 0) + 1.5) dur = bossPlay(f, "holding-both-shoot", 1, 0.5); // shot
+  else if (f.type == "crawler" && f.pc > (f._pc0 || 0) + 1.5) dur = bossPlay(f, "jump", 1, 1); // leap
+  else if (f.type == "phantom" && f.bs > 0 && !(f._bs0 > 0)) {
+    dur = bossPlay(f, "crouch", 1, 1); // vanishing: held until it reappears
+    f._bhold = 1;
+  }
+  f._wd0 = f.wd > 0;
+  f._fz0 = f.fz > 0;
+  f._cd0 = f.cd || 0;
+  f._pc0 = f.pc || 0;
+  f._bs0 = f.bs;
+  if (dur) {
+    f._bol = f._bhold ? 99 : dur;
+    f._bname = null;
+  }
+  if (f._bhold && !(f.bs > 0)) {
+    f._bhold = 0;
+    f._bol = 0;
+  }
+  if (f._bol > 0) {
+    f._bol -= dt;
+    if (f._bol > 0) return;
+    f._bname = null;
+  }
+  const nm = sp < 0.4 ? "idle" : d > 14 && sp > 3 ? "sprint" : "walk";
+  if (f._bname !== nm) {
+    f._bname = nm;
+    bossPlay(f, nm, 0, 0.6);
   }
 }
 function bossTick(f, dt) {
+  bossAnimUpd(f, dt);
   f.abT = (f.abT == null ? 5 : f.abT) - dt;
   if (f.abT <= 0) {
     f.abT = 5;
@@ -291,7 +381,138 @@ function bossTick(f, dt) {
     say("The monster uses " + f.type + " power");
   }
 }
+// victory party: people come out into the street and fireworks fill the sky
+var CEL = null;
+const FWC = [0xff3040, 0xffd24a, 0x4aa8ff, 0x6aff7a, 0xff7af0, 0xffffff, 0xff9a30];
+function celebrate() {
+  if (CEL) return;
+  CEL = { t: 0, n: 0, sp: 0, fw: 0, ppl: [], pt: [] };
+  say("The monsters are gone! People are coming out of their houses");
+}
+function celebUpd(dt) {
+  // the game is won: no monster stays on the streets (also after a reload)
+  if (Q.s >= 18)
+    for (const f of foes)
+      if (!(f.dead >= 1e9)) {
+        f.dead = 1e9;
+        f.m.visible = false;
+      }
+  if (!CEL || INSIDE) return;
+  CEL.t += dt;
+  const px = pl.position.x,
+    pz = pl.position.z,
+    gy = (x, z) => H(x, z);
+  // people run out and cheer around the player
+  CEL.sp -= dt;
+  // after the final win: a small crowd, even smaller out in the woods and fields
+  const cap = Q.s >= 18 ? (endPlace(px, pz) ? 10 : 3) : 40;
+  if (CEL.n < cap && CEL.sp <= 0) {
+    CEL.sp = 0.2;
+    CEL.n++;
+    try {
+      const a = R() * 6.283,
+        d0 = 45 + R() * 25,
+        k = SMODELS.filter((q) => kmodels[q]),
+        m = hum(k[CEL.n % k.length], 1.75 + R() * 0.45, "walk", 1.4),
+        ta = R() * 6.283,
+        td = 5 + R() * 18;
+      m.position.set(px + Math.cos(a) * d0, 0, pz + Math.sin(a) * d0);
+      scene.add(m);
+      const arms = [];
+      m.traverse((o) => {
+        if (o.name == "arm-left" || o.name == "arm-right") arms.push([o, o.position.x >= 0 ? 1 : -1]);
+      });
+      CEL.ppl.push({ m, arms, tx: px + Math.cos(ta) * td, tz: pz + Math.sin(ta) * td, ph: R() * 6.283, at: 0 });
+    } catch (e) {}
+  }
+  for (let i = CEL.ppl.length - 1; i >= 0; i--) {
+    const q = CEL.ppl[i];
+    // after the final win they cheer for 15-20 s, then go for a slow walk (they join the strolling people)
+    if (Q.s >= 18 && q.at && (q.jt = (q.jt === undefined ? 15 + R() * 5 : q.jt) - dt) <= 0) {
+      CEL.ppl.splice(i, 1);
+      const w = {
+        m: q.m,
+        arms: q.arms.map(([a, s]) => [a, s, 0, 0]),
+        ac: q.m.userData.mx && q.m.userData.mx._actions && q.m.userData.mx._actions[0],
+        h: R() * 6.283,
+        ht: 3,
+        jt: 0,
+        seen: 1,
+        ph: q.ph,
+        k: (R() * 1e6) | 0,
+        pr: null,
+        hg: 0,
+        hgT: 10,
+      };
+      for (const [a] of w.arms) a.rotation.set(a.rotation.x, a.rotation.y, 0);
+      if (w.ac) {
+        w.ac.timeScale = 0.6;
+        w.ac.play();
+      }
+      ENDW.list.push(w);
+      continue;
+    }
+    const p = q.m.position,
+      dx = q.tx - p.x,
+      dz = q.tz - p.z,
+      d = Math.hypot(dx, dz);
+    if (d > 0.6 && !q.at) {
+      p.x += (dx / d) * 4.8 * dt;
+      p.z += (dz / d) * 4.8 * dt;
+      q.m.rotation.y = Math.atan2(dx, dz);
+      p.y = gy(p.x, p.z);
+    } else {
+      if (!q.at) {
+        q.at = 1;
+        // stop the walk clip so the arms can be posed by hand
+        if (q.m.userData.mx) q.m.userData.mx.stopAllAction();
+      }
+      // both arms up, waving
+      for (const [a, s] of q.arms) a.rotation.z = s * (2.5 + 0.5 * Math.sin(CEL.t * 11 + q.ph));
+      q.m.rotation.y = Math.atan2(px - p.x, pz - p.z);
+      p.y = gy(p.x, p.z) + Math.abs(Math.sin(CEL.t * 5 + q.ph)) * 0.7;
+    }
+  }
+  // fireworks
+  CEL.fw -= dt;
+  if (CEL.fw <= 0 && CEL.t < 60) {
+    CEL.fw = 0.3 + R() * 0.4;
+    const a = R() * 6.283,
+      d = 25 + R() * 55,
+      cx = px + Math.cos(a) * d,
+      cz = pz + Math.sin(a) * d,
+      cy = 24 + R() * 24,
+      col = FWC[(R() * FWC.length) | 0],
+      mt = FXM[col] || (FXM[col] = M(col, col));
+    for (let i = 0; i < 44; i++) {
+      const u = R() * 6.283,
+        v = Math.acos(2 * R() - 1),
+        s = 9 + R() * 6,
+        m = new THREE.Mesh(fxG, mt);
+      m.scale.setScalar(4);
+      m.position.set(cx, cy, cz);
+      scene.add(m);
+      CEL.pt.push({ m, vx: Math.sin(v) * Math.cos(u) * s, vy: Math.cos(v) * s, vz: Math.sin(v) * Math.sin(u) * s, t: 1.6 + R() * 0.5 });
+    }
+  }
+  for (let i = CEL.pt.length - 1; i >= 0; i--) {
+    const q = CEL.pt[i];
+    q.t -= dt;
+    q.vy -= 7 * dt;
+    q.vx *= 1 - 0.8 * dt;
+    q.vz *= 1 - 0.8 * dt;
+    q.m.position.x += q.vx * dt;
+    q.m.position.y += q.vy * dt;
+    q.m.position.z += q.vz * dt;
+    q.m.scale.setScalar(Math.max(0.01, Math.min(1, q.t / 0.6)) * 4);
+    if (q.t <= 0) {
+      scene.remove(q.m);
+      CEL.pt.splice(i, 1);
+    }
+  }
+}
 function finishGame(msg) {
+  celebrate();
   Q.s = 16;
   INF = true;
   CRS.on = false;
@@ -299,16 +520,26 @@ function finishGame(msg) {
   say(msg || "The monster is dead!");
   setTimeout(() => {
     $("end").style.display = "flex";
-  }, 3800);
+  }, 14000);
 }
 function bossDown(f) {
   f.dead = 1e9;
-  f.m.visible = false;
+  // falls over (die clip), then disappears with the explosion
+  f.m.visible = !FLYING;
+  if (bossPlay(f, "die", 1, 0.25)) setTimeout(() => (f.m.visible = false), 1500);
+  else f.m.visible = false;
   const bi = BOSSES.indexOf(f);
   if (bi >= 0) BOSSES.splice(bi, 1);
   WAR.boss = BOSSES[0] || null;
-  if (f.nest) f.nest.boss = null;
+  if (f.nest) {
+    f.nest.boss = null;
+    f.nest.done = 1; // this monster is killed for good (saved)
+    podsInit(); // its nest is open now: the capsules can be broken and the nest blown up (27-endgame.js)
+  }
   INF = true;
+  try {
+    saveGame();
+  } catch (e) {}
   const p = f.m.position;
   boom(p.x, p.z, 0x3a5aff, 3);
   for (let i = 0; i < 30; i++)
@@ -337,9 +568,10 @@ function bossDown(f) {
     return;
   }
   if (CHAIN || Q.s >= 14) {
-    finishGame("The last monster is dead!");
+    rescueStart(); // next: free the captives in the nests, then blow the nests up
     return;
   }
+  celebrate();
   say("The monsters are dead. The people are safe");
 }
 function hatch() {
@@ -354,10 +586,12 @@ function hatch() {
   }
   const nx = nestFree();
   if (!nx.length) {
-    finishGame("All the nests are destroyed. You win!");
+    rescueStart();
     return;
   }
-  spawnBoss(nx[Math.floor(R() * nx.length)]);
+  const sv = nx.filter((q) => PENDB[q.id]);
+  if (sv.length) for (const q of sv) spawnBoss(q); // after a reload the living monsters come back with their health
+  else spawnBoss(nx[Math.floor(R() * nx.length)]);
   say("The ground shakes: an egg cracks open and a huge dark monster hatches!");
   setTimeout(
     () =>
@@ -366,57 +600,73 @@ function hatch() {
   );
 }
 function rocketHit() {
-  if (!gear.rocket) return false;
-  const f = nearestBoss();
-  if (!f) return false;
-  const d = Math.hypot(f.m.position.x - pl.position.x, f.m.position.z - pl.position.z);
-  if (d > 400) return false;
-  if (d > 140) {
-    say("The monster is too far for the rocket");
-    return true;
-  }
-  cd = 1;
+  if (GUN.cur != "rocket" || !gear.launcher) return false;
+  cd = 0.6;
+  if (!(inv.rkt > 0)) return true;
+  if (inInt(pl.position.x, pl.position.z)) return true;
   swing = 1;
-  gear.rocket = 0;
+  inv.rkt--;
+  const cp = Math.cos(pitch),
+    dx = -Math.sin(yaw) * cp,
+    dy = Math.sin(pitch),
+    dz = -Math.cos(yaw) * cp;
   const m = new THREE.Mesh(new THREE.SphereGeometry(0.5, 8, 6), M(0xffa21c, 0xff6a00));
-  m.position.set(pl.position.x, pl.position.y + 1.3, pl.position.z);
+  m.position.set(pl.position.x + dx * 1.5, pl.position.y + 1.3 + dy * 1.5, pl.position.z + dz * 1.5);
   scene.add(m);
-  RKT.push({ m, f });
-  say("Rocket launched!");
+  RKT.push({ m, dx, dy, dz, d: 0 });
   ui();
   return true;
+}
+// damage falls off in a straight line to nothing at 30 m: 99 at the centre (boss 60), half of it at 15 m
+const RKR = 30;
+function rocketBlast(x, z) {
+  boom(x, z, 0xffa21c, 3);
+  slam({ m: { position: { x, z } }, boss: 0 }, RKR); // the visible blast wave out to 30 m
+  for (const f of foes) {
+    if (f.dead > 0) continue;
+    const d = Math.hypot(f.m.position.x - x, f.m.position.z - z);
+    if (d >= RKR) continue;
+    f.hp -= (f.boss ? 60 : 99) * (1 - d / RKR);
+    if (f.hp <= 0) {
+      f.hp = 0;
+      f.dead = 10;
+      f.m.visible = false;
+      dropFor(f);
+    }
+  }
+  pBlast(x, z, RKR, 99, "rocket"); // people caught in it (25h-people.js)
 }
 function rktUpd(dt) {
   for (let i = RKT.length - 1; i >= 0; i--) {
     const r = RKT[i],
-      f = r.f,
       m = r.m,
-      tx = f.m.position.x,
-      tz = f.m.position.z,
-      ty = 2.5,
-      dx = tx - m.position.x,
-      dy = ty - m.position.y,
-      dz = tz - m.position.z,
-      d = Math.hypot(dx, dy, dz);
-    if (d < 3.5 || f.dead > 0) {
-      boom(tx, tz, 0xffa21c, 3);
+      st = Math.min(80 * dt, 100 - r.d);
+    m.position.x += r.dx * st;
+    m.position.y += r.dy * st;
+    m.position.z += r.dz * st;
+    r.d += st;
+    sparks(m.position.x, m.position.y, m.position.z, 0xffcf5a, 1);
+    const x = m.position.x,
+      y = m.position.y,
+      z = m.position.z;
+    let hit = r.d >= 100 || y <= H(x, z) + 0.2;
+    if (!hit)
+      for (const f of foes)
+        if (f.dead <= 0 && Math.hypot(f.m.position.x - x, f.m.position.z - z) < (f.boss ? 5 : 1.6) && y < 6) {
+          hit = true;
+          break;
+        }
+    if (!hit)
+      for (const o of obstacles)
+        if (o.r && !(o.n && o.n.type != "wood") && Math.hypot(o.x - x, o.z - z) < o.r + 0.4 && y < 8) {
+          hit = true;
+          break;
+        }
+    if (hit) {
       scene.remove(m);
       RKT.splice(i, 1);
-      if (f.dead <= 0) {
-        f.hp -= 50;
-        if (f.hp <= 0) {
-          f.hp = 0;
-          f.dead = 10;
-          bossDown(f);
-        } else say("Rocket hit! Monster HP " + Math.round((f.hp / f.maxhp) * 100) + "%");
-      }
-      continue;
+      rocketBlast(x, z);
     }
-    const k = Math.min(d, 80 * dt) / d;
-    m.position.x += dx * k;
-    m.position.y += dy * k;
-    m.position.z += dz * k;
-    sparks(m.position.x, m.position.y, m.position.z, 0xffcf5a, 1);
   }
 }
 const inZone = (x, z) => FZ.some((c) => Math.hypot(c[0] - x, c[1] - z) < 1000);
@@ -440,7 +690,7 @@ function startFlight() {
   }
   FLY.fin = 0;
   FLY.msg = 0;
-  FLY.sp = FLY.tank > 0 || !!((inv.tank || 0) > 0);
+  FLY.sp = false; // the spray is off after take-off: switch it on with the button
   let sx0 = PLANE.x,
     sz0 = PLANE.z;
   if (PARKED && Math.hypot(PARKED.x - pl.position.x, PARKED.z - pl.position.z) < 9) {
@@ -464,11 +714,13 @@ function startFlight() {
 function flightUpd(dt) {
   const sx = jx + (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0),
     sz = jz + (keys.KeyS || keys.ArrowDown ? 1 : 0) - (keys.KeyW || keys.ArrowUp ? 1 : 0);
+  // moving the stick (or the keys) while the autopilot flies home / lands takes the control back
+  if (FLY.home && (Math.abs(sx) > 0.2 || Math.abs(sz) > 0.2)) goManual();
   let sp = 60 + Math.max(0, Math.min(55, FLY.alt - 45)) * 1.09;
   const SP0 = sp,
     m = FLY.m;
   if (PLANE.g && PLANE.g.visible) PLANE.g.visible = false;
-  $("exv").textContent = FLY.home ? "Man" : "Home";
+  $("exv").textContent = FLY.home ? "User" : "Home";
   if (!FLY.home) {
     const rp = roadNear(m.position.x, m.position.z),
       on = !!rp && FLY.alt <= 60,
@@ -560,6 +812,317 @@ function flyCam() {
     fz = Math.cos(f);
   cam.position.set(m.position.x - fx * 28, m.position.y + 11, m.position.z - fz * 28);
   cam.lookAt(m.position.x + fx * 6, m.position.y, m.position.z + fz * 6);
+  // narrower lens in flight: tall buildings lean less at the screen edges
+  if (cam.fov !== 58) {
+    cam.fov = 58;
+    cam.updateProjectionMatrix();
+  }
+  flyFx();
+}
+// ---- flight look: blob shadow, sky gradient + clouds, wind streaks and camera bank (all cheap: 1 + 1 + 1 + clouds draw calls) ----
+// flight horizon colour: light sky blue at the horizon (fog and the sky dome's bottom share it); the land itself fades to a lighter green in the ground shader
+const FLHZ = 0xedf5f9,
+  GRHZ = 0xd6eaf7;
+let FXON = false,
+  FXT = 0,
+  FSH = null,
+  FSKY = null,
+  FCL = null,
+  FWS = null,
+  FROLL = 0;
+function flyFxInit() {
+  // blob shadow: soft dark ellipse on the ground under the plane
+  {
+    const cv = document.createElement("canvas");
+    // plane silhouette with slightly soft edges (4 px blur on 128 px): canvas top = tail, bottom = nose
+    cv.width = cv.height = 128;
+    const c = cv.getContext("2d");
+    try {
+      c.filter = "blur(4px)";
+    } catch (e) {}
+    c.fillStyle = "#000";
+    c.beginPath();
+    c.ellipse(64, 66, 9, 56, 0, 0, 6.2832); // fuselage
+    c.fill();
+    c.beginPath(); // wings, slightly swept
+    c.moveTo(6, 84);
+    c.lineTo(122, 84);
+    c.lineTo(120, 70);
+    c.lineTo(8, 70);
+    c.closePath();
+    c.fill();
+    c.fillRect(38, 14, 52, 10); // tail plane
+    const g = new THREE.PlaneGeometry(1, 1);
+    g.rotateX(-Math.PI / 2);
+    FSH = new THREE.Mesh(
+      g,
+      new THREE.MeshBasicMaterial({
+        map: new THREE.CanvasTexture(cv),
+        transparent: true,
+        depthWrite: false,
+        opacity: 0.4,
+        polygonOffset: true,
+        polygonOffsetFactor: -8,
+        polygonOffsetUnits: -8,
+      }),
+    );
+    FSH.renderOrder = 2;
+    scene.add(FSH);
+  }
+  // sky dome: fog colour at the horizon, deeper blue overhead; drawn first, behind everything
+  {
+    const g = new THREE.SphereGeometry(1, 24, 24),
+      P = g.attributes.position,
+      C = new Float32Array(P.count * 3),
+      hz = new THREE.Color(FLHZ),
+      zn = new THREE.Color(0x4f97e3),
+      MB = new THREE.Color(0xa9d6f5),
+      t = new THREE.Color();
+    for (let i = 0; i < P.count; i++) {
+      // white haze band right above the horizon, then light blue, then deep blue overhead
+      const y = Math.max(0, P.getY(i));
+      if (y < 0.12) t.copy(hz).lerp(MB, y / 0.12);
+      else t.copy(MB).lerp(zn, Math.pow((y - 0.12) / 0.88, 0.7));
+      C[i * 3] = t.r;
+      C[i * 3 + 1] = t.g;
+      C[i * 3 + 2] = t.b;
+    }
+    g.setAttribute("color", new THREE.BufferAttribute(C, 3));
+    FSKY = new THREE.Mesh(
+      g,
+      new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthTest: false, depthWrite: false }),
+    );
+    FSKY.renderOrder = -1000;
+    FSKY.frustumCulled = false;
+    scene.add(FSKY);
+  }
+  // clouds: 20 puffy low-poly clusters around the player, recycled ahead as you fly
+  {
+    const mt = new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x8a96a8, flatShading: true });
+    FCL = [];
+    const r = rng(9157);
+    const o = new THREE.Object3D();
+    for (let i = 0; i < 36; i++) {
+      // each cloud is ONE mesh (puffs baked into a single geometry) so the clouds cost 36 draw calls
+      const n = 3 + Math.floor(r() * 4),
+        V = [];
+      for (let k = 0; k < n; k++) {
+        const b = new THREE.IcosahedronGeometry(1, 0),
+          sc = 14 + r() * 16;
+        o.scale.set(sc * 1.3, sc * 0.6, sc);
+        o.position.set((k - n / 2) * 18 + r() * 8, r() * 6, (r() - 0.5) * 16);
+        o.updateMatrix();
+        b.applyMatrix4(o.matrix);
+        V.push(...b.attributes.position.array);
+        b.dispose();
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute("position", new THREE.Float32BufferAttribute(V, 3));
+      g.computeVertexNormals();
+      const c = new THREE.Mesh(g, mt);
+      c.rotation.y = r() * 6.28;
+      c.userData.y = i < 20 ? 120 + r() * 50 : 180 + r() * 80; // 20 low clouds, 16 high ones
+      FCL.push(c);
+      scene.add(c);
+    }
+  }
+  // wind streaks: one line object, segments stream past the camera
+  {
+    const N = 46,
+      g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(N * 6), 3));
+    FWS = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.45, fog: false }));
+    FWS.frustumCulled = false;
+    FWS.userData.p = [];
+    for (let i = 0; i < N; i++) FWS.userData.p.push([0, 0, 0, 1e9]);
+    scene.add(FWS);
+  }
+}
+function flyFxShow(on) {
+  FXON = on;
+  for (const o of [FSH, FSKY, FWS]) if (o) o.visible = on;
+  if (FCL) for (const c of FCL) c.visible = on;
+}
+// the heavy field shader of the flight view is compiled into the ground material only while flying
+function gndF(on) {
+  if (!!GMAT.defines.FLYF === on) return;
+  if (on) GMAT.defines.FLYF = "";
+  else delete GMAT.defines.FLYF;
+  GMAT.needsUpdate = true;
+}
+function flyFxOff() {
+  gndF(false);
+  if (!FSH) {
+    flyFxInit();
+    flyFxShow(false); // clouds, shadow and wind streaks are made visible: hide them until the first flight
+  }
+  if (FXON) {
+    flyFxShow(false);
+  }
+  // on foot and in the car: the same sky as in flight, blue overhead with a white haze at the horizon;
+  // the fog has the haze colour, so the far ground melts into it
+  // fog colour = the sky a few degrees above the horizon (where tall things like signs come out of the fog), so they
+  // fade into the sky behind them and do not hang there as pale ghosts
+  const hz = envHz(GRHZ); // the haze colour of the time of day / rain (25d-time-and-rain.js)
+  if (!FSKY.visible || scene.fog.color.getHex() !== hz) {
+    FSKY.visible = true;
+    scene.fog.color.setHex(hz);
+    scene.background.setHex(hz);
+  }
+  FSKY.position.copy(cam.position);
+  // the white band is stretched twice as high on foot / in the car: tall things (signs, poles, trees) that come out of
+  // the fog at ~100 m stand in front of the white haze, not as pale ghosts against the blue sky
+  FSKY.scale.set(cam.far * 0.45, cam.far * 0.9, cam.far * 0.45); // (inside the far plane)
+  cloudsGround();
+  // (the view no longer widens with the car's speed: the speed changes a little every frame, and the zoom made the
+  // whole picture twitch)
+  if (cam.fov !== 70) {
+    cam.fov = 70;
+    cam.updateProjectionMatrix();
+  }
+}
+// clouds on foot and in the car: they keep a real place in the world (userData.wp), but the camera only sees ~105 m,
+// so each one is drawn pulled towards the camera and shrunk by the same factor (looks exactly the same), behind
+// everything (drawn right after the sky, no depth test), without fog
+const CLV = new THREE.Vector3();
+let CLG = 0;
+function cloudMode(g) {
+  if (CLG === g || !FCL) return;
+  CLG = g;
+  const mt = FCL[0].material;
+  mt.fog = !g;
+  mt.depthTest = !g;
+  mt.depthWrite = !g;
+  mt.needsUpdate = true;
+  for (const c of FCL) {
+    c.renderOrder = g ? -999 : 0;
+    c.visible = true;
+    c.scale.setScalar(1);
+  }
+}
+function cloudsGround() {
+  if (!FCL) return;
+  const px = pl.position.x,
+    pz = pl.position.z,
+    first = CLG !== 1;
+  cloudMode(1);
+  for (const c of FCL) {
+    const w = c.userData.wp || (c.userData.wp = new THREE.Vector3(1e9, 0, 0)),
+      dx = w.x - px,
+      dz = w.z - pz;
+    if (first || dx * dx + dz * dz > 2000 * 2000) {
+      const a = Math.random() * 6.283,
+        d = first ? 250 + Math.random() * 1650 : 1400 + Math.random() * 500;
+      w.set(px + Math.cos(a) * d, c.userData.y, pz + Math.sin(a) * d);
+    }
+    CLV.copy(w).sub(cam.position);
+    const s = Math.min(1, (cam.far * 0.8) / Math.max(1, CLV.length()));
+    c.position.copy(cam.position).addScaledVector(CLV, s);
+    c.scale.setScalar(s);
+  }
+}
+function flyFx() {
+  gndF(true);
+  if (!FSH) flyFxInit();
+  // the haze colour follows the time of day and rain (25d-time-and-rain.js) in flight too
+  {
+    const hz = envHz(FLHZ);
+    if (FXON && scene.fog.color.getHex() !== hz) {
+      scene.fog.color.setHex(hz);
+      scene.background.setHex(hz);
+    }
+    GHZ.value.copy(scene.fog.color); // the far land fades into the same haze
+  }
+  if (!FXON) {
+    flyFxShow(true);
+    cloudMode(0);
+    scene.fog.color.setHex(envHz(FLHZ));
+    scene.background.setHex(envHz(FLHZ));
+    $("dot").style.display = "none"; // no crosshair in the plane
+    FXT = performance.now();
+    // scatter the clouds around the plane on every take-off
+    const r = rng((Date.now() & 0xffff) + 7);
+    for (const c of FCL) {
+      const a = r() * 6.283,
+        d = 200 + r() * 1700;
+      c.position.set(pl.position.x + Math.cos(a) * d, c.userData.y, pl.position.z + Math.sin(a) * d);
+    }
+  }
+  const now = performance.now(),
+    dt = Math.min(0.1, (now - FXT) / 1000);
+  FXT = now;
+  const m = FLY.m,
+    px = m.position.x,
+    pz = m.position.z,
+    alt = m.position.y,
+    h = m.rotation.y,
+    fx = Math.sin(h),
+    fz = Math.cos(h);
+  // shadow: bigger, softer and fainter the higher you fly
+  {
+    const k = Math.min(1, Math.max(0, alt / 110));
+    // the sun is high behind the camera, so the shadow falls ahead of the plane (about one altitude forward);
+    // straight below it would be off the bottom of the screen at cruise height
+    // as close to the plane as the camera still sees it (just above the bottom of the screen); low = right under it.
+    // Altitude indicator: low = big and dark, high = smaller and fainter
+    const off = Math.max(0, (alt + 11) * 1.05 - 28);
+    FSH.position.set(px + fx * off, 0.9, pz + fz * off);
+    FSH.rotation.y = h;
+    FSH.scale.set(15 * (1 - 0.45 * k), 1, 12 * (1 - 0.45 * k));
+    FSH.material.opacity = 0.45 * (1 - 0.55 * k); // 45% low, about 20% high
+    FSH.visible = alt > 0.8;
+  }
+  FSKY.position.copy(cam.position);
+  FSKY.scale.setScalar(cam.far * 0.9);
+  // clouds that fell far behind jump to a spot ahead
+  for (const c of FCL) {
+    const dx = c.position.x - px,
+      dz = c.position.z - pz;
+    if (dx * dx + dz * dz > 2000 * 2000) {
+      const a = h + (Math.random() - 0.5) * 2.2,
+        d = 1400 + Math.random() * 500;
+      c.position.set(px + Math.sin(a) * d, c.userData.y, pz + Math.cos(a) * d);
+    }
+  }
+  // wind streaks: short white dashes around the camera, rushing back; longer and more of them at speed
+  {
+    const sp = 60 + Math.max(0, Math.min(55, alt - 45)) * 1.09,
+      L = 4 + sp * 0.12,
+      P = FWS.userData.p,
+      A = FWS.geometry.attributes.position.array,
+      cx = cam.position.x,
+      cy = cam.position.y,
+      cz = cam.position.z;
+    for (let i = 0; i < P.length; i++) {
+      const q = P[i];
+      q[3] += dt;
+      // q: position along the flight axis (f), side offset (s), height (u), age
+      q[0] -= sp * 1.6 * dt;
+      if (q[0] < 4 || q[3] > 2.5) {
+        // spawn only in the outer 20% of the screen on the left and right, so the middle stays clear
+        const d = 30 + Math.random() * 90,
+          th = Math.tan((cam.fov * Math.PI) / 360);
+        q[0] = d;
+        q[1] = (Math.random() < 0.5 ? -1 : 1) * (0.62 + Math.random() * 0.34) * d * th * cam.aspect;
+        q[2] = (Math.random() - 0.5) * 1.4 * d * th - d * 0.33;
+        q[3] = Math.random() * 0.5;
+      }
+      const x = cx + fx * q[0] + fz * q[1],
+        z = cz + fz * q[0] - fx * q[1],
+        y = cy + q[2];
+      A[i * 6] = x;
+      A[i * 6 + 1] = y;
+      A[i * 6 + 2] = z;
+      A[i * 6 + 3] = x - fx * L;
+      A[i * 6 + 4] = y;
+      A[i * 6 + 5] = z - fz * L;
+    }
+    FWS.geometry.attributes.position.needsUpdate = true;
+    FWS.material.opacity = FLY.take < 4 || FLY.home ? 0.15 : 0.4;
+  }
+  // camera banks with the plane in turns (a softened share of the plane's roll)
+  FROLL += (m.rotation.z * 0.35 - FROLL) * Math.min(1, dt * 4);
+  cam.rotateZ(-FROLL);
 }
 function roadNear(x, z) {
   let b = null,
@@ -672,5 +1235,6 @@ function endFlight() {
   say("The vaccine is sprayed. People are recovering and hiding in their houses.");
   setTimeout(() => say("The streets are empty. About 1000 aliens are left on the map"), 3200);
   setTimeout(() => say("Talk to Sergeant Rex at the military post"), 6200);
+  setTimeout(() => say("Tess has a gift for you for the spraying: drop by her workshop"), 9400);
   ui();
 }

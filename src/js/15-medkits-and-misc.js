@@ -55,6 +55,9 @@ function mkMedkit() {
   o.userData.bm = bm;
   bm.material.transparent = true;
   bm.material.opacity = 0.28;
+  // medkits: 40% of the usual beam brightness and a softer green (they are everywhere, the beams were glaring)
+  bm.material.color.setHex(0x58c886);
+  beamify(bm, 0.4); // fades out upwards, with a ring of light on the ground
   A(w, Bx(0.7, 0.5, 0.45), 0xf4f4f4, 0, 0, 0);
   A(w, Bx(0.5, 0.14, 0.48), 0xd1292f, 0, 0, 0, 0x801010);
   A(w, Bx(0.14, 0.36, 0.48), 0xd1292f, 0, 0, 0, 0x801010);
@@ -123,13 +126,21 @@ function addMeds(g) {
 }
 let medMsgT = 0;
 const CUBES = [],
-  CUBEN = { medkit: "Medkit (3 crystals)", collector: "Crystal collector", magcharge: "Magnet charge" },
+  CUBEN = {
+    medkit: "Medkit (2 crystals)",
+    collector: "Crystal collector",
+    magcharge: "Magnet charge",
+    shield: "Shield",
+    energy: "Energy drink",
+    bomb: "Bomb",
+    cloak: "Invisibility cloak",
+  },
   CDROP = [];
 var COLT = 0;
 function dropCollector() {
   const f = pl.position,
-    x = f.x - Math.sin(yaw) * 3.6,
-    z = f.z - Math.cos(yaw) * 3.6,
+    x = f.x - Math.sin(yaw) * 3.6 + Math.cos(yaw) * ((MEDCR % 3) - 1) * 1.3,
+    z = f.z - Math.cos(yaw) * 3.6 - Math.sin(yaw) * ((MEDCR % 3) - 1) * 1.3,
     by = inInt(f.x, f.z) ? UG : H(x, z),
     o = G();
   let mdl;
@@ -143,12 +154,83 @@ function dropCollector() {
   const bm = A(o, Cy(1, 1, 6, 16), 0xffd24a, 0, 3, 0, 0xc09010);
   bm.material.transparent = true;
   bm.material.opacity = 0.26;
+  beamify(bm);
   o.userData.mdl = mdl;
   o.position.set(x, by + 7, z);
   scene.add(o);
   CDROP.push({ o, x, z, by, fy: 6, vy: 0, t: 0 });
 }
+function rktNear() {
+  return !!(
+    RKTB &&
+    RKTB.o.parent &&
+    RKTB.r.visible &&
+    VAC.aid &&
+    !window.UNL.rktTaken &&
+    inInt(pl.position.x, pl.position.z) &&
+    Math.hypot(RKTB.x - pl.position.x, RKTB.z - pl.position.z) < 3.2
+  );
+}
+function rktTake() {
+  cd = 0.5;
+  if (inv.crystal < 100) {
+    window.UNL.t_rocket = 1;
+    ui();
+    talkLines("Armorer Aid", [
+      "The rocket launcher costs 100 crystals. You have " + inv.crystal + ".",
+      "Bring them and take it from the table.",
+    ]);
+    return;
+  }
+  inv.crystal -= 100;
+  window.UNL.rktTaken = 1;
+  gear.launcher = 1;
+  inv.rkt = (inv.rkt || 0) + 3;
+  unlock("rocket", "Rocket");
+  refTool();
+  ui();
+}
+var AUTOC = 0;
+function autoCraft(dt) {
+  AUTOC -= dt;
+  if (AUTOC > 0 || DYING || DRIVE || FLYING) return;
+  const w = GUN.cur,
+    id =
+      w == "pistol" && GUN.ammo <= 0
+        ? "ammo"
+        : w == "shotgun" && GUN.shells <= 0
+          ? "shells"
+          : w == "rifle" && GUN.rammo <= 0
+            ? "rammo"
+            : w == "rocket" && gear.launcher && !(inv.rkt > 0)
+              ? "rocket"
+              : w == "magnet" && MAGT <= 0 && !(inv.magc > 0)
+                ? "magcharge"
+                : null;
+  if (!id || !window.UNL[id]) return;
+  const r = rec.find((q) => q.id == id);
+  if (!r || !armHave(r.c)) return;
+  AUTOC = 0.5;
+  const b = $("craft").children[rec.indexOf(r)];
+  if (b) b.onclick();
+}
 function cdropUpd(dt) {
+  autoCraft(dt);
+  if (RKTB && RKTB.o.parent) {
+    const U = window.UNL,
+      show = VAC.aid && !U.rktTaken;
+    RKTB.r.visible = !!show;
+    if (show) {
+      RKTB.r.rotation.y += dt * 1.2;
+    }
+  }
+  for (const [w, id, n] of [
+    ["pistol", "ammo", "Pistol ammo"],
+    ["shotgun", "shells", "Shotgun shells"],
+    ["rifle", "rammo", "Rifle ammo"],
+  ])
+    if (GUN[w] && !window.UNL[id]) unlock(id, n);
+  if (gear.collector && !window.UNL.magcharge) unlock("magcharge", "Magnet charge");
   for (let i = CDROP.length - 1; i >= 0; i--) {
     const q = CDROP[i];
     q.t += dt;
@@ -299,7 +381,6 @@ function mineUpd(dt) {
             if (f.boss) bossDown(f);
             else {
               dropFor(f);
-              warKill(f);
             }
             KILLP.push([f.m.position.x, f.m.position.z]);
             if (KILLP.length > 40) KILLP.shift();
@@ -422,7 +503,7 @@ function magnetUpd(dt) {
       d2 = dx * dx + dz * dz;
     if (d2 > 1225) continue;
     n.m.visible = false;
-    n.t = 30;
+    nodeTaken(n);
     n.hp = n.max;
     if (!MAGGM) {
       MAGGM = new THREE.OctahedronGeometry(0.4, 0);
@@ -451,12 +532,27 @@ function colUpd(dt) {
     if (dx * dx + dz * dz > 16) continue;
     inv.crystal += n.gain;
     n.m.visible = false;
-    n.t = 30;
+    nodeTaken(n);
     n.hp = n.max;
     sparks(n.x, 1, n.z, 0x6affff, 8);
     say("+" + n.gain + " crystal");
     ui();
   }
+}
+// the cloak on Tess's table is taken like the chainsaw: for 10 crystals, 10 spores, 10 glands and 10 tissue samples.
+// Not tied to the story stages; without enough material it simply stays on the table
+const CLKN = { crystal: 10, spore: 10, gland: 10, sample: 10 };
+function cloakWait() {
+  if (Object.keys(CLKN).some((k) => (inv[k] || 0) < CLKN[k])) return true;
+  for (const k in CLKN) inv[k] -= CLKN[k];
+  gear.cloak = (gear.cloak || 0) + 3;
+  ui();
+  return false; // take it
+}
+function storyCube(poi, x, z, id, col, when) {
+  if (!when || (window.UNL || {})[id] || CUBES.some((c) => c.id == id)) return;
+  const p = POIS.find((q) => q.id == poi);
+  if (p && p.g) mkCube(p.g, x, 0, z, id, col);
 }
 function mkCube(g, x, y, z, id, col) {
   if ((window.UNL || {})[id]) return;
@@ -501,17 +597,118 @@ function mkCube(g, x, y, z, id, col) {
   g.add(root);
   CUBES.push({ id, root, sp, rg, t: Math.random() * 6 });
 }
+// 3D icons of the real weapons / medkit, rendered once to PNG (cached; failures are not cached)
+var WICN = {};
+function wIcon(id) {
+  if (WICN[id]) return WICN[id];
+  try {
+    const MK = {
+      ammo: kmodels["ic-ammo"] ? "ic-ammo" : "pk-pistol",
+      pistol: "pk-pistol",
+      shells: kmodels["ic-shells"] ? "ic-shells" : "pk-shotgun",
+      shotgun: "pk-shotgun",
+      rammo: kmodels["ic-rammo"] ? "ic-rammo" : "pk-rifle",
+      rifle: "pk-rifle",
+      rocket: kmodels["ic-rocket"] ? "ic-rocket" : "pk-rocket",
+      medkit: "medkit",
+      canister: "canister",
+      bomb: "pk-bomb",
+      collector: "pk-lgun",
+      magcharge: "pk-lgun",
+    };
+    const k = MK[id];
+    if (!k) return "";
+    let m;
+    if (k == "canister") {
+      // spray canister: blue tank, yellow band, silver shoulder, red nozzle
+      m = G();
+      A(m, Cy(0.5, 0.5, 1.3, 14), 0x2f8fd0, 0, 0.65, 0);
+      A(m, Cy(0.52, 0.52, 0.3, 14), 0xffd24a, 0, 0.62, 0);
+      A(m, Cy(0.35, 0.5, 0.25, 14), 0xcfd6dd, 0, 1.42, 0);
+      A(m, Cy(0.14, 0.14, 0.3, 8), 0xe34a3a, 0, 1.69, 0);
+      A(m, Bx(0.38, 0.1, 0.12), 0xe34a3a, 0.14, 1.86, 0);
+      m.rotation.set(0.15, -0.5, 0);
+    } else if (k == "medkit") {
+      m = mkMedkit();
+      if (m.userData.bm) m.remove(m.userData.bm); // the tall glow cylinder would shrink the icon
+      m.rotation.set(0.35, -0.5, 0);
+    } else {
+      if (!kmodels[k]) return "";
+      m = kmodels[k].clone(true);
+      const OR = id == "rammo" ? new THREE.MeshLambertMaterial({ color: 0xf28a1e, flatShading: true }) : null;
+      m.traverse((o) => {
+        o.visible = true;
+        if (OR && o.isMesh) o.material = OR; // rifle ammo: one orange colour
+      });
+    }
+    const wrap = new THREE.Group();
+    wrap.add(m);
+    wrap.updateMatrixWorld(true);
+    let b = new THREE.Box3().setFromObject(wrap),
+      s = b.getSize(new THREE.Vector3());
+    if (k != "medkit" && k != "canister" && s.z > s.x * 1.2) {
+      m.rotation.y = Math.PI / 2;
+      wrap.updateMatrixWorld(true);
+      b = new THREE.Box3().setFromObject(wrap);
+      s = b.getSize(new THREE.Vector3());
+    }
+    const c = b.getCenter(new THREE.Vector3());
+    m.position.sub(c);
+    const sc = 2 / Math.max(s.x, s.y, s.z, 0.01);
+    wrap.scale.setScalar(sc);
+    const cv = document.createElement("canvas");
+    cv.width = cv.height = 128;
+    const rd = new THREE.WebGLRenderer({ canvas: cv, antialias: true, alpha: true, preserveDrawingBuffer: true });
+    rd.setSize(128, 128, false);
+    rd.setClearColor(0x000000, 0);
+    const sn = new THREE.Scene();
+    sn.add(new THREE.HemisphereLight(0xffffff, 0x778090, 1));
+    const dl = new THREE.DirectionalLight(0xffffff, 0.8);
+    dl.position.set(2, 3, 4);
+    sn.add(dl);
+    sn.add(wrap);
+    const cm = new THREE.PerspectiveCamera(30, 1, 0.1, 50);
+    cm.position.set(0, 0.5, 5.4);
+    cm.lookAt(0, 0, 0);
+    rd.render(sn, cm);
+    WICN[id] = cv.toDataURL("image/png");
+    rd.dispose();
+    if (rd.forceContextLoss) rd.forceContextLoss();
+  } catch (e) {
+    return "";
+  }
+  return WICN[id] || "";
+}
+// html for an icon: the real picture when we have one, else the emoji
+function wI(id, em) {
+  const u = wIcon(id);
+  return u ? '<img class="wi" src="' + u + '">' : em || "";
+}
 const RDESC = {
+    rocket: ["\u{1F680}", "One more rocket for the launcher. Each rocket deals 50 damage to the monster."],
+    ammo: ["\u{1F52B}", "12 rounds for the pistol. Craft more when you run low."],
+    shells: ["\u{1F4A5}", "6 shells for the shotgun. Craft more when you run low."],
+    rammo: ["\u{1F52B}", "30 rounds for the assault rifle. Craft more when you run low."],
     canister: [
       "\u{1F9EA}",
       "A refill of spray for the plane. When the spray runs out in flight, the plane takes one canister from your supplies.",
     ],
     energy: ["\u{26A1}", "Drink it to run 3 times faster than walking for 90 seconds."],
     medkit: ["\u{1FA79}", "Stops bleeding or restores 20% of your health. You can carry one at a time."],
+    fuel: [
+      "\u26FD",
+      "Fuel for the chainsaw: 60 s of running time. While it runs it fells every tree you run into and cuts enemies right in front of you. Press Use again to pause.",
+    ],
+    batt: [
+      "\u{1F50B}",
+      "A battery for the rock harvester: 45 s of running time. It takes every stone you walk over and drills hard rock (3 s a boulder). Press Use again to pause.",
+    ],
     magcharge: [
       "\u{1F50B}",
       "A charge for the crystal collector. One charge runs the magnet for 90 seconds. Craft more when it runs out.",
     ],
+    cloak: ["\u{1F9E5}", "Makes you invisible to the ship guards and monsters for 45 seconds. Press the cloak button on the screen to put it on."],
+    shield: ["\u{1F6E1}", "Each shield you craft blocks 5 more hits; you can stack up to 20. Costs 4 wood, 4 stone, 1 crystal."],
     collector: [
       "\u{1F9F2}",
       "A magnet in your weapon slot (Swap). Press Use: it pulls every crystal within 35 m to you for 90 s of running time. Swap or pressing the timer pauses it.",
@@ -538,27 +735,9 @@ function showRecipe(id) {
   if (!r) return;
   const d = RDESC[id] || ["\u{1F4A0}", ""];
   MENUON = true;
-  $("rc-i").textContent = d[0];
+  $("rc-i").innerHTML = wI(id, d[0]);
   $("rc-n").textContent = r.n;
   $("rc-d").textContent = d[1];
-  $("rc-ing").innerHTML = Object.entries(r.c)
-    .map(([k, v]) => {
-      const hv = inv[k] || 0;
-      return (
-        '<div class="ig ' +
-        (hv >= v ? "ok" : "no") +
-        '">' +
-        (RIC[k] || "") +
-        " " +
-        (RNM[k] || k) +
-        " <b>" +
-        v +
-        "</b><small>(have " +
-        hv +
-        ")</small></div>"
-      );
-    })
-    .join("");
   $("rc").style.display = "flex";
   const c = $("rc-card");
   c.style.animation = "none";
@@ -581,6 +760,11 @@ function cubeUpd(dt) {
       CUBES.splice(i, 1);
       continue;
     }
+    if (c.id == "energy" || c.id == "bomb" || c.id == "cloak") {
+      // bomb recipe: Bohdan lays it out once he has built the bomb; cloak recipe: at Tess once she is vaccinated
+      c.root.visible = c.id == "energy" ? window.UNL.t_drone == 2 : c.id == "bomb" ? Q.s >= 11 : false; // (the cloak is a turning cloak now, not a cube)
+      if (!c.root.visible) continue;
+    }
     c.t += dt;
     c.sp.rotation.y = c.t * 1.4;
     c.sp.position.y = 0.75 + Math.sin(c.t * 2) * 0.08;
@@ -588,7 +772,8 @@ function cubeUpd(dt) {
     c.root.getWorldPosition(WV);
     if (
       Math.hypot(WV.x - pl.position.x, WV.z - pl.position.z) < 2.8 &&
-      Math.abs(WV.y - 1 - pl.position.y) < 3
+      Math.abs(WV.y - 1 - pl.position.y) < 3 &&
+      c.id != "cloak"
     ) {
       sparks(WV.x, WV.y + 0.8, WV.z, 0x5affc8, 18);
       unlock(c.id, CUBEN[c.id] || c.id);
@@ -600,8 +785,8 @@ function cubeUpd(dt) {
 }
 function dropMed() {
   const f = pl.position,
-    x = f.x - Math.sin(yaw) * 3.6,
-    z = f.z - Math.cos(yaw) * 3.6,
+    x = f.x - Math.sin(yaw) * 3.6 + Math.cos(yaw) * ((MEDCR % 3) - 1) * 1.3,
+    z = f.z - Math.cos(yaw) * 3.6 - Math.sin(yaw) * ((MEDCR % 3) - 1) * 1.3,
     by = inInt(f.x, f.z) ? UG : H(x, z),
     m = mkMedkit();
   m.position.set(x, by + 7, z);
@@ -610,7 +795,7 @@ function dropMed() {
 }
 function takeMed(q, i) {
   if (q.craft && MEDCR > 0) MEDCR--;
-  MED = 1;
+  MED = Math.min(3, MED + 1);
   MEDTAKEN[q.k] = 1;
   q.m.parent.remove(q.m);
   MEDS.splice(i, 1);
@@ -620,7 +805,7 @@ function takeMed(q, i) {
 function medNear() {
   for (let i = 0; i < MEDS.length; i++) {
     const q = MEDS[i];
-    if (inScene(q.m) && MED < 1 && Math.hypot(q.x - pl.position.x, q.z - pl.position.z) < 3.2) return [q, i];
+    if (inScene(q.m) && MED < 3 && Math.hypot(q.x - pl.position.x, q.z - pl.position.z) < 3.2) return [q, i];
   }
   return null;
 }
@@ -657,35 +842,52 @@ function medUpd(dt) {
       q.m.userData.bm.position.y = 2 - bb;
     }
     if (q.fy === undefined && Math.hypot(q.x - px, q.z - pz) < 2.6) {
-      if (MED < 1) {
+      if (MED < 3) {
         takeMed(q, i);
       } else if (medMsgT <= 0) {
-        say("You can only carry one medkit");
+        say("You can carry at most 3 medkits");
         medMsgT = 3;
       }
     }
   }
-  $("med").style.display = MED && !DRIVE && !FLYING ? "block" : "none";
+  $("med").style.display = (MED || canMake("medkit")) && !DRIVE && !FLYING ? "block" : "none";
+  $("med").textContent = "Heal x" + (MED || 1); // at 0 it shows x1 when a medkit can be crafted, otherwise the button is hidden
   $("exv").style.display = DRIVE || FLYING ? "block" : "none";
-  $("exv").textContent = FLYING ? (FLY.home ? "Man" : "Home") : "Exit";
+  $("exv").textContent = FLYING ? (FLY.home ? "User" : "Home") : "Exit";
   $("hp").style.background = bleed ? "#e0182c" : "#ff6b8a";
 }
+// restock a consumable straight into the pack when its recipe is unlocked and the resources are there
+function canMake(id) {
+  const r = rec.find((q) => q.id == id);
+  return !!(r && (window.UNL || {})[id] && !Object.keys(r.c).some((k) => (inv[k] || 0) < r.c[k]));
+}
+function autoMake(id) {
+  if (!canMake(id)) return false;
+  const r = rec.find((q) => q.id == id);
+  Object.keys(r.c).forEach((k) => (inv[k] -= r.c[k]));
+  if (id == "medkit") MED = Math.min(3, MED + 1);
+  else inv.drink = (inv.drink || 0) + 1;
+  return true;
+}
 function useMed() {
+  if (MED < 1 && autoMake("medkit")) say("Medkit crafted automatically");
   if (MED < 1) {
     say("No medkit");
     return;
   }
   if (bleed) {
     bleed = false;
-    MED = 0;
-    say("Bleeding stopped");
+    MED--;
+    if (MED < 1 && autoMake("medkit")) say("Bleeding stopped. A new medkit was crafted");
+    else say("Bleeding stopped");
   } else if (hp >= MAXHP) {
     say("Health is full");
     return;
   } else {
     hp = Math.min(MAXHP, hp + MAXHP * 0.2);
-    MED = 0;
-    say("+20% health");
+    MED--;
+    if (MED < 1 && autoMake("medkit")) say("+20% health. A new medkit was crafted");
+    else say("+20% health");
   }
   ui();
 }

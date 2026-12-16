@@ -50,14 +50,18 @@ function drBanner(t) {
     e.id = "drt";
     e.id = "drt";
     e.style.cssText =
-      "position:fixed;left:50%;transform:translateX(-50%);z-index:7;background:rgba(160,20,20,.85);color:#fff;font:700 22.5px sans-serif;padding:6px 16px;border-radius:12px;display:none;pointer-events:none;white-space:nowrap";
+      "position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 10px);transform:translateX(-50%);z-index:7;background:rgba(160,20,20,.85);color:#fff;font:700 22.5px/50px sans-serif;height:50px;box-sizing:border-box;padding:0 16px;border-radius:14px;display:none;pointer-events:none;white-space:nowrap";
     document.body.appendChild(e);
   }
   if (t) {
     e.textContent = t;
+    const c = document.getElementById("crt");
+    e.style.top = "calc(env(safe-area-inset-top,0px) + " + (c && c.style.display != "none" ? 66 : 10) + "px)";
     e.style.display = "block";
   } else e.style.display = "none";
 }
+const _drv = new THREE.Vector3();
+const DRONEK = 10; // kills within 1 km that call the drone
 function droneKill() {
   drBanner("");
   if (DR.m) {
@@ -73,6 +77,20 @@ function droneKill() {
   DR.leave = 0;
 }
 function droneAvoid(p) {
+  // buildings: out of every footprint with 3 m to spare (it flies round them, never into them)
+  if (typeof FPR != "undefined")
+    for (const r of FPR) {
+      if (!r.g.parent) continue;
+      const cx = r.g.position.x + r.lx,
+        cz = r.g.position.z + r.lz,
+        ex = r.hx + 3,
+        ez = r.hz + 3,
+        qx = p.x - cx,
+        qz = p.z - cz;
+      if (Math.abs(qx) >= ex || Math.abs(qz) >= ez) continue;
+      if (ex - Math.abs(qx) < ez - Math.abs(qz)) p.x = cx + Math.sign(qx || 1) * ex;
+      else p.z = cz + Math.sign(qz || 1) * ez;
+    }
   for (let it = 0; it < 2; it++)
     for (const o of obstacles) {
       if (o.n || o.v || o.r < 1.4 || obI(o, p.x, p.z)) continue;
@@ -99,7 +117,7 @@ function droneUpd(dt) {
   KILLS = 0;
   for (const k of KILLP) if (Math.hypot(k[0] - px, k[1] - pz) <= 1000) KILLS++;
   if (!DR.m) {
-    if (KILLS >= 3 && !hid && !nearShip) {
+    if (KILLS >= DRONEK && !hid && !nearShip) {
       const a = R() * 6.283;
       DR.m = mkDrone();
       {
@@ -128,38 +146,46 @@ function droneUpd(dt) {
     KILLP.length = 0;
     KILLS = 0;
   }
-  if (hid) {
-    D.hide += dt;
-    if (!D.ph && D.hide > 2.5) {
-      droneKill();
-      droneDone();
-      return;
-    }
-    if (D.hide > 2.5 && !D.leave) {
-      D.leave = 1;
-      KILLP.length = 0;
-      KILLS = 0;
-      say("The drone lost you and flew away");
-      droneDone();
-    }
-  } else D.hide = 0;
+  // hiding loses the drone at once. Inside a building (the interior hall lies elsewhere on the map) it is simply
+  // gone: it used to keep flying to 18 m ahead of the hero, i.e. into the room. Under the cloak it flies away
+  const indoor = inInt(px, pz) || pIn(px, pz);
+  if ((indoor || hid) && !D.leave) {
+    // indoors (the room lies elsewhere on the map) or under the cloak: it stops following and flies away
+    // from where it is, up and to the side (~5 s); seen by a hero who comes straight back out
+    D.leave = 1;
+    KILLP.length = 0;
+    KILLS = 0;
+    say("The drone lost you and flew away");
+    droneDone();
+  }
+  D.hide = hid ? D.hide + dt : 0;
   if (D.leave) {
     drBanner("");
+    lzOff(m);
     m.position.y += dt * 18;
     m.position.x += dt * 10;
     if (m.position.y > 90) droneKill();
     else if (D.beam) D.beam.visible = false;
     return;
   }
-  const fx = -Math.sin(yaw),
-    fz = -Math.cos(yaw),
-    rx = Math.cos(yaw),
-    rz = -Math.sin(yaw),
-    lt = Math.sin(D.t * 0.6) * 7,
-    tx = px + fx * 18 + rx * lt,
-    tz = pz + fz * 18 + rz * lt,
-    ty = 4.6 + Math.sin(D.t) * 0.3,
-    k = Math.min(1, dt * 1.6);
+  // it stays in view: 16 m along where the camera looks (its tilt too), a little above the centre of the screen,
+  // swaying +-4 m; it catches up fast, and very fast once it is more than ~35 deg off the view
+  cam.getWorldDirection(_drv);
+  const hl = Math.hypot(_drv.x, _drv.z) || 1,
+    fx = _drv.x / hl,
+    fz = _drv.z / hl,
+    rx = -fz,
+    rz = fx,
+    lt = Math.sin(D.t * 0.6) * 4,
+    tx = cam.position.x + fx * 16 + rx * lt,
+    tz = cam.position.z + fz * 16 + rz * lt,
+    ty = Math.max(H(tx, tz) + 3, cam.position.y + (_drv.y / hl) * 16 + 2 + Math.sin(D.t) * 0.3),
+    vx = m.position.x - cam.position.x,
+    vy = m.position.y - cam.position.y,
+    vz = m.position.z - cam.position.z,
+    vl = Math.hypot(vx, vy, vz) || 1,
+    off = (vx * _drv.x + vy * _drv.y + vz * _drv.z) / vl < 0.82, // cos 35 deg
+    k = Math.min(1, dt * (off ? 7 : 3));
   if (!D.ph) {
     const dx = tx - m.position.x,
       dz = tz - m.position.z,
@@ -186,39 +212,53 @@ function droneUpd(dt) {
   drBanner(
     hid ? "Hidden: the drone is losing you" : "DRONE LASER IN " + Math.max(0, Math.ceil(D.fire)) + " s",
   );
-  if (!D.beam) {
-    D.beam = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 1), M(0xff2a2a, 0xff0000));
-    D.beam.visible = false;
-    scene.add(D.beam);
-  }
-  const tp = new THREE.Vector3(px, pl.position.y + 1.2, pz);
-  if (D.fire <= 1.5 && D.fire > 0 && !hid) {
-    D.beam.visible = true;
-    D.beam.material.color.setHex(0xff2a2a);
-    D.beam.scale.set(1, 1, 1);
-    const d = m.position.distanceTo(tp);
-    D.beam.scale.z = d;
-    D.beam.position.copy(m.position).add(tp).multiplyScalar(0.5);
-    D.beam.lookAt(tp);
-  } else if (D.flash > 0) {
-    D.flash -= dt;
-    if (D.flash <= 0) D.beam.visible = false;
-  } else D.beam.visible = false;
+  // laser: aiming for the last 1.5 s, then the shot (25f-laser.js)
+  if (D.fire <= LZ.CHARGE && D.fire > 0 && !hid) lzAim(m, 1 - D.fire / LZ.CHARGE);
+  else lzOff(m);
   if (D.fire <= 0) {
     D.fire = 10;
     if (!hid) {
-      D.flash = 0.2;
-      D.beam.visible = true;
-      D.beam.material.color.setHex(0xffffff);
-      D.beam.scale.set(5, 5, 1);
-      const d = m.position.distanceTo(tp);
-      D.beam.scale.z = d;
-      D.beam.position.copy(m.position).add(tp).multiplyScalar(0.5);
-      D.beam.lookAt(tp);
-      if (!dSh()) ((hp -= 100), (bleed = true));
-      sparks(px, pl.position.y + 1, pz, 0xffffff, 10);
+      const sh = dSh();
+      if (!sh) ((hp -= 100), (bleed = true));
+      DIEBY = "drone";
+      DIET = T;
+      lzFire(m, !sh);
       ui();
       if (hp <= 0) die();
     }
   }
+}
+
+// ---- shared by the three drones (this one, the nest revenge drone RV and the ship guard ZN) ----
+// is the hero hidden in a building (the rooms lie elsewhere on the map)
+function drIndoor() {
+  return inInt(pl.position.x, pl.position.z) || pIn(pl.position.x, pl.position.z);
+}
+// keeps drone m in view: 16 m along the camera's look (tilt included), a bit above the centre, swaying +-4 m
+function drView(m, t, dt) {
+  cam.getWorldDirection(_drv);
+  const hl = Math.hypot(_drv.x, _drv.z) || 1,
+    fx = _drv.x / hl,
+    fz = _drv.z / hl,
+    lt = Math.sin(t * 0.6) * 4,
+    tx = cam.position.x + fx * 16 - fz * lt,
+    tz = cam.position.z + fz * 16 + fx * lt,
+    ty = Math.max(H(tx, tz) + 3, cam.position.y + (_drv.y / hl) * 16 + 2 + Math.sin(t) * 0.3),
+    vx = m.position.x - cam.position.x,
+    vy = m.position.y - cam.position.y,
+    vz = m.position.z - cam.position.z,
+    vl = Math.hypot(vx, vy, vz) || 1,
+    off = (vx * _drv.x + vy * _drv.y + vz * _drv.z) / vl < 0.82,
+    k = Math.min(1, dt * (off ? 7 : 3));
+  m.position.x += (tx - m.position.x) * k;
+  m.position.z += (tz - m.position.z) * k;
+  m.position.y += (ty - m.position.y) * k;
+  droneAvoid(m.position);
+  m.rotation.y = Math.atan2(pl.position.x - m.position.x, pl.position.z - m.position.z);
+}
+// flies up and to the side; true once it is gone (~5 s)
+function drAway(m, dt) {
+  m.position.y += dt * 18;
+  m.position.x += dt * 10;
+  return m.position.y > 90;
 }

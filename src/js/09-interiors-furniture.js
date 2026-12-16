@@ -8,6 +8,7 @@ const HSZ = {
   demo: [16, 12],
   market: [20, 14],
   military: [18, 12],
+  hq: [16, 12],
 };
 function intVis() {
   for (const key in TP) {
@@ -20,7 +21,7 @@ function intVis() {
     const nn = NPCIN[key];
     if (nn) {
       const n = NPCS.find((q) => q.id == nn);
-      if (n) n.m.visible = near;
+      if (n && !n.outside) n.m.visible = near; // (after the win they stand outside the building)
     }
   }
 }
@@ -49,7 +50,12 @@ function cryoUpd(dt, px, pz) {
         em.b += 0.5;
       }
       if (pad.off && d > 2) pad.off = 0;
-      if (d < 1.3 && !pad.off && !DRIVE) {
+      // an interior hall sits right below the surface plane (y = UG): its exit pad must only work for a player who is
+      // really inside, and the entrance pad only for a player on the surface
+      const deep = !!INSIDE;
+      // not from the plane: in flight the hero moves with it, and flying right over an entrance (a strip up to ~38 m
+      // wide) took him inside for a frame (a black fade, then back out: a ~0.2 s black flash)
+      if (d < 1.3 && !pad.off && !DRIVE && !FLYING && deep == (i == 1)) {
         arrive(P[1 - i]);
         yaw = i == 0 ? YAWIN[key] : P[0].userData.oy != null ? P[0].userData.oy : -Math.PI / 2;
         P[0].off = P[1].off = 1;
@@ -223,11 +229,12 @@ function furnish(g) {
   }
 }
 const DISP = [];
+var RKTB = null;
 function dispNear() {
   let b = null,
     bd = 3;
   for (const d of DISP) {
-    if (gear[d.id] || window.UNL[d.id] || !d.o.parent || !d.o.visible) continue;
+    if (gear[d.id] || !d.o.parent || !d.o.visible) continue;
     const q = Math.hypot(d.x - pl.position.x, d.z - pl.position.z);
     if (q < bd) {
       bd = q;
@@ -263,33 +270,19 @@ function dispUpd() {
 }
 function dispTake(d) {
   const id = d.id,
-    A = ARMT[id],
-    r = rec.find((q) => q.id == id),
-    U = window.UNL;
-  if (!A || !r || U[id] || gear[id]) return;
-  if (!U["t_" + id]) {
-    U["t_" + id] = 1;
+    r = rec.find((q) => q.id == id);
+  if (!r || gear[id]) return;
+  if (!armHave(r.c)) {
+    window.UNL["t_" + id] = 1;
     ui();
-    talkLines(
-      "Armorer",
-      [
-        "Eyeing the " + r.n.toLowerCase() + "? Nothing here is free.",
-        "Bring me " + armNeed(A.c) + " and I will teach you how to build it.",
-      ],
-      () => say("Armory task: bring " + armNeed(A.c) + " for the " + r.n.toLowerCase() + " recipe"),
-    );
+    talkLines("Armorer", [
+      "The " + r.n.toLowerCase() + " costs " + armNeed(r.c) + ".",
+      "Come back when you have it and just take it.",
+    ]);
     return;
   }
-  if (!armHave(A.c)) {
-    say("Armory task: " + armNeed(A.c) + " for the " + r.n.toLowerCase() + " recipe");
-    return;
-  }
-  Object.keys(A.c).forEach((k) => (inv[k] -= A.c[k]));
-  ui();
-  talkLines("Armorer", ["That will do. Here is how it is made."], () => {
-    unlock(id, r.n.toLowerCase());
-    say("Open Craft to build it");
-  });
+  const b = $("craft").children[rec.indexOf(r)];
+  if (b) b.onclick();
 }
 function pickAt(g, id, lx, ly, lz) {
   const o = G(),
@@ -320,31 +313,32 @@ function ammoDrop() {
   if (GUN.shotgun && R() < 0.35) GUN.shells += 2;
 }
 function axeAnim(p) {
-  let a, x, y, z;
-  const R = -0.202;
-  if (p < 0.25) {
-    const w = p / 0.25;
-    a = R + 1.92 * w;
-    x = 0.45 + 0.25 * w;
-    y = -0.4 + 0.12 * w;
-    z = 0.5 * w;
-  } else if (p < 0.45) {
-    const s = (p - 0.25) / 0.2;
-    a = 1.718 - 2.118 * s;
-    x = 0.7 - 0.65 * s;
-    y = -0.28 + 0.03 * s;
-    z = 0.5 - 0.9 * s;
-  } else {
-    const r = (p - 0.45) / 0.55;
-    a = -0.4 + 0.198 * r;
-    x = 0.05 + 0.4 * r;
-    y = -0.25 - 0.15 * r;
-    z = -0.4 + 0.4 * r;
-  }
-  tool.rotation.x = a;
-  tool.rotation.z = z;
-  tool.position.set(x, y, -0.5);
+  const R = -0.202,
+    cl = (v) => Math.max(0, Math.min(1, v)),
+    lp = (a, b, t) => a + (b - a) * t,
+    oc = (t) => 1 - Math.pow(1 - t, 3),
+    ic = (t) => t * t * t,
+    ss = (t) => t * t * (3 - 2 * t);
+  // keyframes (pose = [pitch, x, y, z, roll]); the axe is 1.5x bigger, so the lift is slightly lower
+  const REST = [R, 0.45, -0.4, -0.9, 0],
+    TOP = [R + 1.95, 0.64, -0.17, -0.8, 0.26],
+    HIT = [-0.55, 0.0, -0.12, -1.15, -0.1],
+    UP = [0.65, 0.12, 0.02, -1.0, 0.1];
+  const mix = (A, B, t) => A.map((v, k) => lp(v, B[k], t));
+  let q;
+  if (p < 0.22) q = mix(REST, TOP, oc(p / 0.22));
+  else if (p < 0.3) q = mix(TOP, [TOP[0] + 0.08, TOP[1] + 0.02, TOP[2] + 0.02, TOP[3], TOP[4]], ss((p - 0.22) / 0.08));
+  else if (p < 0.4) q = mix([TOP[0] + 0.08, TOP[1] + 0.02, TOP[2] + 0.02, TOP[3], TOP[4]], HIT, ic((p - 0.3) / 0.1));
+  else if (p < 0.5) q = mix(HIT, UP, oc((p - 0.4) / 0.1));
+  else q = mix(UP, REST, ss(cl((p - 0.5) / 0.5)));
+  // the chop turns around the blade's normal, so the swing lies in the plane of the blade (edge leads)
+  AXQ.setFromAxisAngle(AXN, q[0]);
+  tool.quaternion.copy(AXQ).multiply(AXY);
+  tool.position.set(q[1], q[2] - 0.15, q[3]);
 }
+const AXN = new THREE.Vector3(0.7071, -0.7071, 0),
+  AXQ = new THREE.Quaternion(),
+  AXY = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI);
 function crowdUpd() {
   const cx = cam.position.x,
     cz = cam.position.z,
@@ -404,30 +398,51 @@ function crowdUpd() {
         b.z += dz * k;
       }
     }
-  for (const s of SURV) {
-    if (!s.m.visible || s.eat) continue;
-    const p = s.m.position,
-      dx = p.x - cx,
-      dz = p.z - cz;
-    if (dx * dx + dz * dz > 16) continue;
-    const d = Math.hypot(dx, dz) || 0.01;
-    if (d < 1) {
-      p.x = cx + dx / d;
-      p.z = cz + dz / d;
-    }
+  // the hero cannot walk right up to a person or a character: he stops 1.2 m away (he is pushed back, they stay put)
+  if (!DRIVE && !FLYING) {
+    const keep = (m) => {
+      if (!m || !m.visible || m.parent !== scene) return;
+      const p = m.position,
+        dx = pl.position.x - p.x,
+        dz = pl.position.z - p.z,
+        q = dx * dx + dz * dz;
+      if (q >= 1.44 || Math.abs(p.y - pl.position.y) > 2) return;
+      const d = Math.sqrt(q) || 0.01;
+      pl.position.x = p.x + (dx / d) * 1.2;
+      pl.position.z = p.z + (dz / d) * 1.2;
+    };
+    for (const s of SURV) if (!s.eat && !s.dead) keep(s.m);
+    for (const q of NPCS) keep(q.m);
   }
 }
 function refTool() {
   if (GUN.cur == "magnet" && !(gear.collector || MAGT > 0)) GUN.cur = "melee";
   if (GUN.cur == "mine" && !hasMine()) GUN.cur = "melee";
+  if (GUN.cur == "rocket" && !gear.launcher) GUN.cur = "melee";
+  if (GUN.cur == "harv" && !gear.rh) GUN.cur = "melee";
+  if (GUN.cur == "saw" && !gear.saw) GUN.cur = "melee";
   mineFix();
   magFix();
+  harvFix();
+  sawFix();
   const m = GUN.cur == "melee",
     mel = !!(gear.sword || gear.spear || gear.plasma);
   tool.visible =
     !DRIVE &&
     !FLYING &&
-    !!(gear.pipe || mel || GUN.pistol || GUN.shotgun || GUN.rifle || gear.collector || MAGT > 0 || hasMine());
+    !!(
+      gear.pipe ||
+      mel ||
+      GUN.pistol ||
+      GUN.shotgun ||
+      GUN.rifle ||
+      gear.collector ||
+      MAGT > 0 ||
+      hasMine() ||
+      gear.launcher ||
+      gear.rh ||
+      gear.saw
+    );
   th.visible = tb.visible = m && mel;
   TOOLX.axe.visible = m && !mel && !!gear.pipe;
   TOOLX.pistol.visible = GUN.cur == "pistol";
@@ -435,10 +450,17 @@ function refTool() {
   TOOLX.rifle.visible = GUN.cur == "rifle";
   TOOLX.magnet.visible = GUN.cur == "magnet";
   TOOLX.mine.visible = GUN.cur == "mine" && gear.bomb > 0;
+  TOOLX.rocket.visible = GUN.cur == "rocket" && !!gear.launcher;
+  TOOLX.harv.visible = GUN.cur == "harv" && !!gear.rh;
+  TOOLX.saw.visible = GUN.cur == "saw" && !!gear.saw;
   const sw = $("sw");
   if (sw)
     sw.style.display =
-      (GUN.pistol || GUN.shotgun || GUN.rifle || gear.collector || MAGT > 0 || hasMine()) && !DRIVE && !FLYING
+      (GUN.pistol || GUN.shotgun || GUN.rifle || gear.collector || MAGT > 0 || hasMine() || gear.launcher || gear.rh || gear.saw) &&
+      !DRIVE &&
+      !FLYING &&
+      !INSIDE &&
+      !pIn(pl.position.x, pl.position.z)
         ? "block"
         : "none";
 }
@@ -448,13 +470,24 @@ function setW(w) {
     (w == "shotgun" && !GUN.shotgun) ||
     (w == "rifle" && !GUN.rifle) ||
     (w == "magnet" && !(gear.collector || MAGT > 0)) ||
-    (w == "mine" && !hasMine())
+    (w == "mine" && !hasMine()) ||
+    (w == "rocket" && !gear.launcher) ||
+    (w == "harv" && !gear.rh) ||
+    (w == "saw" && !gear.saw)
   )
     return;
   GUN.cur = w;
   ui();
   say(
-    w == "mine"
+    w == "saw"
+      ? SAWT > 0
+        ? "Chainsaw paused: " + Math.ceil(SAWT) + " s left. Press Use to start it"
+        : "Chainsaw: press Use to run it for 60 s (" + (inv.fuel || 0) + " fuel)"
+      : w == "harv"
+      ? HVT > 0
+        ? "Rock harvester paused: " + Math.ceil(HVT) + " s left. Press Use to resume"
+        : "Rock harvester: press Use to run it for 45 s (" + (inv.batt || 0) + " batteries)"
+      : w == "mine"
       ? MINES.length
         ? "Mine armed: " + mineLeft() + " s left"
         : "Mine: press Mine to throw it, 60 s to blast"
@@ -472,12 +505,18 @@ function setW(w) {
   );
 }
 function swapW() {
+  if (pIn(pl.position.x, pl.position.z)) return;
+  // the axe is always in the swap (it used to leave it once the saw, harvester and collector were all owned);
+  // autoTool still never switches to it by itself when a tool is owned
   const l = ["melee"];
   if (GUN.pistol) l.push("pistol");
   if (GUN.shotgun) l.push("shotgun");
   if (GUN.rifle) l.push("rifle");
   if (gear.collector || MAGT > 0) l.push("magnet");
   if (hasMine()) l.push("mine");
+  if (gear.launcher) l.push("rocket");
+  if (gear.rh) l.push("harv");
+  if (gear.saw) l.push("saw");
   setW(l[(l.indexOf(GUN.cur) + 1) % l.length]);
 }
 addEventListener("keydown", (e) => {
@@ -485,6 +524,7 @@ addEventListener("keydown", (e) => {
   if (e.code == "Digit2") setW("pistol");
   if (e.code == "Digit3") setW("shotgun");
   if (e.code == "Digit4") setW("rifle");
+  if (e.code == "Digit5") setW("rocket");
 });
 const swb = document.createElement("button");
 swb.id = "sw";
@@ -512,7 +552,7 @@ document.body.appendChild(hdb);
 {
   const st = document.createElement("style");
   st.textContent =
-    "#bt{position:fixed;right:14px;bottom:calc(env(safe-area-inset-bottom,0px) + 24px);display:flex;flex-direction:row-reverse;align-items:center;gap:8px;z-index:5;pointer-events:none}#bt button{position:static!important;width:92px!important;height:92px!important;border-radius:50%!important;font-size:22.5px!important;padding:0!important;pointer-events:auto;right:auto!important;bottom:auto!important}";
+    "#bt{position:fixed;right:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 10px);display:flex;flex-direction:row-reverse;align-items:flex-end;gap:6px;z-index:5;pointer-events:none}#bt button{position:static!important;width:clamp(56px,max(14vh,9vw),130px)!important;height:clamp(56px,max(14vh,9vw),130px)!important;min-height:0!important;border-radius:50%!important;font-size:clamp(14px,max(2.4vh,1.5vw),23px)!important;line-height:1.1!important;padding:0!important;pointer-events:auto;right:auto!important;bottom:auto!important}#bt #hit{width:clamp(84px,max(21vh,13vw),190px)!important;height:clamp(84px,max(21vh,13vw),190px)!important;font-size:clamp(20px,max(3.5vh,2.4vw),38px)!important}#bt button{opacity:.78}";  // a little see-through: the held tool shows under the buttons
   document.head.appendChild(st);
   const bt = document.createElement("div");
   bt.id = "bt";
@@ -557,6 +597,7 @@ function sparks(x, y, z, c, n) {
     });
   }
 }
+const HFW = new THREE.Color(1, 1, 1);
 function hitFx(f, kill) {
   f.m.traverse((o) => {
     if (o.isMesh && o.material && !Array.isArray(o.material)) {
@@ -565,12 +606,18 @@ function hitFx(f, kill) {
         o.userData.fm = 1;
         o.userData.e0 = o.material.emissive ? o.material.emissive.getHex() : 0;
       }
-      if (o.material.emissive) o.material.emissive.setHex(EBC[f.type] || 0xffa040);
-      if (!kill) o.material.emissive.multiplyScalar(0.45);
+      if (o.material.emissive) {
+        // bright hit flash: the enemy colour pushed toward white, over-driven (was a dim 45% tint)
+        o.material.emissive
+          .setHex(EBC[f.type] || 0xffa040)
+          .lerp(HFW, 0.25)
+          .multiplyScalar(kill ? 1.4 : 1.0);
+      }
     }
   });
-  f.fl = 0.16;
+  f.fl = 0.18;
   sparks(f.m.position.x, 1.1 * (f.m.scale.x || 1), f.m.position.z, EBC[f.type] || 0xffa040, kill ? 20 : 10);
+  juiceHit(f, kill); // damage number, and a small camera kick + buzz on a kill
 }
 function fxUpd(dt) {
   cam.updateMatrixWorld(true);
@@ -708,8 +755,19 @@ function shoot() {
   const t = GUN.cur,
     sh = t == "shotgun",
     rf = t == "rifle";
-  if (sh ? GUN.shells < 1 : rf ? GUN.rammo < 1 : GUN.ammo < 1) {
+  const emp = () => (sh ? GUN.shells < 1 : rf ? GUN.rammo < 1 : GUN.ammo < 1);
+  if (emp()) {
+    const aid = sh ? "shells" : rf ? "rammo" : "ammo",
+      ar = rec.find((q) => q.id == aid);
+    if (window.UNL[aid] && ar && armHave(ar.c)) {
+      ui();
+      const ab = $("craft").children[rec.indexOf(ar)];
+      if (ab) ab.onclick();
+    }
+  }
+  if (emp()) {
     cd = 0.35;
+    sfx("click");
     say("Click… out of " + (sh ? "shells" : "ammo") + ". Kill aliens to scavenge more.");
     return;
   }
@@ -718,6 +776,7 @@ function shoot() {
   else GUN.ammo--;
   cd = sh ? 0.9 : rf ? 0.11 : 0.35;
   swing = sh ? 0.25 : 0.08;
+  sfx(sh ? "shotgun" : rf ? "rifle" : "pistol");
   const fx = -Math.sin(yaw),
     fz = -Math.cos(yaw),
     R0 = sh ? 45 : rf ? 70 : 35;
@@ -735,6 +794,18 @@ function shoot() {
   hits.sort((a, b) => a.al - b.al);
   if (!sh) hits = hits.slice(0, 1);
   let reach = R0;
+  // people in the line of fire (25h-people.js): a single shot stops at whoever is nearer, a monster or a person;
+  // the shotgun kills people in its cone up to 24 m
+  {
+    const ph = pShot(fx, fz, R0, sh);
+    if (sh) {
+      for (const q of ph) if (q.al < 24) pKill(q.s, "gun");
+    } else if (ph.length && (!hits.length || ph[0].al < hits[0].al)) {
+      pKill(ph[0].s, "gun");
+      reach = ph[0].al;
+      hits = [];
+    }
+  }
   for (const { f, al } of hits) {
     const dm = sh ? (al < 15 ? 8 : al < 24 ? 5 : al < 35 ? 3 : 1) : rf ? (al < 40 ? 2 : 1) : al < 25 ? 2 : 1;
     f.hp -= dm;
@@ -797,7 +868,9 @@ function skinSurv(s) {
   if (!ks.length || s.skinned) return;
   s.skinned = 1;
   try {
-    const g = hum(ks[Math.floor(R() * ks.length)], 1.75, s.sit ? "sit" : "walk", s.sit ? 1 : 0.4);
+    const kk = ks[Math.floor(R() * ks.length)],
+      g = hum(kk, survH(s.m.position.x, s.m.position.z), s.sit ? "sit" : "walk", s.sit ? 1 : 0.4);
+    s.mk = kk;
     while (s.m.children.length) s.m.remove(s.m.children[0]);
     s.m.add(g);
     s.mx = g.userData.mx;
@@ -805,19 +878,20 @@ function skinSurv(s) {
     kerr = "surv: " + e.message;
   }
 }
-function sickSpawn(ch, rnd) {
+// later: optional list; each person is then added to it as a function to run on its own frame
+// (a person with a skeleton is an expensive copy: up to 4 at once froze a frame). Random values are drawn now
+function sickSpawn(ch, rnd, later) {
   if (REC) return;
   const x0 = ch.cx * CS,
     z0 = ch.cz * CS;
-  if (rnd() > 0.75) return;
-  const n = 1 + Math.floor(rnd() * 3);
+  if (rnd() > 0.1875) return; // a quarter of the original (halved again: was 0.375)
+  const nb = (1 + Math.floor(rnd() * 3)) * 1.5,
+    n = Math.floor(nb) + (rnd() < nb % 1 ? 1 : 0);
   for (let i = 0; i < n; i++) {
     const x = x0 + 4 + rnd() * (CS - 8),
       z = z0 + 4 + rnd() * (CS - 8);
     if (nearPoi(x, z) || (Math.abs(x) < 34 && Math.abs(z) < 34)) continue;
-    const m = human([0x6a8fd1, 0xd16a8f, 0xd1c46a, 0x8f6ad1, 0x7aa87a][Math.floor(rnd() * 5)], true);
-    m.position.set(x, 0, z);
-    scene.add(m);
+    const col = [0x6a8fd1, 0xd16a8f, 0xd1c46a, 0x8f6ad1, 0x7aa87a][Math.floor(rnd() * 5)];
     let sit = rnd() < 0.4;
     if (sit) {
       for (const o of obstacles)
@@ -836,8 +910,16 @@ function sickSpawn(ch, rnd) {
             break;
           }
     }
-    const s = { m, hx: x, hz: z, tx: x, tz: z, t: 0, eat: 0, c: ch.key, sit };
-    SURV.push(s);
-    skinSurv(s);
+    const mk = () => {
+      if (chunks.get(ch.key) !== ch) return; // the chunk was dropped before this person's turn
+      const m = human(col, true);
+      m.position.set(x, 0, z);
+      scene.add(m);
+      const s = { m, hx: x, hz: z, tx: x, tz: z, t: 0, eat: 0, c: ch.key, sit };
+      SURV.push(s);
+      skinSurv(s);
+    };
+    if (later) later.push(mk);
+    else mk();
   }
 }

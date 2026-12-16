@@ -1,0 +1,76 @@
+// ---- shader warm-up ----
+// The first time the GPU draws a new kind of material it has to build a program for it: on a phone 50-100 ms, a
+// visible hitch (seen in flight as new parks and districts came into view). Once all the models have loaded, every
+// model, a set of stand-ins for the materials the game makes itself (plain, vertex-coloured, two-sided, see-through,
+// textured) and a few far mockups are put in the scene for one ren.compile(), which builds all those programs at
+// once; then they are taken out again. Programs are shared by every material with the same settings.
+const SHW = { done: 0, ms: 0, n: 0 };
+function shWarm() {
+  if (SHW.done) return;
+  SHW.done = 1;
+  const t0 = performance.now(),
+    p0 = ren.info.programs ? ren.info.programs.length : 0,
+    g = new THREE.Group(),
+    src = [],
+    tmp = [];
+  try {
+    // the models themselves (moved in and back out: they are only the sources clones are made from)
+    for (const k in kmodels)
+      if (kmodels[k] && !kmodels[k].parent) {
+        src.push(kmodels[k]);
+        g.add(kmodels[k]);
+      }
+    // stand-ins for the game's own materials
+    const geo = new THREE.BoxGeometry(0.1, 0.1, 0.1),
+      vc = new THREE.BoxGeometry(0.1, 0.1, 0.1),
+      tx = new THREE.CanvasTexture(document.createElement("canvas"));
+    vc.setAttribute("color", new THREE.Float32BufferAttribute(new Array(vc.attributes.position.count * 3).fill(1), 3));
+    const put = (m, gg) => {
+      const o = new THREE.Mesh(gg || geo, m);
+      g.add(o);
+      tmp.push(m);
+    };
+    for (const side of [THREE.FrontSide, THREE.DoubleSide])
+      for (const tr of [false, true]) {
+        put(new THREE.MeshPhongMaterial({ flatShading: true, shininess: 0, side, transparent: tr }));
+        put(new THREE.MeshPhongMaterial({ flatShading: true, shininess: 0, side, transparent: tr, vertexColors: true }), vc);
+        put(new THREE.MeshPhongMaterial({ flatShading: true, shininess: 0, side, transparent: tr, map: tx }));
+        put(new THREE.MeshBasicMaterial({ side, transparent: tr }));
+        put(new THREE.MeshBasicMaterial({ side, transparent: tr, map: tx }));
+        put(new THREE.MeshLambertMaterial({ side, transparent: tr }));
+        put(new THREE.MeshLambertMaterial({ side, transparent: tr, vertexColors: true }), vc);
+      }
+    // far mockups of a few kinds of places (what the plane shows from afar)
+    const kinds = new Set();
+    for (const p of POIS) {
+      const kd = /^vil/.test(p.id) ? "vil" : /^park/.test(p.id) ? "park" : p.id;
+      if (kinds.has(kd) || kinds.size >= 6) continue;
+      try {
+        const f = poiFar(p);
+        if (f) {
+          kinds.add(kd);
+          g.add(f);
+          f.traverse((o) => {
+            if (o.isMesh) tmp.push(o.material, o.geometry);
+          });
+        }
+      } catch (e) {}
+    }
+    scene.add(g);
+    ren.compile(scene, cam);
+    scene.remove(g);
+    for (const s of src) g.remove(s);
+    // the materials stay referenced: three.js drops a program when the last material using it is disposed, which
+    // would throw the warm-up away. Only the stand-in geometries are freed
+    SHW.keep = tmp.filter((r) => r && r.isMaterial);
+    for (const r of tmp) if (r && r.isBufferGeometry) r.dispose();
+    geo.dispose();
+    vc.dispose();
+  } catch (e) {
+    (window.ERRL = window.ERRL || []).push("shader warm-up: " + e.message);
+    if (g.parent) scene.remove(g);
+    for (const s of src) if (s.parent === g) g.remove(s);
+  }
+  SHW.ms = performance.now() - t0;
+  SHW.n = (ren.info.programs ? ren.info.programs.length : 0) - p0;
+}

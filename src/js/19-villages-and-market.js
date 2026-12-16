@@ -1,16 +1,20 @@
 // ---- villages every ~1 km on a road lattice + supermarket 2 km from the centre ----
 const VSET = new Set();
-function buildVillage(g, i, j, ax) {
+// the layout of a village (also used by its far mockup, so both match)
+function vilDesc(i, j, ax) {
   ax = ax || "x";
-  const seed = ((i * 73856093) ^ (j * 19349663) ^ (ax == "z" ? 0x5bd1e995 : 0)) >>> 0;
-  buildTown(g, {
+  return {
     axis: ax,
-    seed,
+    seed: ((i * 73856093) ^ (j * 19349663) ^ (ax == "z" ? 0x5bd1e995 : 0)) >>> 0,
     models: ["sub-a", "sub-c", "sub-g", "sub-h", "sub-k", "sub-a"],
     noWeap: 1,
     slots: [-32, -16, 0, 16, 32],
     decor: [-40, 40],
-  });
+  };
+}
+function buildVillage(g, i, j, ax) {
+  ax = ax || "x";
+  buildTown(g, vilDesc(i, j, ax));
   for (const [x, z] of [
     [-24, 12],
     [24, 12],
@@ -22,6 +26,7 @@ function buildVillage(g, i, j, ax) {
         const o = PF.lamp();
         o.position.set(ax == "z" ? z : x, 0, ax == "z" ? x : z);
         g.add(o);
+        ob(g, o.position.x, o.position.z, 0.35, g.userData.id); // cars and the hero bump into it
       })();
 }
 function villageEnsure2(px, pz) {
@@ -45,6 +50,7 @@ function villageEnsure2(px, pz) {
         r: 60,
         vil: 1,
         vg: 1,
+        td: vilDesc(a + 7, b + 7, "z"),
         build: (g) => buildVillage(g, a + 7, b + 7, "z"),
       });
       cleanArea(x, z, 62);
@@ -72,6 +78,7 @@ function villageEnsure(px, pz) {
         r: 60,
         vil: 1,
         vg: 1,
+        td: vilDesc(a, b),
         build: (g) => buildVillage(g, a, b),
       });
       cleanArea(x, z, 62);
@@ -92,16 +99,23 @@ function signTex(txt, w, h2, bg, fg) {
   const t = new THREE.CanvasTexture(c);
   return t;
 }
-function buildMarket(g) {
-  const id = "market",
-    O = (x, z, r) => ob(g, x, z, r, id),
+function buildMarket(g0) {
+  // the entrance, sign and car park face north (-z); everything visual lives in group h turned 180 deg,
+  // obstacles, cars and the entrance pad use mirrored coordinates
+  const h = new THREE.Group(),
+    g = h,
+    id = "market",
+    O = (x, z, r) => ob(g0, -x, -z, r, id),
     t = (TP.market = TP.market || {});
+  h.rotation.y = Math.PI;
+  g0.add(h);
   const W = 36,
     D = 22,
-    HT = 8.5;
+    HT = 17;
   let shell = null;
-  if (kmodels["com-c"]) {
-    const c = kmodels["com-c"].clone(true);
+  if (kmodels["com-k"]) {
+    const c = kmodels["com-k"].clone(true);
+    comVar(c, 0, 0, true); // Variation A colours
     c.updateMatrixWorld(true);
     const b = new THREE.Box3().setFromObject(c),
       sz = b.getSize(new THREE.Vector3()),
@@ -111,15 +125,14 @@ function buildMarket(g) {
     w.add(c);
     w.scale.set(W / Math.max(sz.x, 0.01), HT / Math.max(sz.y, 0.01), D / Math.max(sz.z, 0.01));
     g.add(w);
+    w.rotation.y = Math.PI; // the building model itself is turned 180 deg
     shell = w;
   }
   if (!shell) A(g, Bx(W, HT, D), 0xe9e4d6, 0, HT / 2, 0);
   A(g, Bx(W + 1, 0.8, D + 1), 0x2f6f4a, 0, HT + 0.4, 0);
-  for (let x = -W / 2; x <= W / 2; x += 4) {
-    O(x, -D / 2, 2.4);
-    O(x, D / 2, 2.4);
-  }
-  for (let z = -D / 2; z <= D / 2; z += 4) {
+  // walls on three sides; the whole front (entrance) wall is the entrance zone, so it has no obstacles
+  for (let x = -W / 2; x <= W / 2; x += 4) O(x, -D / 2, 2.4);
+  for (let z = -D / 2 + 4; z <= D / 2; z += 4) {
     O(-W / 2, z, 2.4);
     O(W / 2, z, 2.4);
   }
@@ -128,26 +141,48 @@ function buildMarket(g) {
     new THREE.PlaneGeometry(26, 4),
     new THREE.MeshBasicMaterial({ map: signTex("SUPERMARKET", 512, 80, "#d1292f", "#ffffff") }),
   );
-  sg.position.set(0, HT + 2.8, D / 2 + 0.4);
+  // the sign stays on the south side (towards the road); in group h that is -z
+  sg.position.set(0, HT + 2.8, -(D / 2 + 0.4));
+  sg.rotation.y = Math.PI;
   g.add(sg);
-  A(g, Bx(27, 4.4, 0.4), 0x2a2d33, 0, HT + 2.8, D / 2 + 0.15);
-  A(g, Bx(48, 0.05, 20), 0x3a3a42, 0, 0.03, D / 2 + 13);
+  A(g, Bx(27, 4.4, 0.4), 0x2a2d33, 0, HT + 2.8, -(D / 2 + 0.15));
+  // car park (in front of the entrance)
+  // 52 m wide, from the access road tiles (x=-28) to x=+24, so nothing overlaps the road tiles
+  A(g, Bx(52, 0.05, 20), 0x3b3b42, 2, 0.03, D / 2 + 13);
+  // access road: the same Kenney road tiles as every other road; leaves the main road (edge at z=+32) and runs
+  // along the west side to the car park
+  let tp = tilePick([1, 0, 1, 0]);
+  if (tp && !kmodels[tp[0]]) tp = null;
+  if (tp) {
+    for (let z = 24; z >= -24; z -= 16) {
+      const c = tileCell(tp[0], tp[1]);
+      c.position.set(-36, 0.01, z);
+      g0.add(c);
+    }
+  } else {
+    A(g0, Bx(10, 0.05, 66), 0x3b3b42, -36, 0.035, 0);
+    A(g0, Bx(10, 0.05, 4), 0x3b3b42, -36, 0.03, 33);
+  }
   for (let k = -3; k <= 3; k++) A(g, Bx(0.25, 0.06, 6), 0xf4f4f4, k * 6, 0.07, D / 2 + 13);
+  // cars stand in the far part of the car park, so the strip in front of the entrance and around the building stays free
   [
-    [-15, D / 2 + 9, 0],
-    [-5, D / 2 + 9, Math.PI],
-    [9, D / 2 + 7, 0.15],
-    [17, D / 2 + 11, Math.PI],
-  ].forEach(([x, z, yw], n) => carAt(g, CNAMES[(n * 3 + 2) % CNAMES.length], x, z, yw + Math.PI / 2));
+    [-15, D / 2 + 16, 0],
+    [-5, D / 2 + 19, Math.PI],
+    [9, D / 2 + 16.5, 0.15],
+    [17, D / 2 + 20, Math.PI],
+  ].forEach(([x, z, yw], n) => carAt(g0, CNAMES[(n * 3 + 2) % CNAMES.length], -x, -z, yw + Math.PI / 2 + Math.PI));
   for (const x of [-23, 23])
     PF.lamp &&
       (() => {
         const o = PF.lamp();
         o.position.set(x, 0, D / 2 + 6);
         g.add(o);
+        O(x, D / 2 + 6, 0.35); // mirrored like the other market obstacles
       })();
-  t.out = rectPad(mkPad(g, 0, D / 2 + 4.2), "z", 0, D / 2 + 0.1, W, 1.6);
-  t.out.userData.oy = Math.PI;
+  t.out = rectPad(mkPad(g0, 0, -(D / 2 + 4.2)), "z", 0, -(D / 2 + 0.1), W + 2, -1.6);
+  // footprint: the drone and the aliens stay out of the building (the hero walks onto the entrance pad first)
+  if (typeof FPR != "undefined") FPR.push({ g: g0, lx: 0, lz: 0, hx: W / 2, hz: D / 2, id, nh: 1 });
+  t.out.userData.oy = 0;
 }
 const MKIN = [18, 12];
 function buildMarketIn(g) {
@@ -192,6 +227,7 @@ function buildMarketIn(g) {
     g.add(m);
     MEDS.push({ m, k, x: g.position.x + p[0], z: g.position.z + p[1], t: n });
   });
+  mkCube(g, 0, 0, 0, "energy", 0xffe14a);
   doorGlass(g, "marketin", "z", -12);
   (TP.market = TP.market || {}).in = rectPad(mkPad(g, 0, -9.4), "z", 0, -11.7, 36, 1.6);
 }
@@ -339,13 +375,16 @@ function buildTileDemo(g) {
   }
 }
 const POIS = [
-  { id: "tiledemo", x: -1000, z: 62, r: 80, build: buildTileDemo },
-  { id: "market", x: 2000, z: -40, r: 34, vil: 1, build: buildMarket },
-  { id: "marketin", x: 2000, z: -110, r: 34, vil: 1, build: buildMarketIn },
+  // { id: "tiledemo", x: -1000, z: 62, r: 80, build: buildTileDemo }, // model samples by the cryo center: disabled
+  { id: "market", x: 2000, z: -40, r: 50, vil: 1, build: buildMarket },
+  { id: "marketin", x: 2000, z: -300, r: 34, vil: 1, build: buildMarketIn },
   ...PARKS.map((p, i) => ({ id: p[0], x: p[1], z: p[2], r: 58, build: (g) => buildPark(g, p[0], p[3], i) })),
   { id: "plane", x: PLANE.x, z: PLANE.z, r: 14, build: buildPlane },
   { id: "ship", x: SHIP.x, z: SHIP.z, r: 46, build: buildShip },
   { id: "lisne", x: LISNE.x, z: LISNE.z, r: 120, vil: 1, build: buildLisne },
+  { id: "base", x: -400, z: -5040, r: 60, build: buildBase },
+  { id: "hq", x: -385, z: -5070, r: 20, build: (g) => buildExt(g, "hq") },
+  { id: "hqin", x: -400, z: -5200, r: 30, build: buildBaseIn },
   { id: "housein", x: 3000, z: 3000, r: 24, build: buildHouseIn },
   { id: "farm1", x: -330, z: -300, r: 28, build: (g) => buildFarm(g, "farm1") },
   { id: "farm2", x: 150, z: -260, r: 28, build: (g) => buildFarm(g, "farm2") },
@@ -385,6 +424,7 @@ var NESTS = [
     },
   ],
   BOSSES = [],
+  PENDB = {}, // saved state of living monsters (nest id -> {h,x,z}), applied when the monster hatches
   CHAIN = false,
   CRS = { on: false, ppl: 1000 };
 (function () {
@@ -414,21 +454,27 @@ var NESTS = [
       }
     } catch (e) {}
     NESTS.push({ id, x, z, alive: true, hatched: false, core: null, boss: null, bm: null, bt: 0 });
-    POIS.push({ id, x, z, r: 40, build: (g) => buildNest(g, id) });
+    POIS.push({ id, x, z, r: 60, build: (g) => buildNest(g, id) });
   }
 })();
 function buildNest(g, id) {
   const n = NESTS.find((q) => q.id == id);
   if (!n) return;
   if (!n.alive) {
-    A(g, Cy(30, 32, 0.4, 18), 0x1c1a20, 0, 0.2, 0);
+    nestRuins(g, 1.6);
     return;
   }
-  n.core = domeNest(g, id);
+  n.core = domeNest(g, id, 1.6, 1.8);
   n.core.visible = !n.hatched;
 }
 function nestFree() {
   return NESTS.filter((n) => n.alive && !n.hatched);
+}
+// boss number for the objective line: monsters hatched so far / monsters that will come in total
+function bossNo() {
+  const tot = NESTS.filter((n) => n.hatched || n.alive).length,
+    idx = NESTS.filter((n) => n.hatched).length;
+  return tot > 1 && idx > 0 ? " " + idx + "/" + tot : "";
 }
 function nearestBoss() {
   let b = null,
@@ -450,7 +496,7 @@ function bossNear() {
 function nearNestBomb() {
   if (!(gear.bomb > 0) || DRIVE || FLYING) return null;
   for (const n of NESTS)
-    if (n.alive && !n.hatched && !n.bm && Math.hypot(pl.position.x - n.x, pl.position.z - n.z) < 16) return n;
+    if (n.alive && (!n.hatched || n.done || Q.s == 17 || (Q.s == 16 && nestEmpty(n))) && !n.bm && Math.hypot(pl.position.x - n.x, pl.position.z - n.z) < 16) return n;
   return null;
 }
 function nestPlant() {
@@ -497,7 +543,7 @@ function cloakUpd(dt) {
   const b = document.getElementById("hd");
   if (b) {
     b.style.display = (gear.cloak > 0 || CLK > 0) && !INSIDE && !DRIVE && !FLYING ? "block" : "none";
-    const t = CLK > 0 ? "" + Math.ceil(CLK) : "Hide";
+    const t = CLK > 0 ? "" + Math.ceil(CLK) : "Hide x" + (gear.cloak || 0);
     if (b._t !== t) {
       b._t = t;
       b.textContent = t;
@@ -511,7 +557,7 @@ function crBanner(t) {
     e = document.createElement("div");
     e.id = "crt";
     e.style.cssText =
-      "position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 70px);transform:translateX(-50%);z-index:7;background:rgba(150,20,30,.88);color:#fff;font:700 20px sans-serif;padding:6px 16px;border-radius:12px;display:none;pointer-events:none;white-space:nowrap;text-align:center";
+      "position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 6px);transform:translateX(-50%);z-index:7;background:rgba(150,20,30,.88);color:#fff;font:700 20px sans-serif;padding:6px 16px;border-radius:12px;display:none;pointer-events:none;white-space:nowrap;text-align:center";
     document.body.appendChild(e);
   }
   if (t) {
@@ -522,6 +568,8 @@ function crBanner(t) {
 function spawnBoss(n) {
   if (!n || n.hatched || !n.alive) return;
   n.hatched = true;
+  // the monster is huge: the nest walls open up so it can walk out
+  arrDrop(obstacles, (b) => b.c == "poi:" + n.id);
   addFoe();
   const f = foes[foes.length - 1];
   assignType(f, foes.length - 1);
@@ -530,29 +578,31 @@ function spawnBoss(n) {
   bossSkin(f.m);
   f.boss = 1;
   f.type = "crawler";
-  f.hp = f.maxhp = 500;
-  f.spd = 3.6;
-  f.dmg = 3;
+  f.hp = f.maxhp = 700;
+  f.spd = 5.4;
+  f.dmg = 15; // boss abilities hit 5x harder (was 3)
   f.agro = 900;
   f.reach = 4.2;
   f.hold = 0;
-  f.bsc = 5.4;
+  f.bsc = 3; // twice as tall and twice as wide as a normal monster (base scale 1.5)
   f.m.scale.setScalar(f.bsc);
   f.abT = 5;
   f.dead = 0;
   f.m.visible = !FLYING;
   f.m.position.set(n.x, 0, n.z);
-  {
-    const g0 = f.m.children[0];
-    bossEyes(g0 && g0.children[0]);
+  const sv = PENDB[n.id];
+  if (sv) {
+    f.hp = Math.max(1, Math.min(f.maxhp, sv.h));
+    f.m.position.set(sv.x, 0, sv.z);
+    delete PENDB[n.id];
   }
+  bossEyes(f);
   f.nest = n;
   n.boss = f;
   BOSSES.push(f);
   WAR.boss = WAR.boss || f;
   if (n.core) n.core.visible = false;
   boom(n.x, n.z, 0x3a5aff, 3);
-  if (!window.UNL.rocket) unlock("rocket", "Rocket launcher");
 }
 function nestBoom(n) {
   if (n.bm) {
@@ -562,6 +612,7 @@ function nestBoom(n) {
   n.alive = false;
   if (n.core) n.core.visible = false;
   boom(n.x, n.z, 0xffa21c, 11);
+  podsDie(n); // people still in its capsules die with it and count as killed (25h-people.js)
   for (let i = 0; i < 10; i++)
     setTimeout(
       () =>
@@ -576,8 +627,30 @@ function nestBoom(n) {
     );
   bombHurt(n.x, n.z);
   const pg = POIS.find((q) => q.id == n.id);
-  if (pg && pg.g) A(pg.g, Cy(10, 12, 0.3, 14), 0x15131a, 0, 0.2, 0);
+  if (pg && pg.g) {
+    // the walls and the roof come down: the nest is rebuilt as ruins, its walls no longer block the way
+    while (pg.g.children.length) pg.g.remove(pg.g.children[0]);
+    arrDrop(obstacles, (b) => b.c == "poi:" + n.id);
+    nestRuins(pg.g, n.id == "ship" ? 1 : 1.6);
+    pg.g.traverse((o) => o.updateMatrix());
+    pg.g.updateMatrixWorld(true);
+  }
+  if (pg && pg.fp) {
+    // the far mockup (flight) is made again: now a crater
+    if (pg.fp.parent) pg.fp.parent.remove(pg.fp);
+    pg.fp = undefined;
+  }
+  if (Q.s == 16 || Q.s == 17) {
+    // endgame: no drone, no new monsters; the last nest destroyed wins the game (a nest whose people are all
+    // free may already be blown up while others still hold captives; it counts for the next task)
+    nestsCheck();
+    try {
+      saveGame();
+    } catch (e) {}
+    return;
+  }
   RV.on = 1;
+  RV.lv = 0;
   RV.t = 0;
   RV.h = 0;
   RV.life = 0;
@@ -588,12 +661,18 @@ function nestBoom(n) {
   }
   const nx = nestFree();
   if (nx.length) {
-    say("The nest is destroyed! Monsters burst out of the other nests and are killing people!");
+    say(
+      Q.s >= 7
+        ? "The nest is destroyed! Monsters burst out of the other nests. Kill them!"
+        : "The nest is destroyed! Monsters burst out of the other nests and are killing people!",
+    );
     for (const q of nx) spawnBoss(q);
     setTimeout(
       () =>
         say(
-          "Kill them before 1000 people die. The rocket launcher (100 crystals) kills a monster in one hit",
+          Q.s >= 7
+            ? "The rocket launcher hits the monster hard"
+            : "Kill them before 1000 people die. The rocket launcher hits the monster hard",
         ),
       3500,
     );
@@ -620,7 +699,8 @@ function nestUpd(dt) {
     return;
   }
   CRS.on = true;
-  if (DYING || Q.s >= 16) {
+  if (DYING || Q.s >= 7) {
+    // after the vaccine everybody is indoors: nobody dies on the street, no red counter, just kill the monster
     crBanner("");
     return;
   }
@@ -644,7 +724,7 @@ function nestUpd(dt) {
     die();
   }
 }
-var ZN = { w: 0, t: 0, m: null, ph: 0, fire: 10 };
+var ZN = { w: 0, t: 0, m: null, ph: 0, fire: 10, cool: 0 };
 function zoneKill() {
   if (ZN.m) {
     scene.remove(ZN.m);
@@ -656,7 +736,7 @@ function zoneKill() {
 }
 function zoneUpd(dt) {
   const sp = POIS.find((q) => q.id == "ship2");
-  if (!sp || sp.dead || DYING || FLYING || inInt(pl.position.x, pl.position.z)) {
+  if (!sp || sp.dead || Q.s >= 14 || DYING || FLYING) {
     zoneKill();
     ZN.w = 0;
     return;
@@ -664,8 +744,29 @@ function zoneUpd(dt) {
   const X = DRIVE && VAN ? VAN.x : pl.position.x,
     Z = DRIVE && VAN ? VAN.z : pl.position.z,
     d = Math.hypot(X - 4000, Z + 40),
+    ind = drIndoor(),
     prot = cloakOn();
-  if (d >= 1000 || prot) {
+  // indoors, under the cloak or out of the zone: a drone that is here flies away (seen from outside), then is gone.
+  // Lost indoors, it stays away 30 s of the hero's time outside (it used to come straight back on leaving the house)
+  if (ZN.m && (ind || prot || d >= 1000)) {
+    if (ind && !ZN.lv) ZN.cool = 30;
+    ZN.lv = 1;
+  }
+  if (!ind && ZN.cool > 0) ZN.cool -= dt;
+  if (ZN.lv) {
+    drBanner("");
+    if (ZN.m) lzOff(ZN.m);
+    if (!ZN.m || drAway(ZN.m, dt)) {
+      ZN.lv = 0;
+      zoneKill();
+    }
+    return;
+  }
+  if (ind) {
+    ZN.w = 0;
+    return;
+  }
+  if (d >= 1000 || prot || ZN.cool > 0) {
     zoneKill();
     if (d < 1700 && d >= 1000 && !ZN.w) {
       ZN.w = 1;
@@ -704,17 +805,16 @@ function zoneUpd(dt) {
     }
     return;
   }
-  const k = Math.min(1, dt * 1.6);
-  m.position.x += (X - m.position.x) * k;
-  m.position.z += (Z - m.position.z) * k;
-  m.position.y += (7 - m.position.y) * k;
-  m.rotation.y = Math.atan2(X - m.position.x, Z - m.position.z);
+  ZN.t += dt;
+  drView(m, ZN.t, dt); // in front of the hero, always in view
   ZN.fire -= dt;
   drBanner("DRONE LASER IN " + Math.max(0, Math.ceil(ZN.fire)) + " s");
+  if (ZN.fire <= LZ.CHARGE && ZN.fire > 0) lzAim(m, 1 - ZN.fire / LZ.CHARGE);
   if (ZN.fire <= 0) {
     ZN.fire = 10;
-    sparks(X, pl.position.y + 1, Z, 0xffffff, 12);
-    if (!dSh()) ((hp -= 100), (bleed = true));
+    const sh = dSh();
+    if (!sh) ((hp -= 100), (bleed = true));
+    lzFire(m, !sh);
     DIEBY = "drone";
     DIET = T;
     try {
@@ -740,16 +840,25 @@ function rvUpd(dt) {
   }
   const X = DRIVE && VAN ? VAN.x : pl.position.x,
     Z = DRIVE && VAN ? VAN.z : pl.position.z,
-    hid = inInt(pl.position.x, pl.position.z);
+    hid = drIndoor();
   RV.life += dt;
-  if (hid || FLYING) {
-    RV.h += dt;
-    if (RV.h > 2.5) {
-      if (RV.m) say("The drone lost you and flew away");
+  // hidden indoors (or flying): it flies away at once from where it is; not here yet: it does not come at all
+  if ((hid || FLYING) && !RV.lv) {
+    if (!RV.m) {
       rvEnd();
       return;
     }
-  } else RV.h = 0;
+    RV.lv = 1;
+    say("The drone lost you and flew away");
+  }
+  if (RV.lv) {
+    if (RV.m) lzOff(RV.m);
+    if (!RV.m || drAway(RV.m, dt)) {
+      RV.lv = 0;
+      rvEnd();
+    }
+    return;
+  }
   if (RV.life > 120) {
     rvEnd();
     return;
@@ -764,18 +873,16 @@ function rvUpd(dt) {
     RV.f = -1;
     say("An alien drone is hunting you! Hide indoors to lose it");
   }
-  const m = RV.m,
-    k = Math.min(1, dt * 1.8);
+  const m = RV.m;
   if (!hid && !FLYING) {
-    m.position.x += (X - m.position.x) * k;
-    m.position.z += (Z - m.position.z) * k;
-    m.position.y += (7 - m.position.y) * k;
-    m.rotation.y = Math.atan2(X - m.position.x, Z - m.position.z);
+    drView(m, RV.life, dt); // in front of the hero, always in view
     RV.f += dt;
+    if (RV.f >= 2 - LZ.CHARGE && RV.f < 2) lzAim(m, (RV.f - (2 - LZ.CHARGE)) / LZ.CHARGE);
     if (RV.f >= 2) {
       RV.f = -8;
-      sparks(X, pl.position.y + 1, Z, 0xffffff, 12);
-      if (!dSh()) ((hp -= 100), (bleed = true));
+      const sh = dSh();
+      if (!sh) ((hp -= 100), (bleed = true));
+      lzFire(m, !sh);
       DIEBY = "drone";
       DIET = T;
       try {
@@ -819,6 +926,10 @@ const SH2 = {
 };
 let SH2L = null;
 function buildShip2(g) {
+  if (Q.s >= 14) {
+    buildShipRuin(g);
+    return;
+  }
   const bin = (x) => {
       const r = atob(x),
         u = new Uint8Array(r.length);
@@ -859,7 +970,7 @@ function nestHit() {
   if (rocketHit()) return true;
   if (nestPlant()) return true;
   if (Q.s != 12 || Math.hypot(pl.position.x - 4000, pl.position.z + 40) > 42) return false;
-  if (!gear.bomb || !cloakOn()) return false;
+  if (!gear.bomb) return false; // the cloak only helps you get there, it is not needed to plant
   cd = 0.5;
   swing = 1;
   Q.s = 13;
@@ -900,31 +1011,32 @@ function shipBoom() {
   }, 80);
   setTimeout(() => fl.remove(), 2800);
   const sp = POIS.find((q) => q.id == "ship2");
-  sp.dead = 1;
+  sp.ruinS = 1;
+  SH2L = null;
   if (sp.g) {
     scene.remove(sp.g);
     sp.g = null;
-    for (let i = obstacles.length - 1; i >= 0; i--) if (obstacles[i].c == "poi:ship2") obstacles.splice(i, 1);
+  }
+  for (let i = obstacles.length - 1; i >= 0; i--) if (obstacles[i].c == "poi:ship2") obstacles.splice(i, 1);
+  if (sp.fp) {
+    if (sp.fp.parent) sp.fp.parent.remove(sp.fp);
+    sp.fp = undefined;
   }
   if (BOMBM) {
     scene.remove(BOMBM);
     BOMBM = null;
   }
-  const ru = G();
+}
+function buildShipRuin(ru) {
+  const h = (i) => {
+    const v = Math.sin(i * 12.9898 + 4.1) * 43758.5453;
+    return v - Math.floor(v);
+  };
   A(ru, Cy(30, 32, 0.4, 18), 0x1c1a20, 0, 0.2, 0);
   for (let i = 0; i < 14; i++) {
     const a = (i / 14) * 6.283,
       r = 14 + (i % 3) * 5;
-    const b = A(
-      ru,
-      Bx(4 + Math.random() * 3, 2 + Math.random() * 3, 1.2),
-      0x2f2a38,
-      Math.cos(a) * r,
-      1,
-      Math.sin(a) * r,
-    );
-    b.rotation.set(Math.random() * 0.5, Math.random() * 6, Math.random() * 0.5);
+    const b = A(ru, Bx(4 + h(i) * 3, 2 + h(i + 20) * 3, 1.2), 0x2f2a38, Math.cos(a) * r, 1, Math.sin(a) * r);
+    b.rotation.set(h(i + 40) * 0.5, h(i + 60) * 6, h(i + 80) * 0.5);
   }
-  ru.position.set(4000, 0, -40);
-  scene.add(ru);
 }

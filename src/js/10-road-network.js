@@ -170,12 +170,13 @@ function inPoi(x, z) {
   for (const p of POIS) if (Math.hypot(x - p.x, z - p.z) < p.r) return true;
   return (Math.abs(x) < 34 && Math.abs(z) < 34) || riverDist(x, z) < RHW + 8;
 }
+// road tiles: Kenney City Kit Roads (1 x 1 model, textured); masks = open sides [N, E, S, W] of the model as it is
 const TK = [
-  ["tile-s", [0, 1, 0, 1]],
-  ["tile-b", [1, 1, 0, 0]],
-  ["tile-t", [1, 1, 1, 0]],
-  ["tile-x", [1, 1, 1, 1]],
-  ["tile-e", [0, 1, 0, 0]],
+  ["rd-s", [0, 1, 0, 1]],
+  ["rd-b", [0, 0, 1, 1]],
+  ["rd-t", [0, 1, 1, 1]],
+  ["rd-x", [1, 1, 1, 1]],
+  ["rd-e", [0, 1, 0, 0]],
 ];
 const DIRS = [
   [0, -1],
@@ -219,7 +220,34 @@ const PHG = new THREE.BoxGeometry(RC, 0.08, RC),
     q.polygonOffsetUnits = -6;
     return q;
   })();
+// in flight the road tiles are drawn with the far road mockup's material (FRM), so near and far roads have one colour
+function roadFlyMat(o, on) {
+  o.traverse((m) => {
+    if (!m.isMesh) return;
+    if (on) {
+      if (m.material !== FRM) {
+        m.userData.om = m.material;
+        m.material = FRM;
+      }
+    } else if (m.userData.om) {
+      m.material = m.userData.om;
+      m.userData.om = null;
+    }
+  });
+}
 function tileCell(n, th) {
+  if (n.startsWith("rd-")) {
+    const sg = new THREE.Group(),
+      md = kmodels[n].clone(true);
+    if (FLYING) roadFlyMat(md, true);
+    sg.add(md);
+    sg.scale.set(RC, 1, RC);
+    const c = new THREE.Group();
+    c.add(sg);
+    c.rotation.y = th;
+    c.position.y = 0.01;
+    return c;
+  }
   const inner = new THREE.Group();
   inner.add(kmodels[n].clone(true));
   inner.position.set(-1.5, 0, 1.5);

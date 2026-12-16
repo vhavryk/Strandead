@@ -44,16 +44,28 @@ function buildPark(g, id, dz, k) {
     },
     pad = (w, d, x, z, c) => FP(A(g, Bx(w, 0.06, d), c, x, 0.03, z)),
     pu = (n, x, z, ry, r) => {
-      const o = PF[n]();
-      o.position.set(x, 0, z);
-      o.rotation.y = ry || 0;
-      if (n != "fountain" && n != "pond" && n != "gazebo") {
-        o.userData.small = 1;
-        if (FLYING) o.visible = false;
+      const tree = n == "pine" || n == "oak" || n == "birch",
+        small = n != "fountain" && n != "pond" && n != "gazebo" && !tree, // trees stay visible in the car (they block it)
+        mk = () => {
+          const o = PF[n]();
+          o.position.set(x, 0, z);
+          o.rotation.y = ry || 0;
+          if (small) {
+            o.userData.small = 1;
+            if (FLYING || SMH) o.visible = false;
+          }
+          g.add(o);
+          return o;
+        };
+      if (small && (FLYING || SMH)) {
+        // hidden in the car and the plane: made when the small decor shows again (ypFlush); collision now
+        ypLater(g, mk);
+        if (r) ob(g, x, z, r, id);
+        return;
       }
-      g.add(o);
+      const o = mk();
       if (r) ob(g, x, z, r, id);
-      if (n == "pine" || n == "oak" || n == "birch") {
+      if (tree) {
         const nd = {
           m: o,
           type: "wood",
@@ -152,15 +164,19 @@ function buildPark(g, id, dz, k) {
       let bad = false;
       for (let a = -7; a <= 7 && !bad; a += 7)
         for (let b = -7; b <= 7; b += 7)
-          if (onRoad(wx + a, wz + b)) {
+          if (onRoad(wx + a, wz + b) || inWater(wx + a * 1.4, wz + b * 1.4)) { // no houses on roads or in the river
             bad = true;
             break;
           }
       if (bad) continue;
       const nm = HM[Math.floor(hr() * HM.length)];
       {
-        const inf = bld(g, nm, lx, lz, [-sx, -sz], 12);
-        if (inf) mkHouseEnt(g, {}, g.userData.id, sx * 2 + sz, t, lx, lz, [-sx, -sz], inf);
+        const kb = szH(gx + lx, gz + lz),
+          sh = (kb - 1) * 12 * 0.35,
+          lx2 = lx + sx * sh,
+          lz2 = lz + sz * sh,
+          inf = bld(g, nm, lx2, lz2, [-sx, -sz], 12 * kb);
+        if (inf) mkHouseEnt(g, {}, g.userData.id, sx * 2 + sz, t, lx2, lz2, [-sx, -sz], inf);
       }
       if (hr() < 0.5) {
         const cn = CNAMES[Math.floor(hr() * CNAMES.length)];

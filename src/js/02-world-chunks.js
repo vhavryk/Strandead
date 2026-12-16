@@ -15,11 +15,22 @@ function rng(a) {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
+// deterministic size factor 0.5..1.5 from a position, so the world stays the same between runs
+function szk(x, z) {
+  const v = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453;
+  return 0.5 + (v - Math.floor(v));
+}
+function sizeNode(n) {
+  const k = szk(n.x, n.z);
+  n.bs = k;
+  n.m.scale.setScalar(k);
+  for (const o of obstacles) if (o.n === n) o.r *= k;
+}
 function kskin(n) {
   let nm;
   if (n.type == "wood") {
     nm = pickTree(n.x, n.z);
-  } else nm = n.type == "stone" ? (R() < 0.5 ? "rocks" : "stones") : "jewel";
+  } else nm = n.type == "stone" ? (R() < 0.5 ? "rocks" : "rocks") : "jewel"; // only the boulders (the flat "stones" pile is not used); R() kept so the random sequence stays the same
   if (!kmodels[nm]) return;
   while (n.m.children.length) n.m.remove(n.m.children[0]);
   const mo = kc(nm, n.type == "wood" ? TW(nm) : n.type == "stone" ? 2.2 : 1.6);
@@ -166,6 +177,7 @@ function treeNodeFor(o, ch) {
   const n = { m: wr, type: "wood", hp: 3, max: 3, x, z, t: 0, gain: 2, c: ch.key };
   nodes.push(n);
   obstacles.push({ x, z, r: 0.7, n, c: ch.key });
+  sizeNode(n);
   const i = ch.objs.indexOf(o);
   if (i >= 0) ch.objs.splice(i, 1);
 }
@@ -175,30 +187,45 @@ function deco(ch) {
   const r = rng(ch.seed ^ 0x9e3779b9),
     x0 = ch.cx * CS,
     z0 = ch.cz * CS;
-  const put = (n, w) => {
+  // in the car the small decor is hidden: it is only noted (same random sequence) and made by decoFlush later
+  const later = !!SMH,
+    mk = (n, x, z, ry, w) => {
+      const o = kput(n, x, z, ry, w);
+      if (o) {
+        if (n == "grass") tintObj(o, x, z);
+        if (SMH) o.visible = false;
+        ch.objs.push(o);
+      }
+      return o;
+    };
+  const put = (n, w, big) => {
     const x = x0 + r() * CS,
-      z = z0 + r() * CS;
+      z = z0 + r() * CS,
+      szf = n == "flowers" || n == "flowers-tall" || n == "mushrooms" ? szk(x, z) : 1;
     if (
       (Math.abs(x) < 34 && Math.abs(z) < 34) ||
       nearPoi(x, z) ||
       SURV.some((q) => q.sit && Math.abs(q.hx - x) < 3.5 && Math.abs(q.hz - z) < 3.5) ||
-      nearRoad(x, z, Math.max(2.2, (w || 1) * 0.5 + 1.4))
+      nearRoad(x, z, Math.max(2.2, (w || 1) * szf * 0.5 + 1.4))
     )
       return;
-    const o = kput(n, x, z, r() * 6, w);
-    if (o) {
-      if (n == "grass") tintObj(o, x, z);
-      ch.objs.push(o);
+    const ry = r() * 6;
+    if (big) return kput(n, x, z, ry, w * szf); // a big tree: not small decor, never hidden in the car
+    if (later) {
+      (ch.dq || (ch.dq = [])).push([n, x, z, ry, w * szf]);
+      return;
     }
-    return o;
+    return mk(n, x, z, ry, w * szf);
   };
+  ch.dmk = mk;
   for (let i = 0; i < 7; i++) put("grass", 1.1);
   for (let k = 0; k < 4; k++) {
     const z = z0 + r() * CS,
       x = RX(z) + (r() < 0.5 ? -1 : 1) * (RHW + 3.5 + r() * 4);
     if (x >= x0 && x < x0 + CS) {
-      const o = kput("plant", x, z, r() * 6, 1.3);
-      if (o) ch.objs.push(o);
+      const ry = r() * 6;
+      if (later) (ch.dq || (ch.dq = [])).push(["plant", x, z, ry, 1.3]);
+      else mk("plant", x, z, ry, 1.3);
     }
   }
   const pl3 = ["flowers", "flowers-tall", "plant", "mushrooms"];
@@ -208,12 +235,34 @@ function deco(ch) {
     if (r() < 0.35) {
       const nm = NX[Math.floor(r() * NX.length)];
       {
-        const to = put(nm, NXW[nm] || (nm == "nat-x4" || nm == "nat-x6" ? 2.6 : nm == "nat-x5" ? 2.4 : 5.5));
+        const to = put(nm, NXW[nm] || (nm == "nat-x4" || nm == "nat-x6" ? 2.6 : nm == "nat-x5" ? 2.4 : 5.5), 1);
         if (to && nm != "nat-y160") treeNodeFor(to, ch);
+        else if (to) (ch.big || (ch.big = [])).push(to); // removed with the chunk (dropChunk)
       }
     }
 }
-function genChunk(cx, cz) {
+// smooth value noise (about 9 m blobs): shade the ground in soft patches instead of per triangle
+function gnz(x, z) {
+  const hh = (a, b) => {
+    const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5453;
+    return v - Math.floor(v);
+  };
+  x /= 9;
+  z /= 9;
+  const ix = Math.floor(x),
+    iz = Math.floor(z);
+  let fx = x - ix,
+    fz = z - iz;
+  fx = fx * fx * (3 - 2 * fx);
+  fz = fz * fz * (3 - 2 * fz);
+  const a = hh(ix, iz),
+    b = hh(ix + 1, iz),
+    c = hh(ix, iz + 1),
+    d = hh(ix + 1, iz + 1);
+  return a + (b - a) * fx + (c - a) * fz + (a - b - c + d) * fx * fz;
+}
+function genChunk(cx, cz, defer) {
+  const tg0 = performance.now();
   const key = cx + "," + cz,
     seed = (cx * 73856093) ^ (cz * 19349663),
     rnd = rng(seed),
@@ -229,20 +278,38 @@ function genChunk(cx, cz) {
   g.rotateX(-Math.PI / 2);
   g = g.toNonIndexed();
   const p = g.attributes.position,
-    cl = new Float32Array(p.count * 3);
+    cl = new Float32Array(p.count * 3),
+    // each grid point is shared by up to 6 triangle corners: its depth and colour are worked out once
+    // (was ~2400 floorCol calls per chunk, now 441; the result is identical)
+    GN = SG + 1,
+    GS = CS / SG,
+    gD = new Float32Array(GN * GN).fill(-1),
+    gC = new Float32Array(GN * GN * 3);
   for (let i = 0; i < p.count; i += 3) {
-    const j = LT ? 0.97 + rnd() * 0.06 : 0.92 + rnd() * 0.16;
+    rnd(); // keeps the random sequence (trees, rocks...) exactly as before
     for (let k = 0; k < 3; k++) {
-      const wx = p.getX(i + k) + x0 + CS / 2,
-        wz = p.getZ(i + k) + z0 + CS / 2,
-        dp = riverDepth(wx, wz),
-        c = floorCol(wx, wz, LT);
-      if (dp > 0) {
-        p.setY(i + k, -dp);
-        if (dp < 1.04) c.lerp(SANDC, Math.min(0.85, dp * 0.8 + 0.2));
-        else c.copy(SANDC).lerp(BEDC, Math.min(1, (dp - 1.04) / 0.4));
+      const lx = p.getX(i + k),
+        lz = p.getZ(i + k),
+        gi = Math.round((lx + CS / 2) / GS) * GN + Math.round((lz + CS / 2) / GS);
+      if (gD[gi] < 0) {
+        const wx = lx + x0 + CS / 2,
+          wz = lz + z0 + CS / 2,
+          dp = riverDepth(wx, wz),
+          c = floorCol(wx, wz, LT);
+        // far (lite) chunks have a coarse 13 m grid: carving the river bed there gave olive blotches along the banks,
+        // so they stay flat; the flat water strip covers the river anyway
+        if (dp > 0 && !LT) {
+          if (dp < 1.04) c.lerp(SANDC, Math.min(0.85, dp * 0.8 + 0.2));
+          else c.copy(SANDC).lerp(BEDC, Math.min(1, (dp - 1.04) / 0.4));
+        }
+        c.multiplyScalar(LT ? 1 : 0.93 + gnz(wx, wz) * 0.14).toArray(gC, gi * 3);
+        gD[gi] = dp > 0 && !LT ? dp : 0;
       }
-      c.multiplyScalar(j).toArray(cl, (i + k) * 3);
+      if (gD[gi] > 0) p.setY(i + k, -gD[gi]);
+      const o = (i + k) * 3;
+      cl[o] = gC[gi * 3];
+      cl[o + 1] = gC[gi * 3 + 1];
+      cl[o + 2] = gC[gi * 3 + 2];
     }
     if (LT)
       for (let q = 0; q < 3; q++) {
@@ -258,7 +325,7 @@ function genChunk(cx, cz) {
   scene.add(grp);
   const ch = { key, seed, cx, cz, grp, objs: [], tm: m };
   chunks.set(key, ch);
-  buildRoads(ch);
+  buildRoads(ch, defer);
   buildRiver(ch);
   const lite =
     FLYING &&
@@ -281,6 +348,7 @@ function genChunk(cx, cz) {
       nd.c = key;
       obstacles[obstacles.length - 1].c = key;
       if (kmodels["nat-g0"]) kskin(nd);
+      if (t == "wood" || t == "stone") sizeNode(nd);
     }
   };
   if (lite) {
@@ -293,16 +361,50 @@ function genChunk(cx, cz) {
     freezeCh(ch);
     return;
   }
-  add("wood", Math.round((2 + Math.floor(rnd() * 3)) / 2));
-  add("stone", Math.round((2 + Math.floor(rnd() * 3)) / 2));
-  if (rnd() < 0.45) add("crystal", 1);
-  sickSpawn(ch, rnd);
-  addHearts(ch);
-  deco(ch);
-  freezeCh(ch);
-  if (FLYING) hideSmall(1);
-  else if (SMH) hideDecor(1);
+  // second half: trees, rocks, crystals, people, decor. On the ground it runs on a later frame (chunkScan),
+  // so one chunk never costs a whole frame; the random sequence is the same either way
+  // three steps (trees+rocks, sick people, grass+flowers; addHearts is switched off), each timed for the Debug dump; on the ground each step may land on its own frame
+  const step = (k, f) => () => {
+    const t0 = performance.now();
+    f();
+    WS[k] = (WS[k] || 0) + performance.now() - t0;
+  };
+  const fill = [
+    step("gsA", () => {
+      if (SIGNS)
+        try {
+          signsForChunk(ch);
+        } catch (e) {
+          (window.ERRL = window.ERRL || []).push("signs: " + e.message);
+        }
+    }),
+    step("gnA", () => {
+      add("wood", Math.round((2 + Math.floor(rnd() * 3)) / 2));
+      add("stone", Math.round((2 + Math.floor(rnd() * 3)) / 2));
+      if (rnd() < 0.45) add("crystal", 1);
+    }),
+    step("gpA", () => {
+      // on the ground (queued chunk) each person becomes a step of its own, right after this one
+      const L = ch.fill ? [] : null;
+      sickSpawn(ch, rnd, L);
+      if (L && L.length) ch.fill.unshift(...L.map((f) => step("gpA", f)));
+      addHearts(ch);
+    }),
+    step("gdA", () => {
+      deco(ch);
+      freezeCh(ch);
+      if (FLYING) hideSmall(1);
+      else if (SMH) hideDecor(1);
+    }),
+  ];
+  WS.gtA = (WS.gtA || 0) + performance.now() - tg0;
+  if (defer) {
+    ch.fill = fill;
+    CHQ.push(ch);
+  } else for (const f of fill) f();
 }
+// chunks whose second half is still to be built (see genChunk)
+const CHQ = [];
 function freezeCh(ch) {
   try {
     ch.grp.updateMatrixWorld(true);
@@ -345,12 +447,47 @@ function showPpl() {
       q.m.visible = true;
     }
 }
+// small decor noted in the car (deco): the chunks around the hero are made at once, the rest one per frame
+// through the chunk queue (chunkScan); beyond ~70 m it is not shown on foot anyway
+function decoFlush() {
+  const px = pl.position.x,
+    pz = pl.position.z,
+    L = [];
+  for (const ch of chunks.values()) {
+    if (!ch.dq) continue;
+    const dx = (ch.cx + 0.5) * CS - px,
+      dz = (ch.cz + 0.5) * CS - pz;
+    L.push([dx * dx + dz * dz, ch]);
+  }
+  // nothing is made in this frame (getting out of the car made ~9 chunks of decor at once: a 50 ms frame);
+  // the chunks go to the front of the chunk queue, nearest first, one per frame
+  L.sort((a, b) => b[0] - a[0]);
+  for (const [, ch] of L) {
+    const run = () => {
+      const q = ch.dq;
+      ch.dq = null;
+      if (q && chunks.get(ch.key) === ch) for (const a of q) ch.dmk(...a);
+    };
+    (ch.fill || (ch.fill = [])).unshift(run);
+    const i = CHQ.indexOf(ch);
+    if (i >= 0) CHQ.splice(i, 1);
+    CHQ.unshift(ch);
+  }
+}
 function hideDecor(on) {
+  if (!on) {
+    ypFlush();
+    decoFlush();
+  }
   for (const ch of chunks.values()) for (const o of ch.objs) o.visible = !on;
   for (const p of POIS)
     if (p.g) for (const o of p.g.children) if (o.userData && o.userData.small) o.visible = !on;
 }
 function hideSmall(on) {
+  if (!on) {
+    ypFlush();
+    decoFlush();
+  }
   for (const ch of chunks.values()) for (const o of ch.objs) o.visible = !on;
   for (const n of nodes) {
     if (!n.m) continue;
@@ -361,6 +498,7 @@ function hideSmall(on) {
     if (p.g) for (const o of p.g.children) if (o.userData && o.userData.small) o.visible = !on;
 }
 function dropChunk(ch) {
+  ch.fill = null; // a half-built chunk that is dropped never gets its trees
   for (let i = SURV.length - 1; i >= 0; i--)
     if (SURV[i].c == ch.key) {
       const s = SURV[i];
@@ -374,15 +512,17 @@ function dropChunk(ch) {
     }
   scene.remove(ch.grp);
   ch.grp.children[0].geometry.dispose();
-  if (ch.rd) for (const o of ch.rd) if (o.userData && o.userData.merged) o.geometry.dispose();
+  if (ch.rd) for (const o of ch.rd) if (o.userData && (o.userData.merged || o.userData.txm)) o.geometry.dispose();
   if (ch.wg) ch.wg.dispose();
   for (const o of ch.objs) scene.remove(o);
-  for (let i = nodes.length - 1; i >= 0; i--)
-    if (nodes[i].c == ch.key) {
-      scene.remove(nodes[i].m);
-      nodes.splice(i, 1);
-    }
-  for (let i = obstacles.length - 1; i >= 0; i--) if (obstacles[i].c == ch.key) obstacles.splice(i, 1);
+  if (ch.big) for (const o of ch.big) scene.remove(o);
+  ch.dq = null;
+  arrDrop(nodes, (n) => {
+    if (n.c != ch.key) return false;
+    scene.remove(n.m);
+    return true;
+  });
+  arrDrop(obstacles, (o) => o.c == ch.key);
   chunks.delete(ch.key);
 }
 const _av = new THREE.Vector3();
@@ -391,7 +531,7 @@ function animNear(mx) {
   r.getWorldPosition(_av);
   const dx = _av.x - pl.position.x,
     dz = _av.z - pl.position.z;
-  return dx * dx + dz * dz < 4900;
+  return mx._boss || dx * dx + dz * dz < 4900; // the boss is always animated
 }
 let DCT = 0,
   FOGM = 0,
@@ -404,7 +544,8 @@ function decoCull() {
   const px = pl.position.x,
     pz = pl.position.z,
     lim = DRIVE ? 10000 : 4900,
-    lp = DRIVE ? 10000 : 4900;
+    // in the car things appear at 155 m, where the fog (58-160 m) is almost solid: at 100-120 m they popped out of it
+    lp = DRIVE ? 24025 : 4900;
   {
     const ff = scene.fog.far + 45,
       f2 = ff * ff,
@@ -424,41 +565,56 @@ function decoCull() {
     for (const o of ch.objs) {
       const dx = o.position.x - px,
         dz = o.position.z - pz,
-        v = !SMH && dx * dx + dz * dz < lim;
+        d2 = dx * dx + dz * dz,
+        v = !SMH && d2 < lim && d2 > 4; // small decor closer than 2 m to the player is hidden (it poked into the camera)
       if (o.visible !== v) o.visible = v;
     }
-  const cull = (o, m, skip, x, z, L) => {
+  // det: far away the object also leaves the scene (cars, people: ~1400 objects that were only hidden);
+  // its state stays in VEH / SURV, and it is put back when the hero comes near
+  const cull = (o, m, skip, x, z, L, det) => {
     L = L || lp;
     const dx = (x === undefined ? m.position.x : x) - px,
       dz = (z === undefined ? m.position.z : z) - pz;
     if (dx * dx + dz * dz < L) {
       if (o._far) {
         o._far = 0;
+        if (o._det) {
+          o._det = 0;
+          if (!m.parent) scene.add(m);
+        }
         if (!skip) m.visible = true;
       }
-    } else if (m.visible) {
+    } else if (m.visible || (det && o._far && !o._det && m.parent === scene)) {
       o._far = 1;
       m.visible = false;
+      if (det && m.parent === scene) {
+        scene.remove(m);
+        o._det = 1;
+      }
     }
   };
-  for (const f of foes) cull(f, f.m, f.dead > 0 || (f.ship && !SHIPACT) || (f.gn && !f.gn.act));
-  for (const s of SURV) if (s.m) cull(s, s.m, REC);
+  for (const f of foes)
+    cull(f, f.m, f.dead > 0 || (f.ship && !SHIPACT) || (f.gn && !f.gn.act), undefined, undefined, f.boss ? 250000 : undefined);
+  for (const s of SURV) if (s.m) cull(s, s.m, REC, undefined, undefined, DRIVE ? 24025 : 9500, 1); // people fade out inside the fog, no pop-in
   for (const q of HN) if (q.m) cull(q, q.m, false, q.x, q.z);
+  // in the car stones and crystals stay hidden until the sweep after the ship is done (only bosses left)
+  const ndShow = true; // stones and crystals are shown from the car too
   for (const n of nodes)
     if (n.m) {
-      if (DRIVE && n.type != "wood") {
+      if (DRIVE && n.type != "wood" && !ndShow) {
         n.m.visible = false;
         n._far = 1;
         continue;
       }
-      cull(n, n.m, n.t > 0, n.x, n.z, n.type == "wood" ? (DRIVE ? 14400 : 10000) : lp);
+      cull(n, n.m, n.t > 0, n.x, n.z, n.type == "wood" ? (DRIVE ? 24025 : 10000) : lp);
     }
   for (const p of POIS)
     if (p.g && p.g.parent)
       for (const o of p.g.children)
         if (o.userData && o.userData.small)
           cull(o, o, false, p.g.position.x + o.position.x, p.g.position.z + o.position.z, lp);
-  for (const v of VEH) if (!v.used && v.c) cull(v, v.g, false, v.x, v.z, lp);
+  // parked cars, and cars you drove and left somewhere (not the one you are in)
+  for (const v of VEH) if ((!v.used && v.c) || (v.used && v !== VAN)) cull(v, v.g, false, v.x, v.z, DRIVE ? 32400 : lp, 1);
 }
 let FRN = 0,
   PBF = 0;
@@ -506,9 +662,69 @@ function restoreCars() {
   }
 }
 const STK = { k: "", l: [] };
+// timed for the Debug dump (it runs up to three times a frame in the car)
 function stream() {
-  signQUpd();
+  const t0 = performance.now();
+  streamIn();
+  WS.stA = (WS.stA || 0) + performance.now() - t0;
+}
+// the extra passes in the car (06-enemies-and-recipes.js): only build missing chunks, skip the rest of streamIn()
+function streamMore() {
+  if (FLYING) return;
+  const t0 = performance.now();
+  chunkScan(Math.floor(pl.position.x / CS), Math.floor(pl.position.z / CS));
+  WS.stA = (WS.stA || 0) + performance.now() - t0;
+}
+// one chunk per call, nearest first; in the car chunks 3+ rings out are built at most once per frame
+let CHF = -1;
+// is a chunk within r rings of (cx, cz) missing
+function nearMiss(cx, cz, r) {
+  for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) if (!chunks.has(cx + i + "," + (cz + j))) return true;
+  return false;
+}
+function chunkScan(cx, cz) {
+  // finish a half-built chunk first; in the car this shares the once-per-frame budget of the far rings
+  // in the car: the first piece of work each frame always runs, more only while this frame's streaming is under 1.2 ms
+  const busy = DRIVE && CHF === WS.t0 && (WS.stA || 0) > 1.2;
+  while (CHQ.length && !(CHQ[0].fill && CHQ[0].fill.length)) CHQ.shift();
+  // missing ground within 2 rings comes first (after leaving a building or landing, white sky showed where the land
+  // was not built yet while trees and grass of the chunks already started were being finished)
+  if (CHQ.length && !busy && !nearMiss(cx, cz, 2)) {
+    const ch = CHQ[0],
+      f = ch.fill.shift();
+    if (!ch.fill.length) {
+      ch.fill = null;
+      CHQ.shift();
+    }
+    if (DRIVE) CHF = WS.t0;
+    const t1 = performance.now();
+    f();
+    WS.gcA = (WS.gcA || 0) + performance.now() - t1;
+    return 1;
+  }
+  for (let d = 0; d <= CR; d++)
+    for (let i = -d; i <= d; i++)
+      for (let j = -d; j <= d; j++) {
+        if (Math.max(Math.abs(i), Math.abs(j)) != d) continue;
+        if (!chunks.has(cx + i + "," + (cz + j))) {
+          if (DRIVE && d >= 3) {
+            if (busy) continue;
+            CHF = WS.t0;
+          }
+          const t1 = performance.now();
+          genChunk(cx + i, cz + j, 1);
+          WS.gcA = (WS.gcA || 0) + performance.now() - t1;
+          WS.gcN = (WS.gcN || 0) + 1;
+          return 1;
+        }
+      }
+  return 0;
+}
+function streamIn() {
+  if (!FLYING) ypPump();
+  const t1 = performance.now();
   decoCull();
+  WS.dcA = (WS.dcA || 0) + performance.now() - t1;
   FRN++;
   if (PENDC && FRN % 15 == 0) restoreCars();
   const cx = Math.floor(pl.position.x / CS),
@@ -517,19 +733,30 @@ function stream() {
   const fv = FLYING ? 1 : 0;
   if (fv !== FVIS) {
     FVIS = fv;
-    signQ(fv);
     for (const o of KP) o.visible = !fv;
-    ren.setPixelRatio(AQS * (fv || QLOW ? 1 : Math.min(devicePixelRatio, 2)));
+    ren.setPixelRatio(pxRatio(fv));
+    WS.rsz = (WS.rsz || 0) + 1;
+    lampsFly(fv);
     ren.setSize(innerWidth, innerHeight);
   }
   if (FLYING) {
     VEHH = 1;
-    for (const v of VEH) if (v.g && v.g.visible) v.g.visible = false;
+    // in the plane cars leave the scene altogether (~17 objects each); after landing decoCull puts back the near ones
+    for (const v of VEH)
+      if (v.g && v.g.parent === scene) {
+        scene.remove(v.g);
+        v.g.visible = false;
+        v._det = 1;
+        v._far = 1;
+      }
     if (FRN % 20 == 1) {
       const K = new Set([pl, FLY.m, DR.m, PLANE.g, PARKED && PARKED.m, BOMBM]);
       for (const c of chunks.values()) K.add(c.grp);
       for (const o of FSC.values()) K.add(o.grp);
-      for (const q of POIS) K.add(q.g);
+      for (const q of POIS) {
+        K.add(q.g);
+        K.add(q.fp); // far mockups: were hidden every 20th frame -> fast flicker
+      }
       for (const v of VEH) K.add(v.g);
       for (const f of foes) K.add(f.m);
       for (const q of SURV) K.add(q.m);
@@ -560,12 +787,22 @@ function stream() {
     }
   } else if (VEHH) {
     VEHH = 0;
-    for (const v of VEH) if (v.g) v.g.visible = true;
+    for (const v of VEH)
+      if (v.g) {
+        // landed: cars taken out of the scene in flight come back at once if near (the rest via decoCull)
+        if (v._det && Math.hypot(v.x - pl.position.x, v.z - pl.position.z) < 180) {
+          if (!v.g.parent) scene.add(v.g);
+          v._det = 0;
+          v._far = 0;
+        }
+        v.g.visible = !v._det;
+      }
     for (const o of FHID) o.visible = true;
     FHID.length = 0;
     for (const [o, sv] of PHID) if (!(sv && REC)) o.visible = true;
     PHID.length = 0;
   }
+  // in a car the small decor (grass, stones, crystals) is always hidden for speed
   SMH = DRIVE ? 1 : 0;
   if (SMH !== SM0) {
     SM0 = SMH;
@@ -573,20 +810,29 @@ function stream() {
   }
   WTU.value = performance.now() / 1000;
   WHU.value = RHW + 2.5;
-  if (FARG && FLYING) FARG.position.set(pl.position.x, -2.2, pl.position.z);
-  if (FLYING && FRN % 10 == 3) signLod();
-  if (FLYING && FRN % 4 == 3) fscUpd();
-  if (FARR && FLYING && Math.hypot(pl.position.x - FARX, pl.position.z - FARZ) > 150) farRoads();
+  if (FARG && FLYING) FARG.position.set(Math.round(pl.position.x / 100) * 100, -2.2, Math.round(pl.position.z / 100) * 100);
+  if (FLYING && SIGNFLY && FRN % 10 == 3) signLod();
+  if (FLYING && SIGNFLY && FRN % 2 == 1) fscUpd();
+  // rebuilt every chunk (40 m), so the mockup always ends where the real road tiles begin
+  if (FARR && FLYING && Math.max(Math.abs(pl.position.x - FARX), Math.abs(pl.position.z - FARZ)) > CS) farRoads();
   const fm = FLYING ? 2 : DRIVE ? 1 : 0;
   FOGM = fm;
   {
     const F = [
         [30, 100, 105],
-        [45, 120, 125],
-        [1940, 2210, 2310],
+        [58, 160, 165],
+        [1750, 2250, 2310], // flight: fog only at the very edge; the ground shader lightens the far land itself
       ][fm],
       k = 0.03,
       fg = scene.fog;
+    // a living monster is seen from afar: its materials ignore the fog, so the camera only has to reach it
+    if (fm < 2 && BOSSES.length && F[2] < 480) F[2] = 480;
+    // rain (25d-time-and-rain.js) brings the haze up to ~22% closer on foot and in the car; the camera reach stays
+    const rk = fm < 2 && typeof ENV != "undefined" ? ENV.fogK || 0 : 0;
+    if (rk > 0.001) {
+      F[0] *= 1 - 0.27 * rk; // (F is a fresh array each call)
+      F[1] *= 1 - 0.22 * rk;
+    }
     if (Math.abs(fg.far - F[1]) > 0.5 || Math.abs(cam.far - F[2]) > 0.5) {
       fg.near += (F[0] - fg.near) * k;
       fg.far += (F[1] - fg.far) * k;
@@ -609,11 +855,18 @@ function stream() {
             o.position.y = o.userData.by + (fv ? 0.5 : 0);
             o.updateMatrix();
           }
-    for (const ch of chunks.values())
+    for (const ch of chunks.values()) {
       if (ch.wm) {
         ch.wm.material = fv ? WATERF : WATERM;
         ch.wm.position.y = fv ? 0.6 : 0;
       }
+      if (ch.rd)
+        for (const o of ch.rd)
+          if (o.userData && o.userData.br) {
+            o.position.y = fv ? 1.5 : 0;
+            o.updateMatrix();
+          }
+    }
     if (!fv) farShow();
     if (!fv) blkAll();
     if (!fv) {
@@ -621,10 +874,12 @@ function stream() {
       if (SGMB) SGMB.visible = SGMP.visible = false;
     }
     if (!fv) for (const o of [...FSC.values()]) fscDrop(o);
+    for (const ch of chunks.values()) if (ch.rd) for (const o of ch.rd) if (o.userData && (o.userData.merged || o.userData.tile)) roadFlyMat(o, !!fv);
     for (const ch of chunks.values())
       if (ch.rd)
         for (const o of ch.rd)
-          if (o.children)
+          if (o.userData && o.userData.sign && !SIGNFLY) o.visible = !fv;
+          else if (o.children)
             for (const c of o.children) {
               if (c.userData.sgm) c.visible = !fv;
               else if (c.userData.sgp) c.visible = !!fv;
@@ -634,7 +889,9 @@ function stream() {
     if (fv && !FARR) farRoads();
     if (FARR) FARR.visible = !!fv;
     if (fv && !FARG) {
-      const gg = new THREE.PlaneGeometry(6000, 6000);
+      // split into 100 m tiles: one giant 6 km triangle pair interpolates the world position too coarsely,
+      // so the field pattern on the far ground slid and changed colour while flying
+      const gg = new THREE.PlaneGeometry(6000, 6000, 60, 60);
       gg.rotateX(-Math.PI / 2);
       gg.setAttribute(
         "color",
@@ -649,13 +906,20 @@ function stream() {
     if (!fv) showPpl();
   }
   if (fv) hidePpl();
-  CR = FLYING ? 14 : DRIVE ? 4 : 3;
+  CR = FLYING ? 10 : DRIVE ? 5 : 3;
   for (const ch of chunks.values())
     if (ch.sgPend && KSOK()) {
       ch.sgPend = 0;
       buildRoads(ch);
     }
   if (!FLYING) for (const ch of [...chunks.values()]) if (ch.lite) dropChunk(ch);
+  if (FLYING && CHQ.length)
+    for (const ch of CHQ.splice(0))
+      if (ch.fill) {
+        const L = ch.fill;
+        ch.fill = null;
+        for (const f of L) f();
+      }
   if (FLYING && FLY.m) {
     const k = cx + "," + cz;
     if (k !== STK.k || FRN % 20 == 0) {
@@ -679,17 +943,13 @@ function stream() {
     }
   } else {
     STK.k = "";
-    const MK = 1;
-    for (let d = 0; d <= CR && made < MK; d++)
-      for (let i = -d; i <= d && made < MK; i++)
-        for (let j = -d; j <= d && made < MK; j++) {
-          if (Math.max(Math.abs(i), Math.abs(j)) != d) continue;
-          if (!chunks.has(cx + i + "," + (cz + j))) {
-            if (DRIVE && d >= 3 && FRN % 3) continue;
-            genChunk(cx + i, cz + j);
-            made++;
-          }
-        }
+    made += chunkScan(cx, cz);
+    // catching up (after a teleport out of a building or a landing): more ground this frame, up to 6 ms in all,
+    // while chunks within 3 rings are missing
+    if (!DRIVE && nearMiss(cx, cz, 3)) {
+      const t0 = performance.now();
+      while (performance.now() - t0 < 6 && nearMiss(cx, cz, 3) && chunkScan(cx, cz));
+    }
   }
   for (const ch of [...chunks.values()])
     if (Math.abs(ch.cx - cx) > CR + 1 || Math.abs(ch.cz - cz) > CR + 1) dropChunk(ch);

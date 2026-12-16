@@ -11,11 +11,13 @@ let INF = false,
 const ob = (g, dx, dz, r, id) =>
   obstacles.push({ x: g.position.x + dx, z: g.position.z + dz, r, c: "poi:" + id });
 const glass = new THREE.MeshPhongMaterial({
-  color: 0x9ad8ff,
+  color: 0x5aa8d8,
   transparent: true,
-  opacity: 0.35,
+  opacity: 0.28,
   flatShading: true,
-  shininess: 0,
+  shininess: 90,
+  specular: 0xffffff,
+  depthWrite: false,
 });
 function human(col, sick) {
   const o = G();
@@ -54,6 +56,7 @@ const NPCS = [
   { id: "aid", name: "Armorer Aid", x: 560, z: -29, col: 0xb0443a },
   { id: "rex", name: "Sergeant Rex", x: -496, z: -119, col: 0x4a6a3a },
   { id: "sapper", name: "Sapper Bohdan", x: -540, z: 1862, col: 0x7a6a3a },
+  { id: "john", name: "Captain John", x: -400, z: -5197, col: 0x556b2f }, // in the headquarters hall
 ];
 for (const n of NPCS) {
   n.m = human(n.col, true);
@@ -70,8 +73,7 @@ for (const n of NPCS) {
 const SURV = [
   [-8, -6, 0x6a8fd1],
   [8, -8, 0xd16a8f],
-  [-9, 8, 0xd1c46a],
-  [6, 10, 0x8f6ad1],
+  [0, -11, 0x7aa87a],
 ].map(([x, z, c]) => {
   const m = human(c, true);
   m.position.set(x, 0, z);
@@ -81,20 +83,19 @@ const SURV = [
 
 // dialogue
 const DRH = [
-  "By the way: if you kill three of them in one place, a drone comes. Hide inside a building and it loses you.",
+  "By the way: kill ten of them within a kilometre and a drone comes. Hide inside a building and it loses you.",
   "Listen, the aliens send a drone when someone makes noise. Three kills in one spot is enough. Get indoors fast.",
-  "Do not fight too long in one place. After three kills a drone flies in. Houses hide you from it.",
+  "Do not fight too long in one area. After ten kills within a kilometre a drone flies in. Houses hide you from it.",
   "A drone hunts whoever kills a lot of them nearby. Run into any building and wait a few seconds.",
 ];
 function droneDone() {
   const U = window.UNL;
   if (U.t_drone != 1) return;
   U.t_drone = 2;
-  unlock("energy", "Energy drink");
-  say("Task done: you hid from the drone. New recipe: Energy drink");
+  say("New task: visit the supermarket, it has a recipe for you");
 }
 function talkLines(name, lines, cb) {
-  if (Q.s < 13) {
+  if (Q.s < 13 && name != "Me") {
     const U = window.UNL;
     U.talks = (U.talks || 0) + 1;
     if ((U.t_drone == null && U.talks >= 3) || (U.t_drone == 1 && Math.random() < 0.15)) {
@@ -103,12 +104,21 @@ function talkLines(name, lines, cb) {
         U.t_drone = 1;
         const c0 = cb;
         cb = () => {
-          say("Task: kill 3 enemies in one place, then hide indoors from the drone");
+          say("Task: kill 10 enemies within 1 km, then hide indoors from the drone");
           if (c0) c0();
         };
       }
     }
   }
+  // characters and healthy people remind you of the current task (talks that give a task have a callback: no reminder)
+  if (!cb && name != "Me" && Q.s < 18)
+    try {
+      let T = openTasks();
+      if (T.length > 1) T = T.filter((x) => x != window.LREM); // not the same reminder twice in a row
+      const t = T[Math.floor(Math.random() * T.length)];
+      window.LREM = t;
+      if (t) lines = lines.concat(["Don't forget your task: " + t.charAt(0).toLowerCase() + t.slice(1)]);
+    } catch (e) {}
   dq = lines.slice();
   dcb = cb || null;
   dlgOpen = true;
@@ -145,7 +155,7 @@ const VACL = {
     "Mira sent you with a dose? Then the virus really can be beaten.",
     "…It burns a little. But the cough is gone. I feel strong again.",
     "I will make you the weapons you need. Come to me whenever you have the parts.",
-    "And take this: the plans for a rocket launcher. When the big monster hatches, only rockets will bring it down. It takes 100 crystals, so start collecting.",
+    "And look at the table on my right. A rocket launcher. When the big monster hatches, only a rocket will bring it down. It costs 100 crystals. Take it when you have them.",
   ],
   oleg: [
     "A dose… from Mira? Then she succeeded.",
@@ -166,7 +176,12 @@ function vaccinate(n, k) {
       ui();
       const c = VAC.aid + VAC.oleg + VAC.tess;
       say(n.name + " is vaccinated (" + c + "/3)");
-      if (k == "aid") setTimeout(() => unlock("rocket", "Rocket launcher"), 1600);
+      if (k == "oleg")
+        setTimeout(() => {
+          dropCollector();
+          COLCR++;
+          ui();
+        }, 1600);
       if (c == 3 && Q.s == 3) {
         Q.s = 4;
         setTimeout(() => say("All three are vaccinated. Now Oleg can make the mass vaccine"), 2800);
@@ -208,11 +223,39 @@ function talkSurv(sv) {
     }
   });
 }
+// plane left away from the workshop: Tess sends the player to find it
+var PLFIND = false;
+function planeAway() {
+  return Q.s >= 6 && PARKED && !FLYING && Math.hypot(PARKED.x - PLANE.x, PARKED.z - PLANE.z) > 30;
+}
+function compass(dx, dz) {
+  // east = +x, south = +z
+  const a = Math.round((Math.atan2(dx, -dz) / Math.PI) * 4);
+  return ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west", "north"][(a + 8) % 8];
+}
 function talk(n) {
   const N = n.name;
+  if (Q.s >= 18 && talkEnd(n)) return;
+  if (n.id == "tess" && !PLFIND && planeAway()) {
+    const dx = PARKED.x - pl.position.x,
+      dz = PARKED.z - pl.position.z;
+    return talkLines(
+      N,
+      [
+        "The plane is not by the workshop. You left it somewhere out there.",
+        "It is about " + Math.round(Math.hypot(dx, dz)) + " m to the " + compass(dx, dz) + ". Go and find it - I marked the way.",
+      ],
+      () => {
+        PLFIND = true;
+        say("Task: find the plane");
+      },
+    );
+  }
+  if (n.id == "tess" && talkTessRH(n)) return;
   if (n.id == "aid") return talkAid(n);
   if (n.id == "rex") return talkRex(n);
   if (n.id == "sapper") return talkSapper(n);
+  if (n.id == "john") return talkJohn(n);
   if (n.id == "mira") {
     if (Q.s <= 1)
       talkLines(
@@ -244,6 +287,7 @@ function talk(n) {
             Q.s = 3;
             ui();
             say("You are vaccinated. Take 3 doses to Aid, Oleg and Tess");
+            setTimeout(() => unlock("medkit", "Medkit"), 2600);
           },
         );
       else talkLines(N, ["I need three alien tissue samples. So far you have " + inv.sample + "."]);
@@ -386,34 +430,12 @@ function talk(n) {
             ".",
         ]);
     } else if (Q.s == 11) {
-      if (ktDone())
-        talkLines(
-          N,
-          [
-            "Ten of each… disgusting, but it works. Give me a minute.",
-            "Done. The cloak makes you invisible to the ship guards. Plant the bomb in the ship, 2 km east of the supermarket, and run. You will have thirty seconds.",
-          ],
-          () => {
-            gear.cloak = (gear.cloak || 0) + 3;
-            Q.s = 12;
-            ui();
-            say("3 cloaks received. Plant the bomb in the alien ship");
-          },
-        );
-      else
-        talkLines(N, [
-          "I need ten of each: crawlers " +
-            WAR.kt.crawler +
-            "/10, phantoms " +
-            WAR.kt.phantom +
-            "/10, brutes " +
-            WAR.kt.brute +
-            "/10, spitters " +
-            WAR.kt.spitter +
-            "/10, bursters " +
-            WAR.kt.burster +
-            "/10.",
-        ]);
+      // the cloak recipe was already open (no cube on the table): Tess hands the cloak over herself
+      if (window.UNL.cloak && !cloakWait()) return say("3 cloaks received");
+      talkLines(N, [
+        "The cloak is on the table next to me. It hides you from the ship guards.",
+        "Tuning it eats alien material: 10 crystals, 10 spores, 10 glands and 10 tissue samples. Bring them and take it - with three charges.",
+      ]);
     } else if (Q.s >= 12) talkLines(N, ["Stay alive out there. The cloak will not stop a monster."]);
     else talkLines(N, ["They are recovering! The plane did it. Rex knows what comes next."]);
   }
@@ -438,20 +460,61 @@ const OBJSH = [
   { k: "armory", ex: [496, 48] },
   { k: "demo", ex: [-540, 1941] },
   { k: "military", ex: [-496, -48] },
+  { k: "hq", ex: [-385, -5062] },
 ];
 const PLANE = { x: -108, z: -26, g: null },
   LISNE = { x: -496, z: 2048 };
+var NOOVR = false;
 function obj0() {
+  if (PLFIND && !planeAway()) PLFIND = false;
+  if (NOOVR) return objStage();
+  if (PLFIND)
+    return ["Find the plane · " + Math.round(Math.hypot(PARKED.x - pl.position.x, PARKED.z - pl.position.z)) + " m", PARKED.x, PARKED.z];
   if (CRS && CRS.on && BOSSES.length) {
     const b0 = nearestBoss();
     if (b0)
       return [
-        "Kill the monsters: " + BOSSES.length + " alive · people left " + Math.ceil(CRS.ppl),
+        "Kill the monster" + (BOSSES.length > 1 ? "s: " + BOSSES.length + " alive" : bossNo()) + (Q.s >= 7 ? "" : " · people left " + Math.ceil(CRS.ppl)),
         b0.m.position.x,
         b0.m.position.z,
       ];
   }
   if (!gear.pipe) return ["Find an axe near the cryo center", PICK.x, PICK.z];
+  return objStage();
+}
+// all tasks open right now (side tasks + the story task split per target); reminders pick one at random
+function openTasks() {
+  const L = [];
+  if (PLFIND) L.push("Find the plane");
+  if (BOSSES.length) L.push("Kill the monster" + (BOSSES.length > 1 ? "s: " + BOSSES.length + " alive" : ""));
+  if (!gear.pipe) L.push("Find an axe near the cryo center");
+  if (Q.s == 3) {
+    const PL = { aid: "Aid at the armory (east road)", oleg: "Oleg at the biolab (south)", tess: "Tess at the workshop (west)" };
+    for (const k in PL) if (!VAC[k]) L.push("Take a vaccine dose to " + PL[k]);
+  } else {
+    NOOVR = true;
+    try { const o = objStage(); if (o && o[0] && Q.s != 13) L.push(o[0]); } catch (e) {}
+    NOOVR = false;
+  }
+  if (Q.s == 16 && NESTS.some((n) => n.alive && nestEmpty(n))) L.push("Blow up the empty nest");
+  // side tasks from the Tasks tab
+  try {
+    const U = window.UNL || {};
+    if (Q.s >= 7 && !gear.rh)
+      L.push("Take the rock harvester at Tess's workshop: 15 wood, 10 stone, 5 crystals");
+    if (U.t_drone == 1) L.push("Drone drill: kill 10 enemies within 1 km, then hide indoors");
+    else if (U.t_drone == 2 && !U.energy) L.push("Visit the supermarket for the energy drink recipe");
+    for (const id of ["pistol", "shotgun", "rifle"])
+      if (U["t_" + id] && !gear[id]) {
+        const r = rec.find((q) => q.id == id);
+        if (r) L.push("Bring " + armNeed(r.c) + " to Aid at the armory for the " + r.n.toLowerCase());
+      }
+    if (U.t_rocket && !U.rktTaken && !gear.launcher) L.push("Collect 100 crystals for the rocket launcher next to Aid (" + Math.min(100, inv.crystal) + "/100)");
+    if (tankTask()) L.push("Craft a spray canister: " + tankNeed());
+  } catch (e) {}
+  return L.filter((t, i) => L.indexOf(t) == i);
+}
+function objStage() {
   switch (Q.s) {
     case 0:
       return ["Look around: talk to the people in the park (" + Object.keys(TALKED).length + "/3)", null];
@@ -523,7 +586,19 @@ function obj0() {
     case 8:
       return ["Go to the village of Diana (2 km south) and find Sapper Bohdan", -540, 1941];
     case 9:
-      return ["Take the detonation magazine from the crate in Bohdan's shop in Diana", -540, 1941];
+      if (JOHN.s == 0 && GBLK.seen && (blkRocksLeft() || GBLK.pw)) {
+        if (!gear.rh) return ["Take the rock harvester at Tess's workshop: " + rhHave(), -83, -40];
+        if (blkRocksLeft()) {
+          if (!(inv.batt > 0) && !(HVT > 0)) return ["Craft a harvester battery (2 crystals, 2 stone)", null];
+          return ["Drill the rubble at the base gate: rock harvester (Swap), press Use next to it", -457, -5040];
+        }
+        return ["Cut the fence power: the switch on the base gate pillar", -456, -5034];
+      }
+      return JOHN.s == 0
+        ? ["Find Captain John in the military base headquarters (5 km north of the police station)", -385, -5062]
+        : (WAR.jb || 0) >= 20
+          ? ["Go back to Captain John in the base headquarters", -385, -5062]
+          : ["Kill brutes for Captain John: " + (WAR.jb || 0) + "/20", -385, -5062]; // the arrow points to John
     case 10:
       return [
         "Bring Bohdan crystals " + inv.crystal + "/5 and wood " + inv.wood + "/4 (shop in Diana)",
@@ -531,6 +606,14 @@ function obj0() {
         1941,
       ];
     case 11:
+      return [
+        "Take the cloak at Tess's: " +
+          Object.keys(CLKN)
+            .map((k) => Math.min(inv[k] || 0, CLKN[k]) + "/" + CLKN[k] + " " + (k == "sample" ? "tissue" : k + "s"))
+            .join(", "),
+        -83,
+        -40,
+      ];
       return ktDone()
         ? ["Bring the materials to Engineer Tess", -83, -40]
         : [
@@ -568,13 +651,44 @@ function obj0() {
     case 15: {
       const b = nearestBoss();
       return [
-        "Kill the monster" + (b ? " · HP " + Math.max(0, Math.round((b.hp / b.maxhp) * 100)) + "%" : ""),
+        "Kill the monster" + bossNo() + (b ? " · HP " + Math.max(0, Math.round((b.hp / b.maxhp) * 100)) + "%" : ""),
         b ? b.m.position.x : null,
         b ? b.m.position.z : null,
       ];
     }
+    case 16: {
+      // nearest closed capsule
+      let b = null,
+        bd = 1e9;
+      for (const p of POD.list)
+        if (p.hp > 0) {
+          const d = Math.hypot(p.x - pl.position.x, p.z - pl.position.z);
+          if (d < bd) {
+            bd = d;
+            b = p;
+          }
+        }
+      const tot = POD.list.length;
+      const em = NESTS.some((n) => n.alive && nestEmpty(n));
+      return [
+        "Free the captives: break the capsules in the nests · " + (tot - podsLeft()) + "/" + tot + (em ? " · an empty nest can be blown up" : ""),
+        b ? b.x : null,
+        b ? b.z : null,
+      ];
+    }
+    case 17: {
+      const L = NESTS.filter((n) => n.alive).sort(
+        (a, b) => Math.hypot(a.x - pl.position.x, a.z - pl.position.z) - Math.hypot(b.x - pl.position.x, b.z - pl.position.z),
+      );
+      const n = L[0];
+      return [
+        "Blow up the nests: " + L.length + " left · " + (gear.bomb > 0 ? "bombs " + gear.bomb : "craft a bomb"),
+        n ? n.x : null,
+        n ? n.z : null,
+      ];
+    }
     default:
-      return ["The monster is dead. It is over.", null];
+      return ["You won! The people are free.", null];
   }
 }
 

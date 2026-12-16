@@ -27,54 +27,47 @@ const SANDC = new THREE.Color(0xc9b27e),
   BEDC = new THREE.Color(0x3f5f52),
   WTU = { value: 0 },
   WHU = { value: 11.5 },
-  WATERM = new THREE.MeshPhongMaterial({
-    color: 0xffffff,
+  // river water: own lightweight shader (unlit + one specular highlight); the Phong version cost ~1/3 of the frame
+  // on the phone when the river filled the screen
+  WATERM = new THREE.ShaderMaterial({
+    uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {}]),
     transparent: true,
-    opacity: 1,
-    shininess: 90,
-    specular: 0xffffff,
     depthWrite: false,
+    fog: true,
+    vertexShader: `varying vec3 vWP;
+#include <fog_pars_vertex>
+void main(){vec4 w=modelMatrix*vec4(position,1.);vWP=w.xyz;vec4 mvPosition=viewMatrix*w;gl_Position=projectionMatrix*mvPosition;
+#include <fog_vertex>
+}`,
+    fragmentShader: `varying vec3 vWP;uniform float uT,uHW;
+#include <fog_pars_fragment>
+float rx(float z){return 288.+50.*sin(z/160.)+20.*sin(z/60.);}
+vec2 wg(vec2 p){float A=p.x*.31+uT*1.3,B=p.y*.27-uT*1.1,C=p.x*.73-p.y*.61+uT*2.1,cc=cos(C);
+ return vec2(.31*cos(A)*cos(B)+.438*cc,-.27*sin(A)*sin(B)-.366*cc);}
+void main(){
+float sl=sqrt(1.+pow(50./160.*cos(vWP.z/160.)+20./60.*cos(vWP.z/60.),2.));
+float t=clamp(abs(vWP.x-rx(vWP.z))/(uHW*sl),0.,1.);
+vec3 deep=vec3(.07,.30,.42),mid=vec3(.16,.52,.62),sh=vec3(.38,.74,.72);
+vec3 wc=mix(deep,mid,smoothstep(0.,.55,t));wc=mix(wc,sh,smoothstep(.55,.9,t));
+float fo=smoothstep(.86,.97,t)*(.55+.45*sin(vWP.z*.9+uT*2.+2.*sin(vWP.x*.53+vWP.z*.47-uT*1.7)));
+wc=mix(wc,vec3(.93,.97,.96),clamp(fo,0.,1.)*.8);
+vec2 g=wg(vWP.xz);vec3 n=normalize(vec3(-g.x*.22,1.,-g.y*.22));
+vec3 L=normalize(vec3(.45,.8,.35)),V=normalize(cameraPosition-vWP);
+wc*=.9+.25*dot(n,L);
+wc+=vec3(1.,.95,.85)*pow(max(dot(reflect(-L,n),V),0.),60.)*.7;
+float al=mix(.92,.6,smoothstep(.4,1.,t));al=max(al,fo*.85);al*=1.-smoothstep(.985,1.,t);
+gl_FragColor=vec4(wc,al);
+#include <fog_fragment>
+}`,
   });
+WATERM.uniforms.uT = WTU;
+WATERM.uniforms.uHW = WHU;
 const WATERF = new THREE.MeshLambertMaterial({
   color: 0x2f7f9c,
   polygonOffset: true,
   polygonOffsetFactor: -2,
   polygonOffsetUnits: -2,
 });
-WATERM.onBeforeCompile = (sh) => {
-  sh.uniforms.uT = WTU;
-  sh.uniforms.uHW = WHU;
-  sh.vertexShader = sh.vertexShader
-    .replace("#include <common>", "#include <common>\nvarying vec3 vWP;")
-    .replace(
-      "#include <worldpos_vertex>",
-      "#include <worldpos_vertex>\nvWP=(modelMatrix*vec4(transformed,1.)).xyz;",
-    );
-  sh.fragmentShader = sh.fragmentShader
-    .replace(
-      "#include <common>",
-      `#include <common>
-varying vec3 vWP;uniform float uT,uHW;
-float rx(float z){return 288.+50.*sin(z/160.)+20.*sin(z/60.);}
-float wn(vec2 p){return sin(p.x*.31+uT*1.3)*cos(p.y*.27-uT*1.1)+.6*sin(p.x*.73-p.y*.61+uT*2.1)+.35*sin(p.y*1.37+p.x*.41-uT*2.9);}`,
-    )
-    .replace(
-      "#include <normal_fragment_maps>",
-      `#include <normal_fragment_maps>
-{vec2 q=vWP.xz;float e=.4,h0=wn(q),hx=wn(q+vec2(e,0.)),hz=wn(q+vec2(0.,e));vec3 wp=vec3(-(hx-h0)/e*.22,0.,-(hz-h0)/e*.22);normal=normalize(normal+(viewMatrix*vec4(wp,0.)).xyz);}`,
-    )
-    .replace(
-      "vec4 diffuseColor = vec4( diffuse, opacity );",
-      `float sl=sqrt(1.+pow(50./160.*cos(vWP.z/160.)+20./60.*cos(vWP.z/60.),2.));
-float t=clamp(abs(vWP.x-rx(vWP.z))/(uHW*sl),0.,1.);
-vec3 deep=vec3(.07,.30,.42),mid=vec3(.16,.52,.62),sh=vec3(.38,.74,.72);
-vec3 wc=mix(deep,mid,smoothstep(0.,.55,t));wc=mix(wc,sh,smoothstep(.55,.9,t));
-float fo=smoothstep(.86,.97,t)*(.55+.45*sin(vWP.z*.9+uT*2.+wn(vWP.xz*1.7)*2.));
-wc=mix(wc,vec3(.93,.97,.96),clamp(fo,0.,1.)*.8);
-float al=mix(.92,.6,smoothstep(.4,1.,t));al=max(al,fo*.85);al*=1.-smoothstep(.985,1.,t);
-vec4 diffuseColor = vec4( wc, al );`,
-    );
-};
 function buildRiver(ch) {
   const x0 = ch.cx * CS,
     z0 = ch.cz * CS;
@@ -164,7 +157,7 @@ function riverGuard() {
 }
 RIVOK = true;
 function zoneOf(x, z) {
-  const c = floorCol(x, z),
+  const c = floorColBase(x, z), // trees keep following the original local zones
     L = 0.3 * c.r + 0.59 * c.g + 0.11 * c.b;
   return { y: Math.max(0, Math.min(1, (c.r - 0.45) * 3)), d: Math.max(0, Math.min(1, (0.55 - L) * 5)) };
 }

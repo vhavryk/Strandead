@@ -23,6 +23,53 @@ function magUpd(dt) {
     }
   }
 }
+// a survivor who stops next to the hero switches from walking to standing (idle), instead of freezing mid-step
+// standing pose at once (no cross-fade, the mixer is not updated in the car): the idle clip, or the start of
+// the walk cycle (feet together) for models without one; sitters keep sitting
+function survStill(s) {
+  const mx = s.mx;
+  if (!mx || s.sit) return;
+  const cl = (n) => THREE.AnimationClip.findByName((s.mk && kanim[s.mk]) || [], n),
+    id = cl("idle"),
+    wk = cl("walk");
+  mx.stopAllAction();
+  mx.timeScale = 1;
+  if (id) mx.clipAction(id).reset().play();
+  else if (wk) {
+    const a = mx.clipAction(wk);
+    a.reset().play();
+    a.time = 0;
+  }
+  mx.update(0);
+}
+function survPose(s, stand) {
+  const mx = s.mx;
+  if (!mx) return;
+  mx.timeScale = 1;
+  const root = mx.getRoot(),
+    ca = (n) => {
+      const cl = THREE.AnimationClip.findByName((s.mk && kanim[s.mk]) || [], n);
+      return cl ? mx.clipAction(cl) : null;
+    },
+    wk = ca("walk"),
+    id = ca("idle");
+  if (stand) {
+    if (id) {
+      id.reset().play();
+      if (wk) wk.crossFadeTo(id, 0.25, false);
+    } else if (wk) {
+      // no idle clip: the start of the walk cycle (feet together), held
+      wk.time = 0;
+      mx.update(0);
+      mx.timeScale = 0;
+    }
+  } else {
+    if (wk) {
+      wk.reset().play();
+      if (id) id.crossFadeTo(wk, 0.25, false);
+    }
+  }
+}
 function storyUpd(dt) {
   if (PLANE.g && PLANE.g.userData.fb && kmodels["ap-plane"]) {
     PLANE.g.remove(PLANE.g.userData.fb);
@@ -32,30 +79,82 @@ function storyUpd(dt) {
     PLANE.g.userData.fb = null;
   }
   if (Q.s >= 6 && !window.UNL.canister) window.UNL.canister = 1;
-  if (Q.s >= 11 && !window.UNL.bomb) window.UNL.bomb = 1;
+  if (gear.saw && !window.UNL.fuel) window.UNL.fuel = 1; // chainsaw taken before it needed fuel
+  // stage 11 (the cloak) is no longer needed for the ship: straight on to planting the bomb
+  if (Q.s == 11) {
+    Q.s = 12;
+    say("Plant the bomb in the alien ship, 2 km east of the supermarket. A cloak from Tess helps you get past the guards");
+  }
+  // recipe cubes that appear during the story: the bomb next to Bohdan (stage 11+), the cloak next to Tess (once vaccinated).
+  // Made whenever the hall stands and the recipe is still closed, so a hall built earlier gets its cube too
+  storyCube("demoin", 4.5, 1, "bomb", 0xff7a30, Q.s >= 11);
+  if (Q.s >= 12 && !window.UNL.cloak) window.UNL.cloak = 1;
   const px = pl.position.x,
     pz = pl.position.z;
   villageEnsure(px, pz);
   cryoUpd(dt, px, pz);
   houseUpd(dt);
+  hcelUpd(dt);
   if (FLYING) flightUpd(dt);
   droneUpd(dt);
+  lzUpd(dt);
+  pFlyUpd(dt);
+  poiFreeUpd();
+  sgtSweep();
   zoneUpd(dt);
   cloakUpd(dt);
   shipUpd(dt);
   nestUpd(dt);
+  endgameUpd(dt);
   rvUpd(dt);
   magUpd(dt);
+  gateUpd(dt);
+  harvUpd(dt);
+  sawUpd(dt);
+  cloakTableUpd(dt);
+  rhUpd(dt);
+  const _fx0 = performance.now(); // the new effects below are timed for the Debug dump
+  gshUpd();
+  fadeWatch();
+  audUpd();
+  resWatch();
+  deathFxUpd(dt);
+  stageWatch();
+  nodeWobUpd(dt);
+  sporeUpd(dt);
+  envUpd(dt);
+  deathFxReset();
+  questMarkUpd();
+  WS.fxA = (WS.fxA || 0) + performance.now() - _fx0;
+  autoTool();
   dispUpd();
   let pb1 = 0;
   for (const p of POIS) {
-    const d = Math.hypot(p.x - px, p.z - pz);
+    let d = Math.hypot(p.x - px, p.z - pz);
+    // a building and its interior hall are built together: the entrance pad and the exit pad both have to exist
+    // (the hall can lie a few hundred metres away, e.g. the supermarket's)
+    if (p.pair === undefined) p.pair = POIS.find((q) => q !== p && (q.id == p.id + "in" || p.id == q.id + "in")) || null;
+    if (p.pair && !FLYING) d = Math.min(d, Math.hypot(p.pair.x - px, p.pair.z - pz));
+    if (p.dead && p.fp) {
+      p.fp.visible = false;
+      if (p.fp.parent) p.fp.parent.remove(p.fp);
+      p.fp = null;
+    }
+    // a far mockup more than 3.2 km away is dropped and freed (they were kept for good: with every village passed
+    // in the plane they piled up, ~2000 geometries); it is built again if the place comes within 2.3 km
+    if (p.fp && d > 3200) {
+      if (p.fp.parent) p.fp.parent.remove(p.fp);
+      PFQ.push(p.fp);
+      p.fp = undefined;
+    }
     if (p.g && p.id != "plane" && !/in$/.test(p.id)) {
       const lim = FLYING ? (/^park/.test(p.id) ? 320 : 500) : 118;
-      p._nr = p._nr ? d - p.r < lim + 70 : d - p.r < lim;
+      p._nr = p._nr ? d - p.r < lim + 160 : d - p.r < lim;
       p.g.visible = p._nr;
     }
-    if (FLYING && !(p.g && p.g.visible) && !p.dead && !/in$/.test(p.id) && d < 2300) {
+    // real group first, mockup removed after it has been on screen for ~20 frames (no gap in between)
+    p._vt = p.g && p.g.visible ? (p._vt || 0) + 1 : 0;
+    if (FLYING && (!(p.g && p.g.visible) || p._vt < 20) && !p.dead && !/in$/.test(p.id) && d < 2300) {
       if (p.fp === undefined) {
         try {
           p.fp = poiFar(p);
@@ -97,46 +196,14 @@ function storyUpd(dt) {
       d < (FLYING ? 640 : 150) &&
       !p.g &&
       !p.dead &&
+      !(FLYING && /in$/.test(p.id)) && // interior halls are useless from the plane: not built in flight (no stutter)
       !(pb1 && !/in$/.test(p.id)) &&
       (kleft <= 0 || !kl || performance.now() - KT0 > 30000)
     ) {
       pb1 = 1;
-      p.g = new THREE.Group();
-      p.g.position.set(p.x, /in$/.test(p.id) ? UG : 0, p.z);
-      p.g.userData.id = p.id;
-      scene.add(p.g);
-      p.build(p.g);
-      furnish(p.g);
-      dressExt(p.g);
-      addMeds(p.g);
-      intVis();
-    } else if (d > (FLYING ? 700 : 190) && p.g) {
-      scene.remove(p.g);
-      p.g = null;
-      for (let i = VEH.length - 1; i >= 0; i--)
-        if (VEH[i].c == "poi:" + p.id) {
-          scene.remove(VEH[i].g);
-          VEH.splice(i, 1);
-        }
-      for (let i = SURV.length - 1; i >= 0; i--)
-        if (SURV[i].c == "poi:" + p.id) {
-          const sv = SURV[i];
-          scene.remove(sv.m);
-          if (sv.mx) {
-            sv.mx.stopAllAction();
-            const q = kmix.indexOf(sv.mx);
-            if (q >= 0) kmix.splice(q, 1);
-          }
-          SURV.splice(i, 1);
-        }
-      for (let i = obstacles.length - 1; i >= 0; i--)
-        if (obstacles[i].c == "poi:" + p.id) obstacles.splice(i, 1);
-      if (p.id == "nest") nestCore = null;
-      if (p.id == "ship") shipCore = null;
-      {
-        const nn = NESTS.find((q) => q.id == p.id && q.id != "ship");
-        if (nn) nn.core = null;
-      }
+      poiBuild(p, d);
+    } else if (d > (FLYING ? 840 : 190) && p.g) {
+      poiUnload(p);
     }
   }
   let near = null,
@@ -145,17 +212,35 @@ function storyUpd(dt) {
     const dx = px - n.x,
       dz = pz - n.z,
       d = Math.hypot(dx, dz);
-    n.m.visible = !FLYING && d < 150;
-    n.m.position.y = inInt(n.x, n.z) ? UG : 0;
-    if (d < 12) n.m.rotation.y = Math.atan2(dx, dz);
+    // NPCs that live inside an interior hall (y = UG) exist only for a player who is inside too:
+    // otherwise their name tag / Talk button would appear on the surface above the hall
+    const ni = inInt(n.x, n.z),
+      sameW = ni == pIn(px, pz);
+    n.m.visible = !FLYING && d < 150 && sameW;
+    n.m.position.y = ni ? UG : 0;
+    if (d < 12) {
+      // turn to face the hero smoothly (about a third of a second) instead of snapping
+      const r = n.m.rotation.y,
+        df = ((((Math.atan2(dx, dz) - r + Math.PI) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)) - Math.PI;
+      n.m.rotation.y = r + df * Math.min(1, dt * 7);
+    }
     n.m.rotation.z = Math.sin(T * 1.5 + n.z) * 0.04;
-    if (d < nd) {
+    // Dr. Mira treats the hero who comes up to her: full health, bleeding stopped (again after 20 s at the earliest)
+    if (n.id == "mira" && sameW && d < 3.5 && !DYING && (hp < MAXHP || bleed) && T - (window.MIRAT || -99) > 20) {
+      window.MIRAT = T;
+      hp = MAXHP;
+      bleed = false;
+      sparks(px, 1.4, pz, 0x7dffb0, 12);
+      say("Dr. Mira patched you up: health restored");
+      ui();
+    }
+    if (d < nd && sameW) {
       nd = d;
       near = n;
     }
-    const v = new THREE.Vector3(n.x, 2.6, n.z).project(cam),
+    const v = new THREE.Vector3(n.x, n.m.position.y + 2.6, n.z).project(cam),
       s = n.tag.style;
-    if (n.m.visible && v.z < 1 && d < 30) {
+    if (n.m.visible && v.z < 1 && d < 14) {
       s.display = "block";
       s.left = (v.x * 0.5 + 0.5) * innerWidth + "px";
       s.top = (-0.5 * v.y + 0.5) * innerHeight + "px";
@@ -163,9 +248,12 @@ function storyUpd(dt) {
   }
   nearNpcV = near;
   NEARV = null;
+  carSmokeUpd(dt);
+  carFx();
   if (!DRIVE) {
     let bd = 1e9;
     for (const v of VEH) {
+      if (v.hp !== undefined && v.hp <= 0) continue;
       const d = Math.hypot(v.x - px, v.z - pz);
       if (d < v.len * 0.5 + 2.2 && d < bd) {
         bd = d;
@@ -173,22 +261,29 @@ function storyUpd(dt) {
       }
     }
   }
-  nearVanV = !!NEARV;
+  nearVanV = !!NEARV && !foeClose(); // not with an enemy within 5 m
   $("hit").style.display = DRIVE && !dlgOpen ? "none" : "";
   {
     const sw = $("sw");
     if (sw)
       sw.style.display =
-        (GUN.pistol || GUN.shotgun || GUN.rifle || gear.collector || MAGT > 0) &&
+        (GUN.pistol ||
+          GUN.shotgun ||
+          GUN.rifle ||
+          gear.collector ||
+          MAGT > 0 ||
+          hasMine() ||
+          gear.launcher) &&
         !DRIVE &&
         !FLYING &&
-        !inInt(px, pz)
+        !INSIDE &&
+        !pIn(px, pz)
           ? "block"
           : "none";
   }
   runBtn();
   {
-    const L = FLYING
+    let L = FLYING
         ? sprayEmpty()
           ? "Empty"
           : "Spray"
@@ -200,17 +295,18 @@ function storyUpd(dt) {
               ? "Board"
               : (Q.s == 12 &&
                     gear.bomb &&
-                    cloakOn() &&
                     Math.hypot(pl.position.x - 4000, pl.position.z + 40) < 42) ||
-                  (gear.rocket && bossNear())
+                  (GUN.cur == "rocket" && gear.launcher)
                 ? "Fire"
-                : nearNestBomb()
+                : nearPod()
+                  ? "Break"
+                  : nearNestBomb()
                   ? "Plant"
                   : nearHN()
                     ? "Talk"
                     : medNear()
                       ? "Take"
-                      : dispNear()
+                      : dispNear() || rktNear() || sawNear() || cloakNear() || rhNear()
                         ? "Take"
                         : near || nearSurv()
                           ? "Talk"
@@ -218,24 +314,63 @@ function storyUpd(dt) {
                             ? magLabel()
                             : GUN.cur == "mine"
                               ? mineLabel()
-                              : "Hit",
+                              : GUN.cur == "harv"
+                                ? harvLabel()
+                                : GUN.cur == "saw"
+                                  ? sawLabel()
+                                  : "Hit",
       hb = $("hit");
-    if (L == "Spray" && FLY.sp) {
+    // the weapon in hand ran out of what it uses: the button crafts one more
+    {
+      const er = emptyRec(),
+        wl = ["Empty", "Hit", "Fire", "Use", "Mine"];
+      window.HITCR = er && !DRIVE && wl.includes(L.replace(/ x\d+$/, "")) ? er : null;
+      // one press crafts one: "Craft x1" when the resources are there, "Empty" when they are not
+      if (window.HITCR) L = craftN(er) > 0 ? "Craft x1" : "Empty";
+    }
+    if (FLYING) {
+      // spray button: label + tank percent, and a ring around it that empties with the tank
       const pc = Math.max(0, Math.min(100, Math.round(((FLY.tank || 0) / TANK) * 100))),
-        h = pc + "%";
+        h = L + pc;
       if (hb._h !== h) {
         hb._h = h;
-        hb.innerHTML = h;
+        hb.innerHTML = "<b>" + L + "</b><i>" + pc + "%</i>";
+        hb.style.setProperty("--p", pc);
       }
+      hb.classList.add("sp");
     } else {
+      hb.classList.remove("sp");
       if (hb._h) {
         hb._h = null;
       }
-      hb.textContent = L;
+      let sx = "";
+      if (!FLYING && !DRIVE) {
+        const shipC = Q.s == 12 && gear.bomb && Math.hypot(pl.position.x - 4000, pl.position.z + 40) < 42;
+        if (L == "Fire") sx = " x" + (shipC ? gear.bomb : inv.rkt || 0);
+        else if (L == "Plant") sx = " x" + (gear.bomb || 0);
+        else if (L == "Use" && GUN.cur == "magnet") sx = " x" + (inv.magc || 0);
+        else if (L == "Use" && GUN.cur == "harv" && !(HVT > 0)) sx = " x" + (inv.batt || 0);
+        else if (L == "Use" && GUN.cur == "saw" && !(SAWT > 0)) sx = " x" + (inv.fuel || 0);
+        else if (L == "Hit" && GUN.cur == "pistol") sx = " x" + GUN.ammo;
+        else if (L == "Hit" && GUN.cur == "shotgun") sx = " x" + GUN.shells;
+        else if (L == "Hit" && GUN.cur == "rifle") sx = " x" + GUN.rammo;
+      }
+      hb.textContent = L + sx;
     }
-    hb.classList.toggle("mg", GUN.cur == "magnet" && L == magLabel() && !FLYING && !DRIVE);
+    hb.classList.toggle("mg", ((GUN.cur == "magnet" && L == magLabel()) || (GUN.cur == "harv" && L == harvLabel()) || (GUN.cur == "saw" && L == sawLabel())) && !FLYING && !DRIVE);
     hb.classList.toggle("mo", GUN.cur == "mine" && L == mineLabel() && !FLYING && !DRIVE);
-    if (!FLYING && !DRIVE && L == "Hit" && inInt(px, pz)) hb.style.display = "none";
+    if (
+      !FLYING &&
+      !DRIVE &&
+      pIn(px, pz) &&
+      (L == "Hit" ||
+        L == "Fire" ||
+        (GUN.cur == "magnet" && L == magLabel()) ||
+        (GUN.cur == "mine" && L == mineLabel()))
+    ) {
+      hb.textContent = "Talk";
+      hb.classList.remove("mg", "mo");
+    }
   }
   for (const s of SURV) {
     if (REC) {
@@ -252,6 +387,18 @@ function storyUpd(dt) {
       continue;
     }
     s.t -= dt;
+    if (DRIVE) {
+      // in the car people stand or sit still (no wandering, no sway; their animation is not updated, see the
+      // mixer loop in 01-prefabs.js). A walker is put into the standing pose once, not frozen mid-stride
+      if (!s._dp) {
+        s._dp = 1;
+        survStill(s);
+      }
+    } else {
+      if (s._dp) {
+        s._dp = 0;
+        if (s.mx && !s.sit) survPose(s, !!s.nr); // walking (or facing the hero) again
+      }
     if (s.t <= 0 && !s.sit) {
       s.t = 2 + R() * 3;
       s.tx = s.hx + (R() - 0.5) * 6;
@@ -263,7 +410,7 @@ function storyUpd(dt) {
     const qx = px - s.m.position.x,
       qz = pz - s.m.position.z,
       near = !s.sit && !FLYING && qx * qx + qz * qz < (s.nr ? 36 : 16);
-    if (near !== !!s.nr && s.mx) s.mx.timeScale = near ? 0 : 1;
+    if (near !== !!s.nr && s.mx) survPose(s, near);
     s.nr = near;
     if (near) {
       let da = Math.atan2(qx, qz) - s.m.rotation.y;
@@ -275,6 +422,7 @@ function storyUpd(dt) {
       s.m.rotation.y = Math.atan2(dx, dz);
     }
     s.m.rotation.z = Math.sin(T * 3 + s.hx) * 0.06;
+    }
     if (!INF)
       for (const f of foes)
         if (!f.dead) {
@@ -321,5 +469,192 @@ function storyUpd(dt) {
       (LASTHIT.I ? " interior" : "") +
       "</span>";
   $("cmp").innerHTML = "";
+  tdirUpd();
   if (nestCore) nestCore.scale.setScalar(1 + Math.sin(T * 3) * 0.08);
+}
+
+// a place is built / removed as the hero comes within ~150 m / goes beyond ~190 m (own functions so the
+// Debug profiler can name them)
+function poiBuild(p, d) {
+  p.g = new THREE.Group();
+  p.g.position.set(p.x, /in$/.test(p.id) ? UG : 0, p.z);
+  p.g.userData.id = p.id;
+  scene.add(p.g);
+  p.build(p.g);
+  carsClear("poi:" + p.id);
+  furnish(p.g);
+  dressExt(p.g);
+  addMeds(p.g);
+  intVis();
+  if (!/in$/.test(p.id) && p.id != "plane") {
+    // a new group starts visible: hide it at once if it is still beyond the show distance (else it flashes for a frame)
+    const lim0 = FLYING ? (/^park/.test(p.id) ? 320 : 500) : 118;
+    p._nr = d - p.r < lim0;
+    p.g.visible = p._nr;
+  }
+}
+function poiUnload(p) {
+  // each part timed; the dump shows the last unload (WS.pu) to find what takes the time
+  const T = [],
+    t = (k, f) => {
+      const t0 = performance.now();
+      f();
+      T.push(k + " " + (performance.now() - t0).toFixed(1));
+    };
+  const og = p.g,
+    pk = "poi:" + p.id,
+    no = og ? (() => { let n = 0; og.traverse(() => n++); return n; })() : 0;
+  t("scene", () => scene.remove(og));
+  if (og) PFQ.push(og); // its own geometries and materials are freed a little later (poiFreeUpd)
+  t("footprints", () => {
+    if (typeof FPR != "undefined") arrDrop(FPR, (r) => r.g === og);
+  });
+  p.g = null;
+  t("cars", () => {
+    for (let i = VEH.length - 1; i >= 0; i--)
+      if (VEH[i].c == pk) {
+        scene.remove(VEH[i].g);
+        VEH.splice(i, 1);
+      }
+  });
+  t("people", () => {
+    for (let i = SURV.length - 1; i >= 0; i--)
+      if (SURV[i].c == pk) {
+        const sv = SURV[i];
+        scene.remove(sv.m);
+        if (sv.mx) {
+          sv.mx.stopAllAction();
+          const q = kmix.indexOf(sv.mx);
+          if (q >= 0) kmix.splice(q, 1);
+        }
+        SURV.splice(i, 1);
+      }
+  });
+  t("obstacles", () => arrDrop(obstacles, (o) => o.c == pk));
+  if (p.id == "nest") nestCore = null;
+  if (p.id == "ship") shipCore = null;
+  {
+    const nn = NESTS.find((q) => q.id == p.id && q.id != "ship");
+    if (nn) nn.core = null;
+  }
+  WS.pu = p.id + " (" + no + " objects): " + T.join(", ") + " ms";
+}
+
+// ---- freeing what an unloaded place owned ----
+// A place (village, building) only left the scene: its boxes, cylinders and materials made for it stayed in
+// memory and on the GPU. Here, at most one place every 0.5 s and never in the frame it was unloaded, every
+// geometry and material of it that nothing else uses any more is disposed: not the shared model parts (Kenney
+// models are copies that share their source's), not what the scene, the cars or the people still use.
+// Textures are never touched.
+const PFQ = [];
+let PFT = 0,
+  PFKEEP = null;
+const PFS = { places: 0, geo: 0, mat: 0, last: "" };
+let PFOFF = false; // Debug test: freeing switched off
+function poiFreeUpd() {
+  if (!PFQ.length) return;
+  if (PFOFF) {
+    PFQ.length = 0;
+    return;
+  }
+  const n = performance.now();
+  if (n - PFT < 500) return;
+  PFT = n;
+  const t0 = n,
+    g = PFQ.shift();
+  if (g.parent) return; // built again meanwhile
+  const add = (S, o) => {
+    if (!o.isMesh && !o.isLine && !o.isPoints) return;
+    if (o.geometry) S.add(o.geometry);
+    if (Array.isArray(o.material)) for (const m of o.material) S.add(m);
+    else if (o.material) S.add(o.material);
+  };
+  if (!PFKEEP) {
+    // the model sources and the shared material caches, kept for good
+    PFKEEP = new Set();
+    for (const k in kmodels) if (kmodels[k] && kmodels[k].traverse) kmodels[k].traverse((o) => add(PFKEEP, o));
+    if (typeof TINTC != "undefined") for (const m of TINTC.values()) PFKEEP.add(m);
+    if (typeof PHC != "undefined") for (const m of PHC.values()) PFKEEP.add(m);
+  }
+  const mine = new Set();
+  g.traverse((o) => add(mine, o));
+  if (!mine.size) return;
+  const used = new Set(),
+    walk = (o) => o && o.traverse((q) => add(used, q));
+  walk(scene);
+  walk(WSC);
+  for (const v of VEH) if (v.g && !v.g.parent) walk(v.g); // cars and people taken out of the scene while far
+  for (const s of SURV) if (s.m && !s.m.parent) walk(s.m);
+  for (const p of POIS) if (p.g && !p.g.parent) walk(p.g);
+  let ng = 0,
+    nm = 0,
+    nt = 0;
+  // textures: only a place's own (village name boards, shop signs, park names, posters), never a shared one
+  const TX = ["map", "emissiveMap", "alphaMap"],
+    texOf = (S, m) => {
+      if (m && !m.isBufferGeometry) for (const k of TX) if (m[k] && m[k].isTexture) S.add(m[k]);
+    },
+    usedT = new Set(),
+    mineT = new Set();
+  for (const r of used) texOf(usedT, r);
+  if (!PFKEEP.tex) {
+    PFKEEP.tex = new Set();
+    for (const r of PFKEEP) texOf(PFKEEP.tex, r);
+    if (typeof TXA != "undefined" && TXA.tex) PFKEEP.tex.add(TXA.tex);
+  }
+  for (const r of mine) {
+    if (used.has(r) || PFKEEP.has(r)) continue;
+    texOf(mineT, r);
+    r.dispose();
+    if (r.isBufferGeometry) ng++;
+    else nm++;
+  }
+  for (const t of mineT)
+    if (!usedT.has(t) && !PFKEEP.tex.has(t)) {
+      t.dispose();
+      nt++;
+    }
+  PFS.tex = (PFS.tex || 0) + nt;
+  PFS.places++;
+  PFS.geo += ng;
+  PFS.mat += nm;
+  PFS.last = (g.userData.id || "?") + ": " + ng + " geometries, " + nm + " materials, " + nt + " textures in " + (performance.now() - t0).toFixed(1) + " ms";
+}
+
+// far-sign texts (SGT, SGT2 in 11-road-signs.js) were kept forever, one per name ever seen: the texture count kept
+// growing as new villages (new names) appeared. Every 10 s those no object in the scene uses are freed
+let SGTW = 0;
+const SGTF = { n: 0, used: 0 };
+function sgtSweep() {
+  const n = performance.now();
+  if (n - SGTW < 10000) return;
+  SGTW = n;
+  const used = new Set(),
+    take = (m) => {
+      if (m) for (const k of ["map", "emissiveMap", "alphaMap"]) if (m[k] && m[k].isTexture) used.add(m[k]);
+    };
+  const walk = (o) =>
+    o &&
+    o.traverse((q) => {
+      if (Array.isArray(q.material)) q.material.forEach(take);
+      else take(q.material);
+    });
+  walk(scene);
+  walk(WSC);
+  for (const v of VEH) if (v.g && !v.g.parent) walk(v.g);
+  for (const s of SURV) if (s.m && !s.m.parent) walk(s.m);
+  for (const p of POIS) {
+    if (p.g && !p.g.parent) walk(p.g);
+    if (p.fp && !p.fp.parent) walk(p.fp);
+  }
+  SGTF.used = used.size;
+  for (const C of [typeof SGT != "undefined" ? SGT : null, typeof SGT2 != "undefined" ? SGT2 : null]) {
+    if (!C) continue;
+    for (const [k, t] of C)
+      if (!used.has(t)) {
+        t.dispose();
+        C.delete(k);
+        SGTF.n++;
+      }
+  }
 }

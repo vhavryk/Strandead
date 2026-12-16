@@ -336,7 +336,7 @@ vec3 fieldCol(vec2 p,float fw){
     )
     .replace(
       "#include <color_fragment>",
-      "#include <color_fragment>\nvec3 fFc=vec3(0.);float fRm=1.;\n#ifdef FLYF\nif(uFly>.5){vec2 gp=gndP();fFc=fieldCol(gp,length(fwidth(gp)));fFc=mix(fFc,vec3(.53,.58,.35),.6*smoothstep(1200.,2100.,length(vViewPosition)));fRm=smoothstep(-.02,-.35,vWP.y)*step(-2.,vWP.y);diffuseColor.rgb=mix(fFc*vec3(.986,1.067,1.108)*diffuse,diffuseColor.rgb,fRm);}\n#endif\n",
+      "#include <color_fragment>\nvec3 fFc=vec3(0.);float fRm=1.;\n#ifdef FLYF\nif(uFly>.5){vec2 gp=gndP();fFc=fieldCol(gp,length(fwidth(gp)));fFc=mix(fFc,vec3(.53,.58,.35),.6*smoothstep(1200.,2100.,length(vViewPosition)));fRm=smoothstep(-.02,-.35,vWP.y)*step(-2.,vWP.y);diffuseColor.rgb=mix(fFc*vec3(1.23,1.33,1.38)*diffuse,diffuseColor.rgb,fRm);}\n#endif\n",
     )
     .replace(
       "#include <tonemapping_fragment>",
@@ -1057,6 +1057,7 @@ function wsFrame() {
   }
   WS.last = n;
   WS.t0 = n;
+  if (WS.auto) fpsWatch(n);
   if (PROF.until && n < PROF.until && !PROF.on) profOn();
   if (PROF.on && !(PROF.until && n < PROF.until)) profOff();
 }
@@ -1181,9 +1182,13 @@ function wsBreakOut(R) {
 }
 let WSB = [],
   WSBT = 0;
-function wsCopy() {
-  const t = WS.box && WS.box.textContent;
+// the short report: only the lines that usually matter (~15); the full one is a separate Debug button
+const WSHORT = ["CAR", "FPS", "JS update", "  JS by function", "  worst frame", "  black-flash", "Draw calls", "Geometries",
+  "Scene objects", "Chunks", "Enemies:", "JS heap", "Resolution", "Errors:", "Position", "Mode"];
+function wsCopy(full0) {
+  let t = WS.box && WS.box.textContent;
   if (!t) return;
+  if (!full0) t = t.split("\n").filter((l) => WSHORT.some((k) => l.startsWith(k))).join("\n");
   const full = new Date().toISOString() + "\n" + t;
   const fb = () => {
     try {
@@ -1897,7 +1902,7 @@ rec.forEach((r) => {
     say("Debug: bomb crafted. Swap to Mine and press it");
   });
   // the report is built at the press and copied to the clipboard; nothing is shown on screen
-  mk("Stats: copy to clipboard", () => {
+  const stats = (full) => {
     if (!WS.box) {
       const b = document.createElement("pre");
       b.style.display = "none";
@@ -1907,9 +1912,18 @@ rec.forEach((r) => {
     WS.on = 1;
     WS.shown = 0;
     wsShow();
-    wsCopy();
+    wsCopy(full);
     // per-function timing for the next 60 s (press again within that minute to get it in the report)
     PROF.until = performance.now() + 60000;
+  };
+  mk("Stats: copy short (15 lines)", () => stats(0));
+  mk("Stats: copy full", () => stats(1));
+  // FPS watch: when a second averages under 57 FPS, the full report of that moment goes to the clipboard (25e-profile.js)
+  const fw = mk("FPS watch: OFF", () => {
+    WS.auto = !WS.auto;
+    WS.aw = null;
+    fw.textContent = "FPS watch: " + (WS.auto ? "ON" : "OFF");
+    say(WS.auto ? "Debug: FPS watch ON. Under " + FPSMIN + " FPS the full log is copied (then 15 s pause)" : "Debug: FPS watch OFF");
   });
   mk("Plane: refill spray", () => {
     FLY.tank = TANK;
@@ -5333,9 +5347,11 @@ function solidDoor(g, axis, pos, id) {
   P(2.4, 1.4, 0.3, W, 0, 3.5, 0);
   // the surround in the hall's wall colour (lit like the walls), with the lower panel and skirting either side
   // (depths spread 6-11 cm apart: 1-3 cm apart they flickered against each other on phones, little depth precision)
-  for (const s of [-2.1, 2.1]) {
-    P(1.8, 1.1, 0.42, LK.p, s, 0.55, 0);
-    P(1.8, 0.16, 0.52, 0x2c2a30, s, 0.08, 0);
+  // the lower panel and skirting stop at the door frame (from 1.34 m out): they used to run under the frame with the
+  // same front face, and that strip flickered as the hero moved
+  for (const s of [-2.17, 2.17]) {
+    P(1.66, 1.1, 0.42, LK.p, s, 0.55, 0);
+    P(1.66, 0.16, 0.52, 0x2c2a30, s, 0.08, 0);
   }
   g.children.slice(-7).forEach((m) => {
     if (m.material && m.material.emissive && m.material.color.getHex() == W) {
@@ -5343,10 +5359,11 @@ function solidDoor(g, axis, pos, id) {
       m.material.emissive.setHex(W).multiplyScalar(0.3);
     }
   });
-  P(2.36, 2.76, 0.18, D, 0, 1.38, 0);
-  P(0.14, 2.8, 0.42, F, -1.27, 1.4, 0);
-  P(0.14, 2.8, 0.42, F, 1.27, 1.4, 0);
-  P(2.68, 0.14, 0.42, F, 0, 2.87, 0);
+  P(2.44, 2.76, 0.18, D, 0, 1.38, 0); // its edges go into the frame: no light gap at the sides
+  // the frame stands 6-8 cm out of the wall and the panels (thicker than both), so no face of it shares a plane
+  P(0.14, 2.8, 0.6, F, -1.27, 1.4, 0);
+  P(0.14, 2.8, 0.6, F, 1.27, 1.4, 0);
+  P(2.68, 0.14, 0.6, F, 0, 2.87, 0);
   P(0.12, 0.12, 0.34, 0xd8c27a, 0.8, 1.2, 0);
 }
 function doorGlass(g, id, axis, pos) {
@@ -11869,7 +11886,7 @@ function medUpd(dt) {
       }
     }
   }
-  $("med").style.display = (MED || canMake("medkit")) && !DRIVE && !FLYING ? "block" : "none";
+  $("med").style.display = MED || canMake("medkit") ? "block" : "none"; // also in the car and the plane
   $("med").textContent = "Heal x" + (MED || 1); // at 0 it shows x1 when a medkit can be crafted, otherwise the button is hidden
   $("exv").style.display = DRIVE || FLYING ? "block" : "none";
   $("exv").textContent = FLYING ? (FLY.home ? "User" : "Home") : "Exit";
@@ -19127,6 +19144,63 @@ function profOff() {
   PROF.fr = 0;
   PROF.on = 0;
 }
+// ---- FPS watch (Debug button): each second's average FPS; under FPSMIN the full report of that moment is copied ----
+// The browser may refuse a clipboard write that no tap started: then the report waits and is copied at the next tap.
+const FPSMIN = 57; // 60 Hz screens normally read 59-60; 57 skips timer jitter
+let FPSPEND = null;
+function fpsWatch(n) {
+  const w = WS.aw || (WS.aw = { t: n, f: 0, next: 0 });
+  w.f++;
+  if (n - w.t < 1000) return;
+  const fps = ((w.f - 1) * 1000) / (n - w.t);
+  w.t = n;
+  w.f = 0;
+  if (fps >= FPSMIN || n < w.next || document.hidden) return;
+  w.next = n + 15000; // one report per 15 s at most
+  if (!WS.box) {
+    const b = document.createElement("pre");
+    b.style.display = "none";
+    document.body.appendChild(b);
+    WS.box = b;
+  }
+  WS.shown = 0;
+  wsShow();
+  const txt = new Date().toISOString() + "  FPS WATCH: " + fps.toFixed(0) + " FPS this second\n" + WS.box.textContent;
+  fpsCopy(txt, fps);
+}
+function fpsCopy(txt, fps) {
+  const ok = () => say("Debug: " + fps.toFixed(0) + " FPS, full log copied");
+  try {
+    navigator.clipboard.writeText(txt).then(ok, () => {
+      FPSPEND = [txt, fps];
+      say("Debug: " + fps.toFixed(0) + " FPS, log ready: copied at your next tap");
+    });
+  } catch (e) {
+    FPSPEND = [txt, fps];
+  }
+}
+// the next tap anywhere copies a waiting report (a tap lets the page write to the clipboard)
+addEventListener(
+  "pointerdown",
+  () => {
+    if (!FPSPEND) return;
+    const [txt, fps] = FPSPEND;
+    FPSPEND = null;
+    try {
+      const a = document.createElement("textarea");
+      a.value = txt;
+      a.readOnly = true; // no on-screen keyboard
+      a.style.cssText = "position:fixed;left:-9999px";
+      document.body.appendChild(a);
+      a.select();
+      const r = document.execCommand("copy");
+      a.remove();
+      if (r) say("Debug: " + fps.toFixed(0) + " FPS, full log copied");
+      else navigator.clipboard.writeText(txt).then(() => say("Debug: " + fps.toFixed(0) + " FPS, full log copied"), () => {});
+    } catch (e) {}
+  },
+  true,
+);
 
 // ---- drone laser: charge-up and shot, shared by the three drones (21-drone.js, RV and ZN in 19-villages-and-market.js) ----
 // Charge (the last 1.5 s): a thin red aiming line that flickers and thickens, the drone's eye swells and glows,

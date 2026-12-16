@@ -850,7 +850,7 @@ function medUpd(dt) {
       }
     }
   }
-  $("med").style.display = (MED || canMake("medkit")) && !DRIVE && !FLYING ? "block" : "none";
+  $("med").style.display = MED || canMake("medkit") ? "block" : "none"; // also in the car and the plane
   $("med").textContent = "Heal x" + (MED || 1); // at 0 it shows x1 when a medkit can be crafted, otherwise the button is hidden
   $("exv").style.display = DRIVE || FLYING ? "block" : "none";
   $("exv").textContent = FLYING ? (FLY.home ? "User" : "Home") : "Exit";

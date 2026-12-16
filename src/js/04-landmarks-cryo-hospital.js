@@ -142,9 +142,11 @@ function solidDoor(g, axis, pos, id) {
   P(2.4, 1.4, 0.3, W, 0, 3.5, 0);
   // the surround in the hall's wall colour (lit like the walls), with the lower panel and skirting either side
   // (depths spread 6-11 cm apart: 1-3 cm apart they flickered against each other on phones, little depth precision)
-  for (const s of [-2.1, 2.1]) {
-    P(1.8, 1.1, 0.42, LK.p, s, 0.55, 0);
-    P(1.8, 0.16, 0.52, 0x2c2a30, s, 0.08, 0);
+  // the lower panel and skirting stop at the door frame (from 1.34 m out): they used to run under the frame with the
+  // same front face, and that strip flickered as the hero moved
+  for (const s of [-2.17, 2.17]) {
+    P(1.66, 1.1, 0.42, LK.p, s, 0.55, 0);
+    P(1.66, 0.16, 0.52, 0x2c2a30, s, 0.08, 0);
   }
   g.children.slice(-7).forEach((m) => {
     if (m.material && m.material.emissive && m.material.color.getHex() == W) {
@@ -152,10 +154,11 @@ function solidDoor(g, axis, pos, id) {
       m.material.emissive.setHex(W).multiplyScalar(0.3);
     }
   });
-  P(2.36, 2.76, 0.18, D, 0, 1.38, 0);
-  P(0.14, 2.8, 0.42, F, -1.27, 1.4, 0);
-  P(0.14, 2.8, 0.42, F, 1.27, 1.4, 0);
-  P(2.68, 0.14, 0.42, F, 0, 2.87, 0);
+  P(2.44, 2.76, 0.18, D, 0, 1.38, 0); // its edges go into the frame: no light gap at the sides
+  // the frame stands 6-8 cm out of the wall and the panels (thicker than both), so no face of it shares a plane
+  P(0.14, 2.8, 0.6, F, -1.27, 1.4, 0);
+  P(0.14, 2.8, 0.6, F, 1.27, 1.4, 0);
+  P(2.68, 0.14, 0.6, F, 0, 2.87, 0);
   P(0.12, 0.12, 0.34, 0xd8c27a, 0.8, 1.2, 0);
 }
 function doorGlass(g, id, axis, pos) {

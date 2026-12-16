@@ -5,7 +5,7 @@ concatenated in file-name order by `tools/build.py` into the single file `index.
 
 ## Working with the user
 - Replies in Russian, short; in-game text in English. The user plays on a phone and sends screenshots and
-  stats dumps (Debug → "Stats: copy to clipboard").
+  stats dumps (Debug → "Stats: copy short (15 lines)" or "Stats: copy full").
 - Give explicit numbers; if the user gives none, pick one and say it. «Верни как было» = revert that change.
 - Push only when the user says «запушь»: `git -c push.negotiate=true push origin main`.
 - Unity port only when the web version is final.

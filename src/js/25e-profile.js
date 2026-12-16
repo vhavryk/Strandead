@@ -90,3 +90,60 @@ function profOff() {
   PROF.fr = 0;
   PROF.on = 0;
 }
+// ---- FPS watch (Debug button): each second's average FPS; under FPSMIN the full report of that moment is copied ----
+// The browser may refuse a clipboard write that no tap started: then the report waits and is copied at the next tap.
+const FPSMIN = 57; // 60 Hz screens normally read 59-60; 57 skips timer jitter
+let FPSPEND = null;
+function fpsWatch(n) {
+  const w = WS.aw || (WS.aw = { t: n, f: 0, next: 0 });
+  w.f++;
+  if (n - w.t < 1000) return;
+  const fps = ((w.f - 1) * 1000) / (n - w.t);
+  w.t = n;
+  w.f = 0;
+  if (fps >= FPSMIN || n < w.next || document.hidden) return;
+  w.next = n + 15000; // one report per 15 s at most
+  if (!WS.box) {
+    const b = document.createElement("pre");
+    b.style.display = "none";
+    document.body.appendChild(b);
+    WS.box = b;
+  }
+  WS.shown = 0;
+  wsShow();
+  const txt = new Date().toISOString() + "  FPS WATCH: " + fps.toFixed(0) + " FPS this second\n" + WS.box.textContent;
+  fpsCopy(txt, fps);
+}
+function fpsCopy(txt, fps) {
+  const ok = () => say("Debug: " + fps.toFixed(0) + " FPS, full log copied");
+  try {
+    navigator.clipboard.writeText(txt).then(ok, () => {
+      FPSPEND = [txt, fps];
+      say("Debug: " + fps.toFixed(0) + " FPS, log ready: copied at your next tap");
+    });
+  } catch (e) {
+    FPSPEND = [txt, fps];
+  }
+}
+// the next tap anywhere copies a waiting report (a tap lets the page write to the clipboard)
+addEventListener(
+  "pointerdown",
+  () => {
+    if (!FPSPEND) return;
+    const [txt, fps] = FPSPEND;
+    FPSPEND = null;
+    try {
+      const a = document.createElement("textarea");
+      a.value = txt;
+      a.readOnly = true; // no on-screen keyboard
+      a.style.cssText = "position:fixed;left:-9999px";
+      document.body.appendChild(a);
+      a.select();
+      const r = document.execCommand("copy");
+      a.remove();
+      if (r) say("Debug: " + fps.toFixed(0) + " FPS, full log copied");
+      else navigator.clipboard.writeText(txt).then(() => say("Debug: " + fps.toFixed(0) + " FPS, full log copied"), () => {});
+    } catch (e) {}
+  },
+  true,
+);

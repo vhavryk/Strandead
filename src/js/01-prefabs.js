@@ -638,6 +638,7 @@ function wsFrame() {
   }
   WS.last = n;
   WS.t0 = n;
+  if (WS.auto) fpsWatch(n);
   if (PROF.until && n < PROF.until && !PROF.on) profOn();
   if (PROF.on && !(PROF.until && n < PROF.until)) profOff();
 }
@@ -762,9 +763,13 @@ function wsBreakOut(R) {
 }
 let WSB = [],
   WSBT = 0;
-function wsCopy() {
-  const t = WS.box && WS.box.textContent;
+// the short report: only the lines that usually matter (~15); the full one is a separate Debug button
+const WSHORT = ["CAR", "FPS", "JS update", "  JS by function", "  worst frame", "  black-flash", "Draw calls", "Geometries",
+  "Scene objects", "Chunks", "Enemies:", "JS heap", "Resolution", "Errors:", "Position", "Mode"];
+function wsCopy(full0) {
+  let t = WS.box && WS.box.textContent;
   if (!t) return;
+  if (!full0) t = t.split("\n").filter((l) => WSHORT.some((k) => l.startsWith(k))).join("\n");
   const full = new Date().toISOString() + "\n" + t;
   const fb = () => {
     try {
@@ -1478,7 +1483,7 @@ rec.forEach((r) => {
     say("Debug: bomb crafted. Swap to Mine and press it");
   });
   // the report is built at the press and copied to the clipboard; nothing is shown on screen
-  mk("Stats: copy to clipboard", () => {
+  const stats = (full) => {
     if (!WS.box) {
       const b = document.createElement("pre");
       b.style.display = "none";
@@ -1488,9 +1493,18 @@ rec.forEach((r) => {
     WS.on = 1;
     WS.shown = 0;
     wsShow();
-    wsCopy();
+    wsCopy(full);
     // per-function timing for the next 60 s (press again within that minute to get it in the report)
     PROF.until = performance.now() + 60000;
+  };
+  mk("Stats: copy short (15 lines)", () => stats(0));
+  mk("Stats: copy full", () => stats(1));
+  // FPS watch: when a second averages under 57 FPS, the full report of that moment goes to the clipboard (25e-profile.js)
+  const fw = mk("FPS watch: OFF", () => {
+    WS.auto = !WS.auto;
+    WS.aw = null;
+    fw.textContent = "FPS watch: " + (WS.auto ? "ON" : "OFF");
+    say(WS.auto ? "Debug: FPS watch ON. Under " + FPSMIN + " FPS the full log is copied (then 15 s pause)" : "Debug: FPS watch OFF");
   });
   mk("Plane: refill spray", () => {
     FLY.tank = TANK;

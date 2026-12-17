@@ -271,7 +271,7 @@ const JTP = [
   ["1 normal", {}],
   ["2 HUD hidden", { hud: 1 }],
   ["3 world not loading", { still: 1 }],
-  ["4 half resolution", { low: 1 }],
+  ["4 sharper: 80% resolution", { hi: 1 }],
   ["5 picture not drawn", { freeze: 1 }],
 ];
 const JTF = [
@@ -292,7 +292,7 @@ const JTC = [
   ["3 half resolution", { low: 1 }],
   ["4 picture not drawn", { freeze: 1 }],
 ];
-const JT = { pd: 0, step: 0, ev: 0, knob: 0, tev: 0, last: "", hold: 0, auto: 0, ord: 0, on: 0, mode: "", L: [], i: 0, t: 0, res: [], hud: 0, still: 0, low: 0, freeze: 0 };
+const JT = { hi: 0, pd: 0, step: 0, ev: 0, knob: 0, tev: 0, last: "", hold: 0, auto: 0, ord: 0, on: 0, mode: "", L: [], i: 0, t: 0, res: [], hud: 0, still: 0, low: 0, freeze: 0 };
 function jtStart() {
   if (JT.on) return;
   if (FLYING && (FLY.home || FLY.take < 4)) return say("Debug: start the test once you fly by hand");
@@ -313,6 +313,7 @@ function jtPart(i) {
   JT.hud = o.hud || 0;
   JT.still = o.still || 0;
   JT.low = o.low || 0;
+  JT.hi = o.hi || 0;
   JT.freeze = o.freeze || 0;
   document.body.classList.toggle("jt", !!JT.hud);
   if (JT.hud || JT.auto) jx = jz = 0; // the stick is hidden too

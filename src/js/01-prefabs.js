@@ -1102,7 +1102,7 @@ function wsShow() {
       (ren.getContextAttributes && ren.getContextAttributes().antialias ? "on" : "off") +
       "  [" +
       (QLOW ? "Low quality ON" : "High quality") +
-      (FLYING ? ", flight: fixed 75%" : "") +
+      (FLYING ? ", flight: fixed 65%" : "") +
       ", canvas re-created " +
       (WS.rsz || 0) +
       "x" +
@@ -2776,10 +2776,9 @@ function loop(ts) {
   const _r = performance.now();
   ren.info.reset();
   if (FLYING) {
-    // camera ray data for the flight ground shader (gndP in 00-core.js)
+    // camera ray and light for the flight ground shader (25j-flight-ground.js)
     cam.updateMatrixWorld();
-    GIVP.value.multiplyMatrices(cam.matrixWorld, cam.projectionMatrixInverse);
-    ren.getDrawingBufferSize(GRES.value);
+    fgUpd();
   }
   if (JT.on && JT.freeze) {
     WS.r = 0;

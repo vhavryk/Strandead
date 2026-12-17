@@ -856,7 +856,6 @@ function streamIn() {
   }
   if (fv !== FVIS0) {
     FVIS0 = fv;
-    GFU.value = fv;
     for (const p of POIS)
       if (p.g)
         for (const o of p.g.children)
@@ -898,15 +897,9 @@ function streamIn() {
     if (fv && !FARR) for (let i = 0; i < FARN; i++) farRoads(i);
     if (FARR) FARR.visible = !!fv;
     if (fv && !FARG) {
-      // split into 100 m tiles: one giant 6 km triangle pair interpolates the world position too coarsely,
-      // so the field pattern on the far ground slid and changed colour while flying
-      const gg = new THREE.PlaneGeometry(6000, 6000, 60, 60);
+      const gg = new THREE.PlaneGeometry(6000, 6000);
       gg.rotateX(-Math.PI / 2);
-      gg.setAttribute(
-        "color",
-        new THREE.BufferAttribute(new Float32Array(gg.attributes.position.count * 3).fill(0.4), 3),
-      );
-      FARG = new THREE.Mesh(gg, GMAT);
+      FARG = new THREE.Mesh(gg, fgMat());
       FARG.frustumCulled = false;
       FARG.renderOrder = GORD;
       scene.add(FARG);

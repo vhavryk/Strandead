@@ -13346,6 +13346,138 @@ function buildTower(g) {
   obstacles.push({ x: g.position.x, z: g.position.z, r: 3.8, c: "poi:tower" });
 }
 
+// ---- farm land seen from the plane: blocks of fields with furrows, dirt roads between them, rows of trees ----
+// Lines about 248 m apart (moved by up to 45 m, so the blocks differ in size) cut the land into blocks; every fourth line is
+// where the real road runs (496 + 992 k) and is not moved. A block is up to three strips of crops along x or z, and has
+// a row of trees on its west and / or north side. What a block looks like follows from its number; towns
+// and other places stand in a round meadow cut out of the fields. FLD.tx holds it all for the ground shader (25j), 64 x 64 blocks around the plane:
+// 5 pixels a block (cuts and flags, the strips' colours with alpha = how deep the furrows are, the meadow's middle and size). FLD.ln: the lines.
+const FLD = { S: 248, N: 64, R: 2600, J: 45, tx: null, ln: null, id: [], q: null };
+const FIRS = ["nat-y74", "nat-t85", "nat-y114", "nat-t88"],
+  LEAFY = ["nat-g2", "nat-t84", "nat-x1", "nat-y18", "nat-t69", "nat-t48"];
+function treeW(nm) {
+  return NXW[nm] || (nm == "nat-x4" || nm == "nat-x6" ? 2.6 : /^nat-x/.test(nm) ? 5.5 : TW(nm));
+}
+const toneHex = (r, g, b) => new THREE.Color(r, g, b).getHex();
+// a tree's own light and dark in the given tone; trunks become brown (GLSL)
+const TONEGL = `
+vec3 toneC(vec3 c,vec3 g){float l=dot(c,vec3(.3,.59,.11));float tr=step(c.g,c.r*.52);
+ return mix(mix(c,g*(l/.40),.75),mix(c,vec3(.34,.26,.19)*(l/.38),.7),tr);}`;
+// crops: [share, r, g, b, depth of the furrows]
+const CROPS = [
+  [0.24, 0.39, 0.28, 0.21, 1], // ploughed
+  [0.12, 0.5, 0.39, 0.29, 0.8], // ploughed, dry
+  [0.2, 0.67, 0.6, 0.37, 0.4], // wheat
+  [0.1, 0.58, 0.57, 0.28, 0.5], // ripening
+  [0.16, 0.35, 0.48, 0.24, 0.7], // green rows
+  [0.18, 0.45, 0.56, 0.3, 0.45], // young green
+];
+const fmod = (a, n) => ((a % n) + n) % n;
+// where line k runs (the same along x and z but for the seed s)
+function fldLine(k, s) {
+  if (fmod(k, 4) == 2) return k * FLD.S; // a real road
+  return k * FLD.S + (Math.round(rng(Math.imul(fmod(k, FLD.N) * 2 + s + 11, 2654435761) | 0)() * 254) / 127 - 1) * FLD.J;
+}
+// block i,j: { b: the 20 bytes for the shader, w, n: trees on the west / north side }
+function fldBlock(i, j) {
+  const r = rng((Math.imul(i, 374761393) ^ Math.imul(j, 668265263)) | 0),
+    x0 = fldLine(i, 0),
+    x1 = fldLine(i + 1, 0),
+    z0 = fldLine(j, 1),
+    z1 = fldLine(j + 1, 1),
+    b = [];
+  villageEnsure((x0 + x1) / 2, (z0 + z1) / 2); // (some villages are only found when one comes near)
+  const hit = POIS.filter((p) => p.r && !/in$/.test(p.id) && Math.hypot(Math.max(x0 - p.x, 0, p.x - x1), Math.max(z0 - p.z, 0, p.z - z1)) < p.r + 12),
+    p0 = hit.reduce((a, p) => (!a || p.r > a.r ? p : a), null),
+    // two places far from each other (or one that is too big to note): all grass
+    grass = hit.some((p) => p.r > 480 || Math.hypot(p.x - p0.x, p.z - p0.z) + p.r > p0.r + 40),
+    w = r() < 0.72,
+    n = r() < 0.72,
+    along = r() < 0.5,
+    k = r(); // how many strips
+  b.push(k < 0.15 ? 0 : 60 + Math.floor(r() * 40), k < 0.45 ? 255 : 150 + Math.floor(r() * 50), (along ? 1 : 0) + (w ? 2 : 0) + (n ? 4 : 0) + (grass ? 8 : 0), 255);
+  let last = -1;
+  for (let q = 0; q < 3; q++) {
+    let c = last;
+    while (c == last) {
+      let u = r();
+      c = 0;
+      while (c < CROPS.length - 1 && u > CROPS[c][0]) u -= CROPS[c++][0];
+    }
+    last = c;
+    const C = CROPS[c],
+      l = 0.93 + r() * 0.14;
+    b.push(...[C[1] * l, C[2] * l, C[3] * l, C[4]].map((v) => Math.min(255, Math.round(v * 255))));
+  }
+  const m8 = (v) => Math.max(0, Math.min(255, Math.round(v)));
+  b.push(...(p0 ? [m8((p0.x - i * FLD.S) / 6 + 127), m8((p0.z - j * FLD.S) / 6 + 127), m8((p0.r + 12) / 2), 255] : [0, 0, 0, 255]));
+  return { b, w, n, x0, x1, z0, z1 };
+}
+function fldInit() {
+  if (FLD.tx) return;
+  const t = (d, w, h) => {
+      const q = new THREE.DataTexture(d, w, h, THREE.RGBAFormat);
+      q.needsUpdate = true; // (nearest pixel, no small copies: the defaults of a data texture)
+      return q;
+    },
+    L = new Uint8Array(FLD.N * 2 * 4);
+  for (let s = 0; s < 2; s++)
+    for (let k = 0; k < FLD.N; k++)
+      for (let q = 0; q < 4; q++) L[(s * FLD.N + k) * 4 + q] = q == 3 ? 255 : Math.round(((fldLine(k + q - 1, s) - (k + q - 1) * FLD.S) / FLD.J + 1) * 127);
+  FLD.ln = t(L, FLD.N, 2);
+  FLD.tx = t(new Uint8Array(FLD.N * FLD.N * 20), FLD.N * 5, FLD.N);
+}
+// in flight: the blocks that came near are written into the texture, 12 at most at a time (all of them at the start)
+function fldUpd(all) {
+  fldInit();
+  if (!all && FRN % 8 != 5) return;
+  const S = FLD.S,
+    ci = Math.round(pl.position.x / S),
+    cj = Math.round(pl.position.z / S),
+    n = Math.ceil(FLD.R / S);
+  let k = 0;
+  for (let a = -n; a <= n; a++)
+    for (let c = -n; c <= n; c++) {
+      const i = ci + a,
+        j = cj + c,
+        o = fmod(j, FLD.N) * FLD.N + fmod(i, FLD.N),
+        id = i + "," + j;
+      if (FLD.id[o] === id) continue;
+      if (k++ >= 12 && !all && FLD.id.length) break;
+      FLD.id[o] = id;
+      FLD.tx.image.data.set(fldBlock(i, j).b, o * 20);
+    }
+  if (k) FLD.tx.needsUpdate = true;
+}
+// the rows of trees of block i,j into L: [x, z, size, first picture, tone]
+function fldTrees(i, j, L) {
+  const B = fldBlock(i, j),
+    r = rng((Math.imul(i, 2246822519) ^ Math.imul(j, 3266489917)) | 0),
+    pick = (l) => l[Math.floor(r() * l.length)];
+  if (!B.w && !B.n) return;
+  const near = POIS.filter((p) => Math.hypot(Math.max(B.x0 - p.x, 0, p.x - B.x1), Math.max(B.z0 - p.z, 0, p.z - B.z1)) < (p.r || 0) + 30);
+  for (const side of [0, 1]) {
+    if (!(side ? B.n : B.w)) continue;
+    const len = side ? B.x1 - B.x0 : B.z1 - B.z0;
+    for (let row = 0; row < 3; row++)
+      for (let t = 14 + row * 3; t < len - 12; t += 9.5 + r() * 3) {
+        const fir = r() < 0.2,
+          nm = pick(fir ? FIRS : LEAFY),
+          d = 14 + row * 7.5 + (r() - 0.5) * 3,
+          x = side ? B.x0 + t : B.x0 + d,
+          z = side ? B.z0 + d : B.z0 + t,
+          k = row == 2 ? 0.55 + r() * 0.3 : 0.85 + r() * 0.35, // the row at the field is of small ones
+          v = r(),
+          l = 1.02 + r() * 0.2,
+          e = IMT.e.get(nm + "0");
+        if (!e || (row == 2 && r() < 0.35) || r() < 0.05) continue;
+        if (Math.hypot(x, z) < 60 || Math.abs(x - RX(z)) < 22 || near.some((p) => Math.hypot(x - p.x, z - p.z) < (p.r || 0) + 12) || onRoad(x, z)) continue;
+        const c = fir ? [0.17, 0.33, 0.2] : v < 0.5 ? [0.36, 0.5, 0.2] : v < 0.85 ? [0.28, 0.42, 0.17] : [0.45, 0.54, 0.22];
+        L.push([x, z, e.kx * treeW(nm) * 2 * k, e.first, toneHex(c[0] * l, c[1] * l, c[2] * l)]);
+      }
+  }
+}
+
 // ---- 6 extra parks connected to the road network ----
 const PARKNAME = {
   park1: "Birch Park",
@@ -15539,6 +15671,7 @@ function flyFxShow(on) {
   FXON = on;
   for (const o of [FSH, FSKY, FWS]) if (o) o.visible = on;
   if (FCL) for (const c of FCL) c.visible = on;
+  ftShow(on);
 }
 function flyFxOff() {
   if (!FSH) {
@@ -15612,6 +15745,8 @@ function cloudsGround() {
 }
 function flyFx() {
   impUpd();
+  fldUpd();
+  ftUpd();
   if (!FSH) flyFxInit();
   // the haze colour follows the time of day and rain (25d-time-and-rain.js) in flight too
   {
@@ -19443,7 +19578,7 @@ function whereTxt() {
   try {
     h = location.host || location.protocol;
   } catch (e) {}
-  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build 3d9a09";
+  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build 6ead7c";
 }
 function steerTxt() {
   const st = Math.min(1, Math.hypot(jx, jz));
@@ -19784,9 +19919,9 @@ function shWarm() {
         put(new THREE.MeshLambertMaterial({ side, transparent: tr }));
         put(new THREE.MeshLambertMaterial({ side, transparent: tr, vertexColors: true }), vc);
       }
-    tmp.push(fgMat()); // the flight ground and its notes about the fields
+    tmp.push(fgMat()); // the flight ground
     put(FGM.mat);
-    impAll(); // the pictures of the far houses
+    impAll(); // the pictures of the far houses and trees
     // far mockups of a few kinds of places (what the plane shows from afar)
     const kinds = new Set();
     for (const p of POIS) {
@@ -19949,26 +20084,34 @@ function podsDie(n) {
 // Every house model is photographed once from 16 sides (lit like by day, in each way it is turned) into one big texture.
 // Far away a house is a flat picture that always faces the plane and shows the side it is seen from, with its roof,
 // walls and windows, instead of a grey box. A whole village is one draw call. 83 of the sheet's 96 rows are used.
-const IMP = { N: 16, T: 64, W: 2048, H: 3072, rt: null, e: new Map(), n: 0, cam: { value: new THREE.Vector3() }, mat: null, sc: null, ms: 0 };
-const IMPEL = 0.1; // how high the photo camera looks from (radians): the plane sees far houses from 3-11 degrees up
-function impInit() {
-  if (IMP.rt) return;
-  IMP.rt = new THREE.WebGLRenderTarget(IMP.W, IMP.H, {
+// K: a sheet of pictures (IMP houses, IMT trees). N pictures per thing, T pixels each, on a sheet of W x H; el: how high the
+// photo camera looks from (radians): the plane sees far houses from 3-11 degrees up, trees also from closer; far: they
+// grow out of the ground over the last 300 m before this distance, so none pops up
+const IMP = { N: 16, T: 64, W: 2048, H: 3072, el: 0.1, rt: null, e: new Map(), n: 0, mat: null, ms: 0 };
+const IMT = { N: 4, T: 128, W: 1024, H: 1024, el: 0.25, far: 1500, tone: 1, rt: null, e: new Map(), n: 0, mat: null, ms: 0 };
+const IMPC = { value: new THREE.Vector3() }, // the camera's place
+  IMPS = { sc: null, oc: null }; // the studio
+function impInit(K) {
+  if (K.rt) return;
+  K.rt = new THREE.WebGLRenderTarget(K.W, K.H, {
     minFilter: THREE.LinearMipmapLinearFilter,
     magFilter: THREE.LinearFilter,
     generateMipmaps: true,
   });
-  // the studio: the day's two lights, and a fog that does nothing (so the houses use the shader programs already made)
-  const s = (IMP.sc = new THREE.Scene());
-  s.add(new THREE.HemisphereLight(0xfff0f8, 0x6a4a8a, 0.95));
-  const l = new THREE.DirectionalLight(0xffe2b0, 0.8);
-  l.position.set(30, 50, 20);
-  s.add(l);
-  s.fog = new THREE.Fog(0xffffff, 1e6, 2e6);
-  IMP.oc = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01, 1000);
-  const m = (IMP.mat = new THREE.MeshBasicMaterial({ map: IMP.rt.texture, vertexColors: true, alphaTest: 0.4, side: THREE.DoubleSide }));
+  if (!IMPS.sc) {
+    // the studio: the day's two lights, and a fog that does nothing (so the models use the shader programs already made)
+    const s = (IMPS.sc = new THREE.Scene());
+    s.add(new THREE.HemisphereLight(0xfff0f8, 0x6a4a8a, 0.95));
+    const l = new THREE.DirectionalLight(0xffe2b0, 0.8);
+    l.position.set(30, 50, 20);
+    s.add(l);
+    s.fog = new THREE.Fog(0xffffff, 1e6, 2e6);
+    IMPS.oc = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01, 1000);
+  }
+  const m = (K.mat = new THREE.MeshBasicMaterial({ map: K.rt.texture, vertexColors: true, alphaTest: 0.4, side: THREE.DoubleSide }));
+  m.customProgramCacheKey = () => "imp" + K.N + "_" + K.W + "_" + K.H;
   m.onBeforeCompile = (sh) => {
-    sh.uniforms.uCam = IMP.cam;
+    sh.uniforms.uCam = IMPC;
     sh.vertexShader = sh.vertexShader
       .replace("#include <common>", "#include <common>\nattribute vec4 imp;uniform vec3 uCam;")
       .replace("#include <uv_vertex>", "")
@@ -19976,27 +20119,33 @@ function impInit() {
         "#include <begin_vertex>",
         // imp: corner x (-0.5 / 0.5), corner y (0 / 1), size in metres, number of the house's first picture
         `vec2 iD=uCam.xz-(modelMatrix*vec4(position,1.)).xz;
-float iN=mod(floor(atan(iD.x,iD.y)*${(IMP.N / (2 * Math.PI)).toFixed(6)}+.5),${IMP.N}.)+imp.w;
-iD=normalize(iD);
-vec3 transformed=position+vec3(iD.y*imp.x,imp.y-.08,-iD.x*imp.x)*imp.z;
-float iP=${(IMP.W / IMP.T).toFixed(1)};
-vUv=(vec2(mod(iN,iP),floor(iN/iP))+vec2(imp.x+.5,imp.y))/vec2(iP,${(IMP.H / IMP.T).toFixed(1)});`,
+float iN=mod(floor(atan(iD.x,iD.y)*${(K.N / (2 * Math.PI)).toFixed(6)}+.5),${K.N}.)+imp.w;
+float iL=length(iD);iD/=max(iL,.01);
+vec3 transformed=position+vec3(iD.y*imp.x,imp.y-.08,-iD.x*imp.x)*imp.z${K.far ? `*clamp((${K.far}.-iL)/300.,0.,1.)` : ""};
+float iP=${(K.W / K.T).toFixed(1)};
+vUv=(vec2(mod(iN,iP),floor(iN/iP))+vec2(imp.x+.5,imp.y))/vec2(iP,${(K.H / K.T).toFixed(1)});`,
       );
     // (the empty part of a picture is black: divided out, so the edges do not darken)
-    sh.fragmentShader = sh.fragmentShader.replace("#include <map_fragment>", "vec4 iT=texture2D(map,vUv);diffuseColor*=vec4(iT.rgb/max(iT.a,.02),iT.a);");
+    // trees (K.tone): their vertex colour is the tone to take on, and the same paleness as the ground below them
+    sh.fragmentShader = K.tone
+      ? sh.fragmentShader
+          .replace("#include <common>", "#include <common>" + TONEGL)
+          .replace("#include <map_fragment>", "vec4 iT=texture2D(map,vUv);diffuseColor=vec4(mix(toneC(iT.rgb/max(iT.a,.02),vColor),vec3(.66,.76,.58),.08)*diffuse,iT.a);")
+          .replace("#include <color_fragment>", "")
+      : sh.fragmentShader.replace("#include <map_fragment>", "vec4 iT=texture2D(map,vUv);diffuseColor*=vec4(iT.rgb/max(iT.a,.02),iT.a);");
   };
 }
 // the number of the first of a house's 16 pictures (taken now if there are none yet) and its size; null: no room or model
 // v: 1 = the other colour set of the commercial buildings; ry: which way it is turned
-function impShot(name, v, ry) {
+function impShot(name, v, ry, K = IMP) {
   const q = ((Math.round(ry / (Math.PI / 2)) % 4) + 4) % 4,
     key = name + (v ? "+" : "") + q;
-  let e = IMP.e.get(key);
+  let e = K.e.get(key);
   if (e) return e;
   const km = kmodels[name],
-    per = IMP.W / IMP.T;
-  if (!km || (IMP.n + 1) * IMP.N > per * (IMP.H / IMP.T)) return null;
-  impInit();
+    per = K.W / K.T;
+  if (!km || (K.n + 1) * K.N > per * (K.H / K.T)) return null;
+  impInit(K);
   const t0 = performance.now(),
     m = km.clone(true);
   if (v) comVar(m, 0, 0, 1);
@@ -20009,8 +20158,8 @@ function impShot(name, v, ry) {
   m.position.set(m.position.x - c.x, m.position.y - b.min.y, m.position.z - c.z);
   w.add(m);
   w.rotation.y = (q * Math.PI) / 2;
-  IMP.sc.add(w);
-  const oc = IMP.oc;
+  IMPS.sc.add(w);
+  const oc = IMPS.oc;
   oc.left = -S / 2;
   oc.right = S / 2;
   oc.bottom = -0.08 * S;
@@ -20023,37 +20172,37 @@ function impShot(name, v, ry) {
     ac = ren.autoClear,
     cc = ren.getClearColor(new THREE.Color()).clone(),
     ca = ren.getClearAlpha(),
-    first = IMP.n * IMP.N,
-    R = IMP.rt;
+    first = K.n * K.N,
+    R = K.rt;
   ren.setClearColor(0x000000, 0);
   ren.autoClear = false;
   R.texture.generateMipmaps = false;
   R.scissorTest = true;
-  for (let i = 0; i < IMP.N; i++) {
+  for (let i = 0; i < K.N; i++) {
     const k = first + i,
-      a = (i / IMP.N) * 2 * Math.PI,
-      x = (k % per) * IMP.T,
-      y = Math.floor(k / per) * IMP.T;
-    R.viewport.set(x, y, IMP.T, IMP.T);
-    R.scissor.set(x, y, IMP.T, IMP.T);
-    oc.position.set(Math.sin(a) * Math.cos(IMPEL), Math.sin(IMPEL), Math.cos(a) * Math.cos(IMPEL)).multiplyScalar(S * 3);
+      a = (i / K.N) * 2 * Math.PI,
+      x = (k % per) * K.T,
+      y = Math.floor(k / per) * K.T;
+    R.viewport.set(x, y, K.T, K.T);
+    R.scissor.set(x, y, K.T, K.T);
+    oc.position.set(Math.sin(a) * Math.cos(K.el), Math.sin(K.el), Math.cos(a) * Math.cos(K.el)).multiplyScalar(S * 3);
     oc.lookAt(0, 0, 0);
-    if (i == IMP.N - 1) R.texture.generateMipmaps = true; // the small copies are made once, after the last picture
+    if (i == K.N - 1) R.texture.generateMipmaps = true; // the small copies are made once, after the last picture
     ren.setRenderTarget(R);
     ren.clear();
-    ren.render(IMP.sc, oc);
+    ren.render(IMPS.sc, oc);
   }
-  R.viewport.set(0, 0, IMP.W, IMP.H);
-  R.scissor.set(0, 0, IMP.W, IMP.H);
+  R.viewport.set(0, 0, K.W, K.H);
+  R.scissor.set(0, 0, K.W, K.H);
   R.scissorTest = false;
   ren.setRenderTarget(rt0);
   ren.autoClear = ac;
   ren.setClearColor(cc, ca);
-  IMP.sc.remove(w);
-  IMP.n++;
-  IMP.ms += performance.now() - t0;
-  e = { first, k: S / Math.max(s.x, s.z, 0.01) };
-  IMP.e.set(key, e);
+  IMPS.sc.remove(w);
+  K.n++;
+  K.ms += performance.now() - t0;
+  e = { first, k: S / Math.max(s.x, s.z, 0.01), kx: S / Math.max(s.z > s.x * 1.2 ? s.z : s.x, 0.01) }; // kx: for a width as kc() takes it
+  K.e.set(key, e);
   return e;
 }
 // one far house of the place being made: model, place-local x z, which way it is turned, footprint in metres, tint.
@@ -20069,7 +20218,7 @@ function impAdd(L, name, x, z, ry, fp, v, tint) {
   L.push([x, z, e.k * fp, e.first, tint == null ? 0xffffff : tint]);
   return true;
 }
-function impMesh(L) {
+function impMesh(L, K = IMP) {
   if (!L.length) return null;
   const n = L.length,
     P = new Float32Array(n * 12),
@@ -20088,19 +20237,17 @@ function impMesh(L) {
   });
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.BufferAttribute(P, 3));
-  g.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(n * 8), 2));
   g.setAttribute("imp", new THREE.BufferAttribute(I, 4));
   g.setAttribute("color", new THREE.BufferAttribute(C, 3));
   g.setIndex(new THREE.BufferAttribute(X, 1));
   g.computeBoundingSphere();
   g.boundingSphere.radius += 60;
-  return new THREE.Mesh(g, IMP.mat);
+  return new THREE.Mesh(g, K.mat);
 }
 // each frame in flight: where the camera is, and the light of the time of day / rain
 function impUpd() {
-  if (!IMP.mat) return;
-  IMP.cam.value.copy(cam.position);
-  IMP.mat.color.setRGB(GENV.value.x, GENV.value.y, GENV.value.z);
+  IMPC.value.copy(cam.position);
+  for (const K of [IMP, IMT]) if (K.mat) K.mat.color.setRGB(GENV.value.x, GENV.value.y, GENV.value.z);
 }
 // the tint a real house gets (bld in 13-towns.js), from its place in the world
 function houseTint(x, z) {
@@ -20116,6 +20263,7 @@ function impAll() {
     for (const q of r) for (const v of vs) impShot(nm, v, (q * Math.PI) / 2);
   };
   try {
+    for (const n of new Set([...FIRS, ...LEAFY])) impShot(n, 0, 0, IMT); // trees (25k-flight-trees.js)
     for (const p of POIS) {
       const td = p.td || TOWND[p.id];
       if (td) for (const nm of td.models) add(nm, td.axis == "x" ? [0, 2] : [1, 3], nm.startsWith("com-") && KTX.coma ? [0, 1] : [0]);
@@ -20131,82 +20279,78 @@ function impAll() {
   }
 }
 
-// ---- the ground in flight: one big flat mesh (FARG) with a patchwork of fields ----
-// Its shader covers most of the screen, so it does as little as possible per pixel: everything about a field (where its
-// middle lies, its colour, the slope of its shade) is worked out once into a small texture, the light on flat ground is
-// one colour per frame, and the ground point comes from the camera's ray (full precision: the interpolated position is
-// too coarse on phones, field edges were jagged and changed colour while flying).
-const FGM = { mat: null, rt: null };
-const FGHASH = `
-vec2 h2(vec2 p){p=vec2(dot(p,vec2(127.1,311.7)),dot(p,vec2(269.5,183.3)));return fract(sin(p)*43758.5453);}
-float h1(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}`;
+// ---- the ground in flight: one big flat mesh (FARG) with fields, furrows, dirt roads (17b-fields.js) and the river's banks ----
+// Its shader covers most of the screen, so it does little per pixel: seven texture reads tell the block of fields and
+// its crops. The light on flat ground is one colour per frame, and the ground point comes from the camera's ray (full
+// precision: the interpolated position is too coarse on phones, field edges were jagged while flying).
+const FGM = { mat: null };
 function fgMat() {
   if (FGM.mat) return FGM.mat;
+  fldInit();
   const u = (v) => ({ value: v }),
     V = () => new THREE.Vector3();
-  FGM.rt = new THREE.WebGLRenderTarget(512, 256, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false });
   FGM.mat = new THREE.ShaderMaterial({
     extensions: { derivatives: true },
     uniforms: {
-      uC: u(FGM.rt.texture), uRes: GRES, uEnv: GENV, uHz: GHZ,
+      uB: u(FLD.tx), uN: u(FLD.ln), uRes: GRES, uEnv: GENV, uHz: GHZ,
       uO: u(V()), uF: u(V()), uX: u(V()), uY: u(V()), // camera place, forward, and half the view sideways / up
       uL: u(new THREE.Color()), uFC: u(new THREE.Color()), uFD: u(new THREE.Vector2(1, 2)),
     },
     vertexShader: "void main(){gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
     fragmentShader: `precision highp float;
-uniform sampler2D uC;uniform vec2 uRes,uFD;uniform vec3 uEnv,uHz,uO,uF,uX,uY,uL,uFC;${FGHASH}
-// the notes about field c: a = middle x y, direction of the shade; b = colour
-vec4 fA(vec2 c){return texture2D(uC,(mod(c,256.)+.5)/vec2(512.,256.));}
-vec3 fB(vec2 c){return texture2D(uC,(mod(c,256.)+vec2(256.5,.5))/vec2(512.,256.)).rgb;}
+uniform sampler2D uB,uN;uniform vec2 uRes,uFD;uniform vec3 uEnv,uHz,uO,uF,uX,uY,uL,uFC;
+const float S=${FLD.S}.,N=${FLD.N}.;
+// the lines on both sides of coordinate v: (low, high, number of the low one)
+vec3 ln(float v,float row){float i=floor(v/S+.5);vec3 o=(floor(texture2D(uN,vec2((mod(i,N)+.5)/N,row)).rgb*255.+.5)/127.-1.)*${FLD.J}.+(i+vec3(-1.,0.,1.))*S;
+ return v<o.y?vec3(o.x,o.y,i-1.):vec3(o.y,o.z,i);}
+vec4 bk(vec2 c,float k){return texture2D(uB,vec2((mod(c.x,N)*5.+k+.5)/(N*5.),(mod(c.y,N)+.5)/N));}
+// 1 inside (d > 0), 0 outside, one pixel (f metres) soft
+float in1(float d,float f){return clamp(d/f+.5,0.,1.);}
+// furrows every w metres, gone when they get finer than the pixels (f = metres a pixel)
+float fur(float v,float w,float f){return sin(v*6.2832/w)*(1.-smoothstep(.22,.5,f/w));}
 void main(){
  vec2 n=gl_FragCoord.xy/uRes*2.-1.;vec3 d=uF+uX*n.x+uY*n.y;float t=uO.y/max(-d.y,1e-5);
- vec2 p=uO.xz+d.xz*t;float ds=t*length(d);
- float S=190.;vec2 q=p/S,ip=floor(q),fp=fract(q);float d1=9.,d2=9.;vec2 c1=vec2(0.),c2=vec2(0.),r1=vec2(0.);float an=0.;
- for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){vec2 g=vec2(float(i),float(j));vec4 a=fA(ip+g);vec2 r=g+a.xy*.8+.1-fp;float e=dot(r,r);
-  if(e<d1){d2=d1;c2=c1;d1=e;c1=ip+g;r1=r;an=a.z;}else if(e<d2){d2=e;c2=ip+g;}}
- float cd=sqrt(d1),ed=(sqrt(d2)-cd)*S*.5;
- // edge anti-aliasing: within one screen pixel of a border (fwidth of the distance to it) the neighbour's colour is
- // blended in, so far fields neither flicker nor blur
- float ew=max(fwidth(ed),.001);vec3 col=mix(fB(c1),fB(c2),.5*(1.-smoothstep(0.,ew,ed)));
- col*=1.03+.05*sin(p.x*.021+c1.x)*sin(p.y*.018+c1.y);col=min(col,vec3(.78));
- an*=6.2832;col*=1.02-.02*smoothstep(0.,.62,cd)+.03*dot(-r1,vec2(cos(an),sin(an)));
- col=mix(vec3(dot(col,vec3(.3,.59,.11))),col,.8);
- col=mix(col,vec3(.30,.47,.28),1.-smoothstep(22.,40.,length(p)));
- col=mix(col,vec3(.53,.58,.35),.6*smoothstep(1200.,2100.,ds));
- col*=vec3(.812,.877,.912)*uL; // (brightness of the fields x the light)
- col=mix(col,vec3(.66,.76,.58)*uEnv,.4);
+ vec2 p=uO.xz+d.xz*t;float ds=t*length(d);vec2 fw=max(fwidth(p),.01);
+ vec3 X=ln(p.x,.25),Z=ln(p.y,.75);vec2 c=vec2(X.z,Z.z),a=p-vec2(X.x,Z.x),b=vec2(X.y,Z.y)-p;
+ vec4 A=floor(bk(c,0.)*255.+.5);float g=A.z,gr=step(7.5,g);g-=gr*8.;float no=step(3.5,g);g-=no*4.;float we=step(1.5,g);float al=g-we*2.;
+ // grass, darker under the rows of trees
+ float nz=sin(p.x*.071+sin(p.y*.053)*1.7)*sin(p.y*.064+sin(p.x*.047)*1.9);
+ vec3 gs=vec3(.35,.46,.24)*(1.+.09*nz),col=gs;
+ vec2 bt=vec2(we,no)*(1.-gr);
+ col*=1.-.22*max(bt.x*in1(17.-abs(a.x-21.),fw.x),bt.y*in1(17.-abs(a.y-21.),fw.y));
+ // the fields: distance to the block's own edges
+ vec2 lo=a-(11.+25.*bt),hi=b-11.;vec2 sz=vec2(X.y-X.x,Z.y-Z.x)-22.-25.*bt;
+ float m=in1(lo.x,fw.x)*in1(hi.x,fw.x)*in1(lo.y,fw.y)*in1(hi.y,fw.y)*(1.-gr);
+ // v: across the strips, w: along them
+ float v=mix(lo.x,lo.y,al),wd=mix(sz.x,sz.y,al),f=mix(fw.x,fw.y,al),c1=A.x/255.*wd,c2=A.y/255.*wd;
+ vec4 k=mix(mix(bk(c,1.),bk(c,2.),in1(v-c1,f)),bk(c,3.),in1(v-c2,f));
+ float fr=.24*fur(v,4.5,f)+.11*fur(v+sin(p.x*.02+p.y*.017)*.6,13.5,f)+.05*fur(v,40.,f);
+ vec3 fc=k.rgb*(1.+k.a*fr)*(1.+.05*nz);
+ // tracks of the tractor in the crops
+ float tr=abs(mod(v,36.)-18.);tr=in1(.5-abs(tr-1.6),max(f,.4))*(1.-smoothstep(.6,2.2,f));fc*=1.-.25*tr*(1.-k.a);
+ // a grass strip between two crops
+ float gp=min(A.x<1.?99.:abs(v-c1),A.y>254.?99.:abs(v-c2));
+ fc=mix(fc,gs*1.12,in1(3.-gp,f));
+ vec4 M=floor(bk(c,4.)*255.+.5);m*=1.-in1(M.z*2.-length(p-c*S-(M.xy-127.)*6.),max(fw.x,fw.y));
+ col=mix(col,fc,m);
+ // dirt roads along the lines: two wheel tracks and a grassy middle
+ vec2 l=min(a,b)+vec2(sin(p.y*.05),sin(p.x*.05))*.7,ro=vec2(in1(4.-l.x,fw.x),in1(4.-l.y,fw.y));
+ vec2 mid=vec2(in1(.8-l.x,fw.x),in1(.8-l.y,fw.y))*(1.-smoothstep(1.,3.,fw));
+ float rd=max(ro.x,ro.y);
+ col=mix(col,mix(vec3(.54,.45,.34),vec3(.42,.45,.27),.6*max(mid.x*(1.-ro.y),mid.y*(1.-ro.x))),rd);
+ if(abs(p.x-288.)<125.){ // no fields in the river: grass and a sandy edge
+  float q=.3125*cos(p.y/160.)+.3333*cos(p.y/60.),r=abs(p.x-288.-50.*sin(p.y/160.)-20.*sin(p.y/60.))/sqrt(1.+q*q),e=max(fw.x,.4);
+  col=mix(col,gs,in1(30.-r,e));col=mix(col,vec3(.60,.54,.40),in1(${(RHW + 6).toFixed(1)}-r,e));}
+ col=mix(col,gs,1.-smoothstep(45.,60.,length(p)));
+ col*=.80*uL;
+ // paler with distance, then into the haze
+ col=mix(col,vec3(.66,.76,.58)*uEnv,.06+.26*smoothstep(150.,1300.,ds));
  col=mix(col,vec3(.78,.87,.7)*uEnv,.45*smoothstep(1100.,1900.,ds));
  col=mix(col,uHz,.8*smoothstep(1500.,2250.,ds));
  gl_FragColor=vec4(mix(col,uFC,smoothstep(uFD.x,uFD.y,t)),1.);
 }`,
   });
-  fgNotes();
   return FGM.mat;
-}
-// draws the notes about 256 x 256 fields (48 km, then they repeat): left half a, right half b (see the shader above)
-function fgNotes() {
-  const m = new THREE.ShaderMaterial({
-      depthTest: false,
-      depthWrite: false,
-      vertexShader: "void main(){gl_Position=vec4(position.xy,0.,1.);}",
-      fragmentShader: `precision highp float;${FGHASH}
-void main(){vec2 k=floor(gl_FragCoord.xy);bool b=k.x>255.5;vec2 c=vec2(mod(k.x,256.),k.y);c-=256.*step(128.,c);
- if(!b){gl_FragColor=vec4(h2(c),h1(c+3.),1.);return;}
- float r=h1(c);vec3 col=vec3(.42,.53,.29);
- if(r<.30)col=vec3(.40,.54,.28);else if(r<.42)col=vec3(.27,.40,.21);else if(r<.54)col=vec3(.45,.55,.30);else if(r<.72)col=vec3(.70,.58,.30);else if(r<.80)col=vec3(.50,.41,.24);else if(r<.89)col=vec3(.72,.65,.40);else if(r<.95)col=vec3(.31,.42,.22);
- gl_FragColor=vec4(col*(.97+.08*h1(c+7.)),1.);}`,
-    }),
-    s = new THREE.Scene(),
-    g = new THREE.PlaneGeometry(2, 2),
-    o = new THREE.Mesh(g, m),
-    r0 = ren.getRenderTarget();
-  o.frustumCulled = false;
-  s.add(o);
-  ren.setRenderTarget(FGM.rt);
-  ren.render(s, new THREE.Camera());
-  ren.setRenderTarget(r0);
-  g.dispose();
-  m.dispose();
 }
 // before each drawn frame in flight: the camera and the light
 function fgUpd() {
@@ -20229,6 +20373,101 @@ function fgUpd() {
   L.b += sun.color.b * k;
   U.uFC.value.copy(scene.fog.color);
   U.uFD.value.set(scene.fog.near, scene.fog.far);
+}
+
+// ---- trees seen from the plane: the rows between the fields (fldTrees, 17b-fields.js), as impostors (25i-impostors.js) ----
+// One draw call per square of 2 x 2 blocks of fields, and one more for the shadows.
+const FTR = { B: 2, R: 1500, m: new Map(), q: [] };
+// the shadows of a square's trees: one mesh, a flat oval each, stretched away from the sun
+let FTSH = null;
+function ftShadows(L) {
+  if (!FTSH)
+    FTSH = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+      uniforms: { uCam: IMPC },
+      vertexShader: `attribute vec3 sh;uniform vec3 uCam;varying vec2 vQ;varying float vA;
+void main(){vQ=sh.xy;float l=length(uCam.xz-position.xz);vA=.42*clamp((${FTR.R}.-l)/600.,0.,1.);
+gl_Position=projectionMatrix*viewMatrix*vec4(position+vec3(-.83*(sh.x*.5+.42)+.55*.3*sh.y,0.,-.55*(sh.x*.5+.42)-.83*.3*sh.y)*sh.z*clamp((${FTR.R}.-l)/300.,0.,1.),1.);}`,
+      fragmentShader: "varying vec2 vQ;varying float vA;void main(){float r=dot(vQ,vQ);if(r>1.)discard;gl_FragColor=vec4(.03,.07,.05,vA*(1.-r*r));}",
+    });
+  const n = L.length,
+    P = new Float32Array(n * 12),
+    Q = new Float32Array(n * 12),
+    X = new Uint16Array(n * 6);
+  L.forEach(([x, z, s], i) => {
+    for (let k = 0; k < 4; k++) {
+      P.set([x, 0.08, z], (i * 4 + k) * 3);
+      Q.set([k & 1 ? 1 : -1, k >> 1 ? 1 : -1, s], (i * 4 + k) * 3);
+    }
+    X.set([0, 2, 1, 1, 2, 3].map((q) => q + i * 4), i * 6);
+  });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.BufferAttribute(P, 3));
+  g.setAttribute("sh", new THREE.BufferAttribute(Q, 3));
+  g.setIndex(new THREE.BufferAttribute(X, 1));
+  g.computeBoundingSphere();
+  g.boundingSphere.radius += 20;
+  return new THREE.Mesh(g, FTSH);
+}
+// once a frame in flight
+function ftUpd() {
+  if (!FLYING || !IMT.n || (JT.on && JT.still)) return;
+  const S = FLD.S * FTR.B,
+    px = pl.position.x,
+    pz = pl.position.z,
+    far = (b) => Math.hypot(Math.max(0, Math.abs((b.i + 0.5) * S - px) - S / 2), Math.max(0, Math.abs((b.j + 0.5) * S - pz) - S / 2));
+  if (FRN % 10 == 2) {
+    const ci = Math.floor(px / S),
+      cj = Math.floor(pz / S),
+      n = Math.ceil(FTR.R / S);
+    for (let a = -n; a <= n; a++)
+      for (let b = -n; b <= n; b++) {
+        const k = ci + a + "," + (cj + b);
+        if (FTR.m.has(k)) continue;
+        const o = { i: ci + a, j: cj + b, L: [], n: 0, m: null };
+        if (far(o) > FTR.R) continue;
+        FTR.m.set(k, o);
+        FTR.q.push(o);
+      }
+    FTR.q.sort((a, b) => far(a) - far(b));
+    // one square left behind is freed at a time
+    for (const [k, o] of FTR.m)
+      if (far(o) > FTR.R + 400) {
+        if (o.m) {
+          scene.remove(o.m);
+          for (const c of o.m.children) c.geometry.dispose();
+          o.m.geometry.dispose();
+        }
+        FTR.m.delete(k);
+        FTR.q = FTR.q.filter((q) => q !== o);
+        break;
+      }
+  }
+  const o = FTR.q[0];
+  if (!o) return;
+  // a block a frame
+  const B = FTR.B;
+  if (o.n < B * B) {
+    fldTrees(o.i * B + (o.n % B), o.j * B + Math.floor(o.n / B), o.L);
+    o.n++;
+    return;
+  }
+  FTR.q.shift();
+  o.m = impMesh(o.L, IMT);
+  if (o.m) o.m.add(ftShadows(o.L));
+  o.L = null;
+  if (o.m) {
+    WS.tg.push("trees");
+    scene.add(o.m);
+  }
+}
+// in the plane they are shown, elsewhere the real ones stand there
+function ftShow(on) {
+  for (const o of FTR.m.values()) if (o.m) o.m.visible = on;
 }
 
 // ---- autosave (localStorage) ----

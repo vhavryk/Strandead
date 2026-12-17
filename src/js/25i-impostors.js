@@ -2,26 +2,34 @@
 // Every house model is photographed once from 16 sides (lit like by day, in each way it is turned) into one big texture.
 // Far away a house is a flat picture that always faces the plane and shows the side it is seen from, with its roof,
 // walls and windows, instead of a grey box. A whole village is one draw call. 83 of the sheet's 96 rows are used.
-const IMP = { N: 16, T: 64, W: 2048, H: 3072, rt: null, e: new Map(), n: 0, cam: { value: new THREE.Vector3() }, mat: null, sc: null, ms: 0 };
-const IMPEL = 0.1; // how high the photo camera looks from (radians): the plane sees far houses from 3-11 degrees up
-function impInit() {
-  if (IMP.rt) return;
-  IMP.rt = new THREE.WebGLRenderTarget(IMP.W, IMP.H, {
+// K: a sheet of pictures (IMP houses, IMT trees). N pictures per thing, T pixels each, on a sheet of W x H; el: how high the
+// photo camera looks from (radians): the plane sees far houses from 3-11 degrees up, trees also from closer; far: they
+// grow out of the ground over the last 300 m before this distance, so none pops up
+const IMP = { N: 16, T: 64, W: 2048, H: 3072, el: 0.1, rt: null, e: new Map(), n: 0, mat: null, ms: 0 };
+const IMT = { N: 4, T: 128, W: 1024, H: 1024, el: 0.25, far: 1500, tone: 1, rt: null, e: new Map(), n: 0, mat: null, ms: 0 };
+const IMPC = { value: new THREE.Vector3() }, // the camera's place
+  IMPS = { sc: null, oc: null }; // the studio
+function impInit(K) {
+  if (K.rt) return;
+  K.rt = new THREE.WebGLRenderTarget(K.W, K.H, {
     minFilter: THREE.LinearMipmapLinearFilter,
     magFilter: THREE.LinearFilter,
     generateMipmaps: true,
   });
-  // the studio: the day's two lights, and a fog that does nothing (so the houses use the shader programs already made)
-  const s = (IMP.sc = new THREE.Scene());
-  s.add(new THREE.HemisphereLight(0xfff0f8, 0x6a4a8a, 0.95));
-  const l = new THREE.DirectionalLight(0xffe2b0, 0.8);
-  l.position.set(30, 50, 20);
-  s.add(l);
-  s.fog = new THREE.Fog(0xffffff, 1e6, 2e6);
-  IMP.oc = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01, 1000);
-  const m = (IMP.mat = new THREE.MeshBasicMaterial({ map: IMP.rt.texture, vertexColors: true, alphaTest: 0.4, side: THREE.DoubleSide }));
+  if (!IMPS.sc) {
+    // the studio: the day's two lights, and a fog that does nothing (so the models use the shader programs already made)
+    const s = (IMPS.sc = new THREE.Scene());
+    s.add(new THREE.HemisphereLight(0xfff0f8, 0x6a4a8a, 0.95));
+    const l = new THREE.DirectionalLight(0xffe2b0, 0.8);
+    l.position.set(30, 50, 20);
+    s.add(l);
+    s.fog = new THREE.Fog(0xffffff, 1e6, 2e6);
+    IMPS.oc = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01, 1000);
+  }
+  const m = (K.mat = new THREE.MeshBasicMaterial({ map: K.rt.texture, vertexColors: true, alphaTest: 0.4, side: THREE.DoubleSide }));
+  m.customProgramCacheKey = () => "imp" + K.N + "_" + K.W + "_" + K.H;
   m.onBeforeCompile = (sh) => {
-    sh.uniforms.uCam = IMP.cam;
+    sh.uniforms.uCam = IMPC;
     sh.vertexShader = sh.vertexShader
       .replace("#include <common>", "#include <common>\nattribute vec4 imp;uniform vec3 uCam;")
       .replace("#include <uv_vertex>", "")
@@ -29,27 +37,33 @@ function impInit() {
         "#include <begin_vertex>",
         // imp: corner x (-0.5 / 0.5), corner y (0 / 1), size in metres, number of the house's first picture
         `vec2 iD=uCam.xz-(modelMatrix*vec4(position,1.)).xz;
-float iN=mod(floor(atan(iD.x,iD.y)*${(IMP.N / (2 * Math.PI)).toFixed(6)}+.5),${IMP.N}.)+imp.w;
-iD=normalize(iD);
-vec3 transformed=position+vec3(iD.y*imp.x,imp.y-.08,-iD.x*imp.x)*imp.z;
-float iP=${(IMP.W / IMP.T).toFixed(1)};
-vUv=(vec2(mod(iN,iP),floor(iN/iP))+vec2(imp.x+.5,imp.y))/vec2(iP,${(IMP.H / IMP.T).toFixed(1)});`,
+float iN=mod(floor(atan(iD.x,iD.y)*${(K.N / (2 * Math.PI)).toFixed(6)}+.5),${K.N}.)+imp.w;
+float iL=length(iD);iD/=max(iL,.01);
+vec3 transformed=position+vec3(iD.y*imp.x,imp.y-.08,-iD.x*imp.x)*imp.z${K.far ? `*clamp((${K.far}.-iL)/300.,0.,1.)` : ""};
+float iP=${(K.W / K.T).toFixed(1)};
+vUv=(vec2(mod(iN,iP),floor(iN/iP))+vec2(imp.x+.5,imp.y))/vec2(iP,${(K.H / K.T).toFixed(1)});`,
       );
     // (the empty part of a picture is black: divided out, so the edges do not darken)
-    sh.fragmentShader = sh.fragmentShader.replace("#include <map_fragment>", "vec4 iT=texture2D(map,vUv);diffuseColor*=vec4(iT.rgb/max(iT.a,.02),iT.a);");
+    // trees (K.tone): their vertex colour is the tone to take on, and the same paleness as the ground below them
+    sh.fragmentShader = K.tone
+      ? sh.fragmentShader
+          .replace("#include <common>", "#include <common>" + TONEGL)
+          .replace("#include <map_fragment>", "vec4 iT=texture2D(map,vUv);diffuseColor=vec4(mix(toneC(iT.rgb/max(iT.a,.02),vColor),vec3(.66,.76,.58),.08)*diffuse,iT.a);")
+          .replace("#include <color_fragment>", "")
+      : sh.fragmentShader.replace("#include <map_fragment>", "vec4 iT=texture2D(map,vUv);diffuseColor*=vec4(iT.rgb/max(iT.a,.02),iT.a);");
   };
 }
 // the number of the first of a house's 16 pictures (taken now if there are none yet) and its size; null: no room or model
 // v: 1 = the other colour set of the commercial buildings; ry: which way it is turned
-function impShot(name, v, ry) {
+function impShot(name, v, ry, K = IMP) {
   const q = ((Math.round(ry / (Math.PI / 2)) % 4) + 4) % 4,
     key = name + (v ? "+" : "") + q;
-  let e = IMP.e.get(key);
+  let e = K.e.get(key);
   if (e) return e;
   const km = kmodels[name],
-    per = IMP.W / IMP.T;
-  if (!km || (IMP.n + 1) * IMP.N > per * (IMP.H / IMP.T)) return null;
-  impInit();
+    per = K.W / K.T;
+  if (!km || (K.n + 1) * K.N > per * (K.H / K.T)) return null;
+  impInit(K);
   const t0 = performance.now(),
     m = km.clone(true);
   if (v) comVar(m, 0, 0, 1);
@@ -62,8 +76,8 @@ function impShot(name, v, ry) {
   m.position.set(m.position.x - c.x, m.position.y - b.min.y, m.position.z - c.z);
   w.add(m);
   w.rotation.y = (q * Math.PI) / 2;
-  IMP.sc.add(w);
-  const oc = IMP.oc;
+  IMPS.sc.add(w);
+  const oc = IMPS.oc;
   oc.left = -S / 2;
   oc.right = S / 2;
   oc.bottom = -0.08 * S;
@@ -76,37 +90,37 @@ function impShot(name, v, ry) {
     ac = ren.autoClear,
     cc = ren.getClearColor(new THREE.Color()).clone(),
     ca = ren.getClearAlpha(),
-    first = IMP.n * IMP.N,
-    R = IMP.rt;
+    first = K.n * K.N,
+    R = K.rt;
   ren.setClearColor(0x000000, 0);
   ren.autoClear = false;
   R.texture.generateMipmaps = false;
   R.scissorTest = true;
-  for (let i = 0; i < IMP.N; i++) {
+  for (let i = 0; i < K.N; i++) {
     const k = first + i,
-      a = (i / IMP.N) * 2 * Math.PI,
-      x = (k % per) * IMP.T,
-      y = Math.floor(k / per) * IMP.T;
-    R.viewport.set(x, y, IMP.T, IMP.T);
-    R.scissor.set(x, y, IMP.T, IMP.T);
-    oc.position.set(Math.sin(a) * Math.cos(IMPEL), Math.sin(IMPEL), Math.cos(a) * Math.cos(IMPEL)).multiplyScalar(S * 3);
+      a = (i / K.N) * 2 * Math.PI,
+      x = (k % per) * K.T,
+      y = Math.floor(k / per) * K.T;
+    R.viewport.set(x, y, K.T, K.T);
+    R.scissor.set(x, y, K.T, K.T);
+    oc.position.set(Math.sin(a) * Math.cos(K.el), Math.sin(K.el), Math.cos(a) * Math.cos(K.el)).multiplyScalar(S * 3);
     oc.lookAt(0, 0, 0);
-    if (i == IMP.N - 1) R.texture.generateMipmaps = true; // the small copies are made once, after the last picture
+    if (i == K.N - 1) R.texture.generateMipmaps = true; // the small copies are made once, after the last picture
     ren.setRenderTarget(R);
     ren.clear();
-    ren.render(IMP.sc, oc);
+    ren.render(IMPS.sc, oc);
   }
-  R.viewport.set(0, 0, IMP.W, IMP.H);
-  R.scissor.set(0, 0, IMP.W, IMP.H);
+  R.viewport.set(0, 0, K.W, K.H);
+  R.scissor.set(0, 0, K.W, K.H);
   R.scissorTest = false;
   ren.setRenderTarget(rt0);
   ren.autoClear = ac;
   ren.setClearColor(cc, ca);
-  IMP.sc.remove(w);
-  IMP.n++;
-  IMP.ms += performance.now() - t0;
-  e = { first, k: S / Math.max(s.x, s.z, 0.01) };
-  IMP.e.set(key, e);
+  IMPS.sc.remove(w);
+  K.n++;
+  K.ms += performance.now() - t0;
+  e = { first, k: S / Math.max(s.x, s.z, 0.01), kx: S / Math.max(s.z > s.x * 1.2 ? s.z : s.x, 0.01) }; // kx: for a width as kc() takes it
+  K.e.set(key, e);
   return e;
 }
 // one far house of the place being made: model, place-local x z, which way it is turned, footprint in metres, tint.
@@ -122,7 +136,7 @@ function impAdd(L, name, x, z, ry, fp, v, tint) {
   L.push([x, z, e.k * fp, e.first, tint == null ? 0xffffff : tint]);
   return true;
 }
-function impMesh(L) {
+function impMesh(L, K = IMP) {
   if (!L.length) return null;
   const n = L.length,
     P = new Float32Array(n * 12),
@@ -141,19 +155,17 @@ function impMesh(L) {
   });
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.BufferAttribute(P, 3));
-  g.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(n * 8), 2));
   g.setAttribute("imp", new THREE.BufferAttribute(I, 4));
   g.setAttribute("color", new THREE.BufferAttribute(C, 3));
   g.setIndex(new THREE.BufferAttribute(X, 1));
   g.computeBoundingSphere();
   g.boundingSphere.radius += 60;
-  return new THREE.Mesh(g, IMP.mat);
+  return new THREE.Mesh(g, K.mat);
 }
 // each frame in flight: where the camera is, and the light of the time of day / rain
 function impUpd() {
-  if (!IMP.mat) return;
-  IMP.cam.value.copy(cam.position);
-  IMP.mat.color.setRGB(GENV.value.x, GENV.value.y, GENV.value.z);
+  IMPC.value.copy(cam.position);
+  for (const K of [IMP, IMT]) if (K.mat) K.mat.color.setRGB(GENV.value.x, GENV.value.y, GENV.value.z);
 }
 // the tint a real house gets (bld in 13-towns.js), from its place in the world
 function houseTint(x, z) {
@@ -169,6 +181,7 @@ function impAll() {
     for (const q of r) for (const v of vs) impShot(nm, v, (q * Math.PI) / 2);
   };
   try {
+    for (const n of new Set([...FIRS, ...LEAFY])) impShot(n, 0, 0, IMT); // trees (25k-flight-trees.js)
     for (const p of POIS) {
       const td = p.td || TOWND[p.id];
       if (td) for (const nm of td.models) add(nm, td.axis == "x" ? [0, 2] : [1, 3], nm.startsWith("com-") && KTX.coma ? [0, 1] : [0]);

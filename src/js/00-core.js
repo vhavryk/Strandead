@@ -129,11 +129,10 @@ for (let i = 0; i < P.count; i += 3) {
   }
 }
 g.setAttribute("color", new THREE.BufferAttribute(col, 3));
-const GMAT = new THREE.MeshPhongMaterial({
+// (Lambert: the light is worked out at the corners only; they are not shared between triangles, so it still looks faceted)
+const GMAT = new THREE.MeshLambertMaterial({
   color: 0x969696, // original 0xa8a8a8; darkened to 0x727272, then lightened in two steps
   vertexColors: true,
-  flatShading: true,
-  shininess: 0,
   // the ground is drawn after the houses and roads (GORD), so its pixels under them are skipped by the depth test; the
   // small offset keeps it behind things that lie exactly on it
   polygonOffset: true,
@@ -154,19 +153,19 @@ GMAT.onBeforeCompile = (sh) => {
   sh.uniforms.uB = FLD.uB;
   sh.uniforms.uN = FLD.uN;
   sh.vertexShader = sh.vertexShader
-    .replace("#include <common>", "#include <common>\nvarying vec2 vGP;")
-    .replace("#include <begin_vertex>", "#include <begin_vertex>\nvGP=(modelMatrix*vec4(transformed,1.)).xz;");
+    .replace("#include <common>", "#include <common>\nvarying vec2 vGP;varying float vGD;")
+    .replace("#include <project_vertex>", "#include <project_vertex>\nvGP=(modelMatrix*vec4(transformed,1.)).xz;vGD=length(mvPosition.xyz);");
   sh.fragmentShader = sh.fragmentShader
-    .replace("#include <common>", "#include <common>\nvarying vec2 vGP;" + FLDGL)
+    .replace("#include <common>", "#include <common>\nvarying vec2 vGP;varying float vGD;" + FLDGL)
     .replace(
       "#include <color_fragment>",
-      "vec2 gF=max(fwidth(vGP),.004);float gR=rvD(vGP);diffuseColor.rgb=mix(.8*fldC(vGP,gF),diffuseColor.rgb*vColor,in1(" +
+      "vec2 gF=max(fwidth(vGP),.004);vec3 gC=.8*fldC(vGP,gF);if(abs(vGP.x-288.)<90.)gC=mix(gC,diffuseColor.rgb*vColor,in1(" +
         (RHW + 2.5).toFixed(1) +
-        "-gR,max(gF.x,1.)));",
+        "-rvD(vGP),max(gF.x,1.)));diffuseColor.rgb=gC;",
     )
     .replace(
       "#include <tonemapping_fragment>",
-      "gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.66,.76,.58),.4*smoothstep(25.,95.,length(vViewPosition)));\n#include <tonemapping_fragment>",
+      "gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.66,.76,.58),.4*smoothstep(25.,95.,vGD));\n#include <tonemapping_fragment>",
     );
 };
 

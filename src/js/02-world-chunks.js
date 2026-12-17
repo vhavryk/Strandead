@@ -26,6 +26,24 @@ function sizeNode(n) {
   n.m.scale.setScalar(k);
   for (const o of obstacles) if (o.n === n) o.r *= k;
 }
+// the round crowns are closed: their inside is never seen and need not be drawn (near big trees a third of the picture's
+// cost). The firs and the two kinds with a skirt of leaves stay two-sided
+const ONESM = new Map();
+function oneSide(o) {
+  const f = (m) => {
+    if (m.side != THREE.DoubleSide) return m;
+    let t = ONESM.get(m.uuid);
+    if (!t) {
+      t = m.clone();
+      t.side = THREE.FrontSide;
+      ONESM.set(m.uuid, t);
+    }
+    return t;
+  };
+  o.traverse((m) => {
+    if (m.isMesh) m.material = Array.isArray(m.material) ? m.material.map(f) : f(m.material);
+  });
+}
 function kskin(n) {
   let nm;
   if (n.type == "wood") {
@@ -34,7 +52,10 @@ function kskin(n) {
   if (!kmodels[nm]) return;
   while (n.m.children.length) n.m.remove(n.m.children[0]);
   const mo = kc(nm, n.type == "wood" ? (n.kd ? treeW(nm) : TW(nm)) : n.type == "stone" ? 2.2 : 1.6);
-  if (n.type == "wood") tintObj(mo, n.x, n.z);
+  if (n.type == "wood") {
+    if (n.kd && !FIRS.includes(nm) && nm != "nat-t42" && nm != "nat-t60") oneSide(mo);
+    tintObj(mo, n.x, n.z);
+  }
   n.m.add(mo);
 }
 const WT = [];

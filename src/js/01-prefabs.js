@@ -2780,6 +2780,7 @@ function loop(ts) {
     cam.updateMatrixWorld();
     fgUpd();
   }
+  fldUpd(); // the fields around the hero (17b-fields.js)
   if (JT.on && JT.freeze) {
     WS.r = 0;
     pageProbe();

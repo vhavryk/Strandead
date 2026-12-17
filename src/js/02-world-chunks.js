@@ -29,11 +29,11 @@ function sizeNode(n) {
 function kskin(n) {
   let nm;
   if (n.type == "wood") {
-    nm = pickTree(n.x, n.z);
+    nm = n.kd || pickTree(n.x, n.z);
   } else nm = n.type == "stone" ? (R() < 0.5 ? "rocks" : "rocks") : "jewel"; // only the boulders (the flat "stones" pile is not used); R() kept so the random sequence stays the same
   if (!kmodels[nm]) return;
   while (n.m.children.length) n.m.remove(n.m.children[0]);
-  const mo = kc(nm, n.type == "wood" ? TW(nm) : n.type == "stone" ? 2.2 : 1.6);
+  const mo = kc(nm, n.type == "wood" ? (n.kd ? treeW(nm) : TW(nm)) : n.type == "stone" ? 2.2 : 1.6);
   if (n.type == "wood") tintObj(mo, n.x, n.z);
   n.m.add(mo);
 }
@@ -164,23 +164,6 @@ function cleanArea(x, z, r) {
     }
   }
 }
-function treeNodeFor(o, ch) {
-  const x = o.position.x,
-    z = o.position.z,
-    wr = G();
-  wr.position.set(x, H(x, z), z);
-  scene.remove(o);
-  o.position.set(0, 0, 0);
-  wr.add(o);
-  wr.visible = !FLYING;
-  scene.add(wr);
-  const n = { m: wr, type: "wood", hp: 3, max: 3, x, z, t: 0, gain: 2, c: ch.key };
-  nodes.push(n);
-  obstacles.push({ x, z, r: 0.7, n, c: ch.key });
-  sizeNode(n);
-  const i = ch.objs.indexOf(o);
-  if (i >= 0) ch.objs.splice(i, 1);
-}
 function deco(ch) {
   if (ch.d || !kmodels.grass) return;
   ch.d = 1;
@@ -198,7 +181,7 @@ function deco(ch) {
       }
       return o;
     };
-  const put = (n, w, big) => {
+  const put = (n, w) => {
     const x = x0 + r() * CS,
       z = z0 + r() * CS,
       szf = n == "flowers" || n == "flowers-tall" || n == "mushrooms" ? szk(x, z) : 1;
@@ -210,7 +193,6 @@ function deco(ch) {
     )
       return;
     const ry = r() * 6;
-    if (big) return kput(n, x, z, ry, w * szf); // a big tree: not small decor, never hidden in the car
     if (later) {
       (ch.dq || (ch.dq = [])).push([n, x, z, ry, w * szf]);
       return;
@@ -230,36 +212,6 @@ function deco(ch) {
   }
   const pl3 = ["flowers", "flowers-tall", "plant", "mushrooms"];
   for (let i = 0; i < 3; i++) put(pl3[Math.floor(r() * 4)], 1.3);
-
-  for (let q = 0; q < 2; q++)
-    if (r() < 0.35) {
-      const nm = NX[Math.floor(r() * NX.length)];
-      {
-        const to = put(nm, NXW[nm] || (nm == "nat-x4" || nm == "nat-x6" ? 2.6 : nm == "nat-x5" ? 2.4 : 5.5), 1);
-        if (to && nm != "nat-y160") treeNodeFor(to, ch);
-        else if (to) (ch.big || (ch.big = [])).push(to); // removed with the chunk (dropChunk)
-      }
-    }
-}
-// smooth value noise (about 9 m blobs): shade the ground in soft patches instead of per triangle
-function gnz(x, z) {
-  const hh = (a, b) => {
-    const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5453;
-    return v - Math.floor(v);
-  };
-  x /= 9;
-  z /= 9;
-  const ix = Math.floor(x),
-    iz = Math.floor(z);
-  let fx = x - ix,
-    fz = z - iz;
-  fx = fx * fx * (3 - 2 * fx);
-  fz = fz * fz * (3 - 2 * fz);
-  const a = hh(ix, iz),
-    b = hh(ix + 1, iz),
-    c = hh(ix, iz + 1),
-    d = hh(ix + 1, iz + 1);
-  return a + (b - a) * fx + (c - a) * fz + (a - b - c + d) * fx * fz;
 }
 function genChunk(cx, cz, defer) {
   const tg0 = performance.now();
@@ -295,14 +247,14 @@ function genChunk(cx, cz, defer) {
         const wx = lx + x0 + CS / 2,
           wz = lz + z0 + CS / 2,
           dp = riverDepth(wx, wz),
-          c = floorCol(wx, wz, LT);
+          c = new THREE.Color().copy(SANDC); // (the fields are painted by the material, GMAT; here only the river's bed)
         // far (lite) chunks have a coarse 13 m grid: carving the river bed there gave olive blotches along the banks,
         // so they stay flat; the flat water strip covers the river anyway
         if (dp > 0 && !LT) {
           if (dp < 1.04) c.lerp(SANDC, Math.min(0.85, dp * 0.8 + 0.2));
           else c.copy(SANDC).lerp(BEDC, Math.min(1, (dp - 1.04) / 0.4));
         }
-        c.multiplyScalar(LT ? 1 : 0.93 + gnz(wx, wz) * 0.14).toArray(gC, gi * 3);
+        c.toArray(gC, gi * 3);
         gD[gi] = dp > 0 && !LT ? dp : 0;
       }
       if (gD[gi] > 0) p.setY(i + k, -gD[gi]);
@@ -356,12 +308,6 @@ function genChunk(cx, cz, defer) {
     }
   };
   if (lite) {
-    add("wood", 1);
-    const nd = nodes[nodes.length - 1];
-    if (nd && nd.c == key) {
-      nd.lt = 1;
-      if (FLYING && nd.m) nd.m.visible = false;
-    }
     freezeCh(ch);
     return;
   }
@@ -383,7 +329,28 @@ function genChunk(cx, cz, defer) {
         }
     }),
     step("gnA", () => {
-      add("wood", Math.round((2 + Math.floor(rnd() * 3)) / 2));
+      for (let k = Math.round((2 + Math.floor(rnd() * 3)) / 2) * 2; k > 0; k--) rnd(); // (trees were placed here: the rocks stay where they were)
+      // the trees of the rows between the fields that stand in this chunk (17b-fields.js), two a step
+      const T = fldTreesIn(x0, z0, CS),
+        two = (k) => () => {
+          for (const [x, z, nm, s] of T.slice(k, k + 2)) {
+            if (nearPoi(x, z)) continue;
+            addNode("wood", x, z);
+            const nd = nodes[nodes.length - 1],
+              o = obstacles[obstacles.length - 1];
+            nd.c = o.c = key;
+            nd.kd = nm;
+            nd.bs = s;
+            o.r = 0.42 * s;
+            if (kmodels["nat-g0"]) kskin(nd);
+            nd.m.scale.setScalar(s);
+            if (FLYING) nd.m.visible = false;
+          }
+        },
+        L = [];
+      for (let k = 0; k < T.length; k += 2) L.push(step("gnA", two(k)));
+      if (ch.fill) ch.fill.unshift(...L);
+      else for (const f of L) f();
       add("stone", Math.round((2 + Math.floor(rnd() * 3)) / 2));
       if (rnd() < 0.45) add("crystal", 1);
     }),
@@ -519,7 +486,6 @@ function dropChunk(ch) {
   if (ch.rd) for (const o of ch.rd) if (o.userData && (o.userData.merged || o.userData.txm)) o.geometry.dispose();
   if (ch.wg) ch.wg.dispose();
   for (const o of ch.objs) scene.remove(o);
-  if (ch.big) for (const o of ch.big) scene.remove(o);
   ch.dq = null;
   arrDrop(nodes, (n) => {
     if (n.c != ch.key) return false;

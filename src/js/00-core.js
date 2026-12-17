@@ -147,12 +147,27 @@ const GRES = { value: new THREE.Vector2(1, 1) },
   GENV = { value: new THREE.Vector3(1, 1, 1) },
   GHZ = { value: new THREE.Color(0xedf5f9) };
 var FARG = null;
-// on foot and in the car the far ground gets paler
+// on foot and in the car: the same fields, furrows and dirt roads as from the plane (fldC, 17b-fields.js); the vertex
+// colours are used only for the river's bed. The far ground gets paler
 GMAT.onBeforeCompile = (sh) => {
-  sh.fragmentShader = sh.fragmentShader.replace(
-    "#include <tonemapping_fragment>",
-    "gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.66,.76,.58),.4*smoothstep(25.,95.,length(vViewPosition)));\n#include <tonemapping_fragment>",
-  );
+  fldInit();
+  sh.uniforms.uB = FLD.uB;
+  sh.uniforms.uN = FLD.uN;
+  sh.vertexShader = sh.vertexShader
+    .replace("#include <common>", "#include <common>\nvarying vec2 vGP;")
+    .replace("#include <begin_vertex>", "#include <begin_vertex>\nvGP=(modelMatrix*vec4(transformed,1.)).xz;");
+  sh.fragmentShader = sh.fragmentShader
+    .replace("#include <common>", "#include <common>\nvarying vec2 vGP;" + FLDGL)
+    .replace(
+      "#include <color_fragment>",
+      "vec2 gF=max(fwidth(vGP),.004);float gR=rvD(vGP);diffuseColor.rgb=mix(.8*fldC(vGP,gF),diffuseColor.rgb*vColor,in1(" +
+        (RHW + 2.5).toFixed(1) +
+        "-gR,max(gF.x,1.)));",
+    )
+    .replace(
+      "#include <tonemapping_fragment>",
+      "gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.66,.76,.58),.4*smoothstep(25.,95.,length(vViewPosition)));\n#include <tonemapping_fragment>",
+    );
 };
 
 // crashed ship

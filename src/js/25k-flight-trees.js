@@ -14,7 +14,7 @@ function ftShadows(L) {
       uniforms: { uCam: IMPC },
       vertexShader: `attribute vec3 sh;uniform vec3 uCam;varying vec2 vQ;varying float vA;
 void main(){vQ=sh.xy;float l=length(uCam.xz-position.xz);vA=.42*clamp((${FTR.R - 100}.-l)/500.,0.,1.);
-gl_Position=projectionMatrix*viewMatrix*vec4(position+vec3(-.83*(sh.x*.5+.42)+.55*.3*sh.y,0.,-.55*(sh.x*.5+.42)-.83*.3*sh.y)*sh.z,1.);}`,
+gl_Position=projectionMatrix*viewMatrix*vec4(position+vec3(-.83*(sh.x*.5+.42)+.55*.3*sh.y,0.,-.55*(sh.x*.5+.42)-.83*.3*sh.y)*sh.z*step(.001,vA),1.);}`,
       fragmentShader: "varying vec2 vQ;varying float vA;void main(){float r=dot(vQ,vQ);if(r>1.)discard;gl_FragColor=vec4(.03,.07,.05,vA*(1.-r*r));}",
     });
   const n = L.length,

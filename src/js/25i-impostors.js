@@ -34,7 +34,7 @@ function impInit(K) {
     sh.uniforms.uEnv = GENV;
     sh.uniforms.uHz = GHZ;
     sh.vertexShader = sh.vertexShader
-      .replace("#include <common>", "#include <common>\nattribute vec4 imp;uniform vec3 uCam;varying vec2 vU2;varying vec2 vWL;")
+      .replace("#include <common>", "#include <common>\nattribute vec4 imp;uniform vec3 uCam,uEnv,uHz;varying vec2 vU2;varying vec2 vWL;varying vec4 vHz;")
       .replace("#include <uv_vertex>", "")
       .replace(
         "#include <begin_vertex>",
@@ -42,26 +42,25 @@ function impInit(K) {
         `vec2 iD=uCam.xz-(modelMatrix*vec4(position,1.)).xz;
 float iA=atan(iD.x,iD.y)*${(K.N / (2 * Math.PI)).toFixed(6)},iF=floor(iA),iN=mod(iF,${K.N}.)+imp.w,iM=mod(iF+1.,${K.N}.)+imp.w;
 float iL=length(iD);iD/=max(iL,.01);
-vec3 transformed=position+vec3(iD.y*imp.x,imp.y-.08,-iD.x*imp.x)*imp.z;vWL=vec2(smoothstep(.2,.8,iA-iF),iL);
+vec3 transformed=position+vec3(iD.y*imp.x,imp.y-.08,-iD.x*imp.x)*imp.z${K.far ? `*step(iL,${K.far}.)` : ""};vWL=vec2(smoothstep(.3,.7,iA-iF),iL);
+float h1=.32*smoothstep(${K.hz}.,1300.,iL),h2=.45*smoothstep(1100.,1900.,iL),h3=.8*smoothstep(1500.,2250.,iL);
+vHz=vec4(mix(mix(vec3(.66,.76,.58)*uEnv*h1,vec3(.78,.87,.7)*uEnv,h2),uHz,h3),(1.-h1)*(1.-h2)*(1.-h3));
 float iP=${(K.W / K.T).toFixed(1)};
 vUv=(vec2(mod(iN,iP),floor(iN/iP))+vec2(imp.x+.5,imp.y))/vec2(iP,${(K.H / K.T).toFixed(1)});
 vU2=(vec2(mod(iM,iP),floor(iM/iP))+vec2(imp.x+.5,imp.y))/vec2(iP,${(K.H / K.T).toFixed(1)});`,
       );
     // (the empty part of a picture is black: divided out, so the edges do not darken)
     sh.fragmentShader = sh.fragmentShader
-      .replace("#include <common>", "#include <common>\nvarying vec2 vU2;varying vec2 vWL;uniform vec3 uEnv,uHz;")
+      .replace("#include <common>", "#include <common>\nvarying vec2 vU2;varying vec2 vWL;varying vec4 vHz;")
       .replace(
         "#include <map_fragment>",
         (K.far ? `if(vWL.y>${K.far - 400}.&&(vWL.y-${K.far - 400}.)/400.>fract(52.98*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584)))))discard;\n` : "") +
-          "vec4 iT=mix(texture2D(map,vUv),texture2D(map,vU2),vWL.x);diffuseColor*=vec4(iT.rgb/max(iT.a,.02),iT.a);",
+          "vec4 iT;if(vWL.x<.01)iT=texture2D(map,vUv);else if(vWL.x>.99)iT=texture2D(map,vU2);else iT=mix(texture2D(map,vUv),texture2D(map,vU2),vWL.x);diffuseColor*=vec4(iT.rgb/max(iT.a,.02),iT.a);",
       )
       // as pale with distance as the land around them (25j)
       .replace(
         "#include <fog_fragment>",
-        `gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.66,.76,.58)*uEnv,.32*smoothstep(${K.hz}.,1300.,vWL.y));
-gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.78,.87,.7)*uEnv,.45*smoothstep(1100.,1900.,vWL.y));
-gl_FragColor.rgb=mix(gl_FragColor.rgb,uHz,.8*smoothstep(1500.,2250.,vWL.y));
-#include <fog_fragment>`,
+        "gl_FragColor.rgb=gl_FragColor.rgb*vHz.a+vHz.rgb;\n#include <fog_fragment>",
       );
   };
 }

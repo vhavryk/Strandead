@@ -186,9 +186,9 @@ vec3 fldC(vec2 p,vec2 fw){
  if(f>.03){nr=1.-smoothstep(.03,.2,f);fr=.05*fur(v,80.,f);} // (the wide bands are for a look from above)
  if(f<4.5)fr+=.24*(1.-.65*nr)*fur(v,9.,f);
  if(f>.03&&f<13.)fr+=.11*(1.-.65*nr)*fur(v+sin(p.x*.02+p.y*.017)*.6,27.,f);
- if(f<1.){ // seen from close: ridges 2.25 m apart with a light and a dark side, their edges a little uneven
+ if(f<.6){ // seen from close: ridges 2.25 m apart with a light and a dark side, their edges a little uneven
  float u=fract(v/2.25+.012*sin(w*1.9+v)),fu=f/2.25+.02;
- fr+=.15*(1.-smoothstep(.2,.45,f/2.25))*(in1(u-.02,fu)-in1(u-.42,fu)*1.6+in1(u-.72,fu)*.6);}
+ fr+=.15*(1.-smoothstep(.1,.26,f/2.25))*(in1(u-.02,fu)-in1(u-.42,fu)*1.6+in1(u-.72,fu)*.6);}
  vec3 fc=k.rgb*(1.+k.a*fr)*(1.+.05*nz);
  // tracks of the tractor in the crops
  if(f<2.2&&k.a<.95){float tr=abs(mod(v,36.)-18.);tr=in1(.5-abs(tr-1.6),max(f,.4))*(1.-smoothstep(.6,2.2,f));fc*=1.-.25*tr*(1.-k.a);}

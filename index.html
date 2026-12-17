@@ -13542,9 +13542,9 @@ vec3 fldC(vec2 p,vec2 fw){
  if(f>.03){nr=1.-smoothstep(.03,.2,f);fr=.05*fur(v,80.,f);} // (the wide bands are for a look from above)
  if(f<4.5)fr+=.24*(1.-.65*nr)*fur(v,9.,f);
  if(f>.03&&f<13.)fr+=.11*(1.-.65*nr)*fur(v+sin(p.x*.02+p.y*.017)*.6,27.,f);
- if(f<1.){ // seen from close: ridges 2.25 m apart with a light and a dark side, their edges a little uneven
+ if(f<.6){ // seen from close: ridges 2.25 m apart with a light and a dark side, their edges a little uneven
  float u=fract(v/2.25+.012*sin(w*1.9+v)),fu=f/2.25+.02;
- fr+=.15*(1.-smoothstep(.2,.45,f/2.25))*(in1(u-.02,fu)-in1(u-.42,fu)*1.6+in1(u-.72,fu)*.6);}
+ fr+=.15*(1.-smoothstep(.1,.26,f/2.25))*(in1(u-.02,fu)-in1(u-.42,fu)*1.6+in1(u-.72,fu)*.6);}
  vec3 fc=k.rgb*(1.+k.a*fr)*(1.+.05*nz);
  // tracks of the tractor in the crops
  if(f<2.2&&k.a<.95){float tr=abs(mod(v,36.)-18.);tr=in1(.5-abs(tr-1.6),max(f,.4))*(1.-smoothstep(.6,2.2,f));fc*=1.-.25*tr*(1.-k.a);}
@@ -19664,7 +19664,7 @@ function whereTxt() {
   try {
     h = location.host || location.protocol;
   } catch (e) {}
-  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build 8b7156";
+  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build f50aa4";
 }
 function steerTxt() {
   const st = Math.min(1, Math.hypot(jx, jz));
@@ -20202,7 +20202,7 @@ function impInit(K) {
     sh.uniforms.uEnv = GENV;
     sh.uniforms.uHz = GHZ;
     sh.vertexShader = sh.vertexShader
-      .replace("#include <common>", "#include <common>\nattribute vec4 imp;uniform vec3 uCam;varying vec2 vU2;varying vec2 vWL;")
+      .replace("#include <common>", "#include <common>\nattribute vec4 imp;uniform vec3 uCam,uEnv,uHz;varying vec2 vU2;varying vec2 vWL;varying vec4 vHz;")
       .replace("#include <uv_vertex>", "")
       .replace(
         "#include <begin_vertex>",
@@ -20210,26 +20210,25 @@ function impInit(K) {
         `vec2 iD=uCam.xz-(modelMatrix*vec4(position,1.)).xz;
 float iA=atan(iD.x,iD.y)*${(K.N / (2 * Math.PI)).toFixed(6)},iF=floor(iA),iN=mod(iF,${K.N}.)+imp.w,iM=mod(iF+1.,${K.N}.)+imp.w;
 float iL=length(iD);iD/=max(iL,.01);
-vec3 transformed=position+vec3(iD.y*imp.x,imp.y-.08,-iD.x*imp.x)*imp.z;vWL=vec2(smoothstep(.2,.8,iA-iF),iL);
+vec3 transformed=position+vec3(iD.y*imp.x,imp.y-.08,-iD.x*imp.x)*imp.z${K.far ? `*step(iL,${K.far}.)` : ""};vWL=vec2(smoothstep(.3,.7,iA-iF),iL);
+float h1=.32*smoothstep(${K.hz}.,1300.,iL),h2=.45*smoothstep(1100.,1900.,iL),h3=.8*smoothstep(1500.,2250.,iL);
+vHz=vec4(mix(mix(vec3(.66,.76,.58)*uEnv*h1,vec3(.78,.87,.7)*uEnv,h2),uHz,h3),(1.-h1)*(1.-h2)*(1.-h3));
 float iP=${(K.W / K.T).toFixed(1)};
 vUv=(vec2(mod(iN,iP),floor(iN/iP))+vec2(imp.x+.5,imp.y))/vec2(iP,${(K.H / K.T).toFixed(1)});
 vU2=(vec2(mod(iM,iP),floor(iM/iP))+vec2(imp.x+.5,imp.y))/vec2(iP,${(K.H / K.T).toFixed(1)});`,
       );
     // (the empty part of a picture is black: divided out, so the edges do not darken)
     sh.fragmentShader = sh.fragmentShader
-      .replace("#include <common>", "#include <common>\nvarying vec2 vU2;varying vec2 vWL;uniform vec3 uEnv,uHz;")
+      .replace("#include <common>", "#include <common>\nvarying vec2 vU2;varying vec2 vWL;varying vec4 vHz;")
       .replace(
         "#include <map_fragment>",
         (K.far ? `if(vWL.y>${K.far - 400}.&&(vWL.y-${K.far - 400}.)/400.>fract(52.98*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584)))))discard;\n` : "") +
-          "vec4 iT=mix(texture2D(map,vUv),texture2D(map,vU2),vWL.x);diffuseColor*=vec4(iT.rgb/max(iT.a,.02),iT.a);",
+          "vec4 iT;if(vWL.x<.01)iT=texture2D(map,vUv);else if(vWL.x>.99)iT=texture2D(map,vU2);else iT=mix(texture2D(map,vUv),texture2D(map,vU2),vWL.x);diffuseColor*=vec4(iT.rgb/max(iT.a,.02),iT.a);",
       )
       // as pale with distance as the land around them (25j)
       .replace(
         "#include <fog_fragment>",
-        `gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.66,.76,.58)*uEnv,.32*smoothstep(${K.hz}.,1300.,vWL.y));
-gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.78,.87,.7)*uEnv,.45*smoothstep(1100.,1900.,vWL.y));
-gl_FragColor.rgb=mix(gl_FragColor.rgb,uHz,.8*smoothstep(1500.,2250.,vWL.y));
-#include <fog_fragment>`,
+        "gl_FragColor.rgb=gl_FragColor.rgb*vHz.a+vHz.rgb;\n#include <fog_fragment>",
       );
   };
 }
@@ -20472,7 +20471,7 @@ function ftShadows(L) {
       uniforms: { uCam: IMPC },
       vertexShader: `attribute vec3 sh;uniform vec3 uCam;varying vec2 vQ;varying float vA;
 void main(){vQ=sh.xy;float l=length(uCam.xz-position.xz);vA=.42*clamp((${FTR.R - 100}.-l)/500.,0.,1.);
-gl_Position=projectionMatrix*viewMatrix*vec4(position+vec3(-.83*(sh.x*.5+.42)+.55*.3*sh.y,0.,-.55*(sh.x*.5+.42)-.83*.3*sh.y)*sh.z,1.);}`,
+gl_Position=projectionMatrix*viewMatrix*vec4(position+vec3(-.83*(sh.x*.5+.42)+.55*.3*sh.y,0.,-.55*(sh.x*.5+.42)-.83*.3*sh.y)*sh.z*step(.001,vA),1.);}`,
       fragmentShader: "varying vec2 vQ;varying float vA;void main(){float r=dot(vQ,vQ);if(r>1.)discard;gl_FragColor=vec4(.03,.07,.05,vA*(1.-r*r));}",
     });
   const n = L.length,

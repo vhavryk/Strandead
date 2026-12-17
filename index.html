@@ -13539,12 +13539,12 @@ vec3 fldC(vec2 p,vec2 fw){
  float v=mix(lo.x,lo.y,al),w=mix(p.y,p.x,al),wd=mix(sz.x,sz.y,al),f=mix(fw.x,fw.y,al),c1=A.x/255.*wd,c2=A.y/255.*wd;
  vec4 k=bk(c,v<c1?1.:v<c2?2.:3.); // (the jump lies under the grass strip)
  float fr=0.,nr=1.;
- if(f>.03){nr=1.-smoothstep(.03,.2,f);fr=.05*fur(v,40.,f);} // (the wide bands are for a look from above)
- if(f<2.3)fr+=.24*(1.-.65*nr)*fur(v,4.5,f);
- if(f>.03&&f<6.8)fr+=.11*(1.-.65*nr)*fur(v+sin(p.x*.02+p.y*.017)*.6,13.5,f);
- if(f<.5){ // seen from close: ridges 1.125 m apart with a light and a dark side, their edges a little uneven
- float u=fract(v/1.125+.025*sin(w*1.9+v)),fu=f/1.125+.02;
- fr+=.15*(1.-smoothstep(.2,.45,f/1.125))*(in1(u-.02,fu)-in1(u-.42,fu)*1.6+in1(u-.72,fu)*.6);}
+ if(f>.03){nr=1.-smoothstep(.03,.2,f);fr=.05*fur(v,80.,f);} // (the wide bands are for a look from above)
+ if(f<4.5)fr+=.24*(1.-.65*nr)*fur(v,9.,f);
+ if(f>.03&&f<13.)fr+=.11*(1.-.65*nr)*fur(v+sin(p.x*.02+p.y*.017)*.6,27.,f);
+ if(f<1.){ // seen from close: ridges 2.25 m apart with a light and a dark side, their edges a little uneven
+ float u=fract(v/2.25+.012*sin(w*1.9+v)),fu=f/2.25+.02;
+ fr+=.15*(1.-smoothstep(.2,.45,f/2.25))*(in1(u-.02,fu)-in1(u-.42,fu)*1.6+in1(u-.72,fu)*.6);}
  vec3 fc=k.rgb*(1.+k.a*fr)*(1.+.05*nz);
  // tracks of the tractor in the crops
  if(f<2.2&&k.a<.95){float tr=abs(mod(v,36.)-18.);tr=in1(.5-abs(tr-1.6),max(f,.4))*(1.-smoothstep(.6,2.2,f));fc*=1.-.25*tr*(1.-k.a);}
@@ -18155,8 +18155,9 @@ function poiFar0(p, L) {
     for (const [x, z] of BTOWERS) box(3.6, 9.5, 3.6, x, z, 0x5a4a3a);
     box(BDRV[1] - BDRV[0], 0.06, BDRV[2], (BDRV[0] + BDRV[1]) / 2, 0, 0x737991); // driveway, flight road colour
   } else if (id == "market") {
-    box(37, 17.5, 23, 0, 0, 0xb8a090);
-    box(16, 6, 16, 40, 10, 0xa89888);
+    marketFar();
+    if (!kmodels["market-far"] || !impAdd(L, "market-far", 0, 0, 0, 37, 0)) box(37, 17.5, 23, 0, 0, 0xb8a090);
+    box(52, 0.06, 20, -2, -24, 0x3b3b42); // the car park
   } else if (id == "tower") {
     // same size and colours as mkWaterTower: 4 legs 13 m, red tank r 3.5 (13.4-17.6 m), grey cone roof to ~20 m
     const Mt = (c) => new THREE.MeshPhongMaterial({ color: c, flatShading: true });
@@ -19663,7 +19664,7 @@ function whereTxt() {
   try {
     h = location.host || location.protocol;
   } catch (e) {}
-  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build cdccf1";
+  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build 8b7156";
 }
 function steerTxt() {
   const st = Math.min(1, Math.hypot(jx, jz));
@@ -20171,9 +20172,10 @@ function podsDie(n) {
 // walls and windows, instead of a grey box. A whole village is one draw call. 83 of the sheet's 96 rows are used.
 // K: a sheet of pictures (IMP houses, IMT trees). N pictures per thing, T pixels each, on a sheet of W x H; el: how high the
 // photo camera looks from (radians): the plane sees far houses from 3-11 degrees up, trees also from closer; far: they
-// grow out of the ground over the last 300 m before this distance, so none pops up
-const IMP = { N: 16, T: 64, W: 2048, H: 3072, el: 0.1, rt: null, e: new Map(), n: 0, mat: null, ms: 0 };
-const IMT = { N: 4, T: 128, W: 1024, H: 1024, el: 0.35, far: 1500, rt: null, e: new Map(), n: 0, mat: null, ms: 0 };
+// dissolve over the last 400 m before this distance, so none pops up; hz: from how many metres on they get as pale as the land
+// there. Between two views the pictures are blended, so a thing does not jump as the plane passes it
+const IMP = { N: 16, T: 64, W: 2048, H: 3072, el: 0.1, hz: 600, rt: null, e: new Map(), n: 0, mat: null, ms: 0 };
+const IMT = { N: 8, T: 128, W: 2048, H: 1024, el: 0.35, hz: 300, far: 1500, rt: null, e: new Map(), n: 0, mat: null, ms: 0 };
 const IMPC = { value: new THREE.Vector3() }, // the camera's place
   IMPS = { sc: null, oc: null }; // the studio
 function impInit(K) {
@@ -20197,21 +20199,38 @@ function impInit(K) {
   m.customProgramCacheKey = () => "imp" + K.N + "_" + K.W + "_" + K.H;
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uCam = IMPC;
+    sh.uniforms.uEnv = GENV;
+    sh.uniforms.uHz = GHZ;
     sh.vertexShader = sh.vertexShader
-      .replace("#include <common>", "#include <common>\nattribute vec4 imp;uniform vec3 uCam;")
+      .replace("#include <common>", "#include <common>\nattribute vec4 imp;uniform vec3 uCam;varying vec2 vU2;varying vec2 vWL;")
       .replace("#include <uv_vertex>", "")
       .replace(
         "#include <begin_vertex>",
         // imp: corner x (-0.5 / 0.5), corner y (0 / 1), size in metres, number of the house's first picture
         `vec2 iD=uCam.xz-(modelMatrix*vec4(position,1.)).xz;
-float iN=mod(floor(atan(iD.x,iD.y)*${(K.N / (2 * Math.PI)).toFixed(6)}+.5),${K.N}.)+imp.w;
+float iA=atan(iD.x,iD.y)*${(K.N / (2 * Math.PI)).toFixed(6)},iF=floor(iA),iN=mod(iF,${K.N}.)+imp.w,iM=mod(iF+1.,${K.N}.)+imp.w;
 float iL=length(iD);iD/=max(iL,.01);
-vec3 transformed=position+vec3(iD.y*imp.x,imp.y-.08,-iD.x*imp.x)*imp.z${K.far ? `*clamp((${K.far}.-iL)/300.,0.,1.)` : ""};
+vec3 transformed=position+vec3(iD.y*imp.x,imp.y-.08,-iD.x*imp.x)*imp.z;vWL=vec2(smoothstep(.2,.8,iA-iF),iL);
 float iP=${(K.W / K.T).toFixed(1)};
-vUv=(vec2(mod(iN,iP),floor(iN/iP))+vec2(imp.x+.5,imp.y))/vec2(iP,${(K.H / K.T).toFixed(1)});`,
+vUv=(vec2(mod(iN,iP),floor(iN/iP))+vec2(imp.x+.5,imp.y))/vec2(iP,${(K.H / K.T).toFixed(1)});
+vU2=(vec2(mod(iM,iP),floor(iM/iP))+vec2(imp.x+.5,imp.y))/vec2(iP,${(K.H / K.T).toFixed(1)});`,
       );
     // (the empty part of a picture is black: divided out, so the edges do not darken)
-    sh.fragmentShader = sh.fragmentShader.replace("#include <map_fragment>", "vec4 iT=texture2D(map,vUv);diffuseColor*=vec4(iT.rgb/max(iT.a,.02),iT.a);");
+    sh.fragmentShader = sh.fragmentShader
+      .replace("#include <common>", "#include <common>\nvarying vec2 vU2;varying vec2 vWL;uniform vec3 uEnv,uHz;")
+      .replace(
+        "#include <map_fragment>",
+        (K.far ? `if(vWL.y>${K.far - 400}.&&(vWL.y-${K.far - 400}.)/400.>fract(52.98*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584)))))discard;\n` : "") +
+          "vec4 iT=mix(texture2D(map,vUv),texture2D(map,vU2),vWL.x);diffuseColor*=vec4(iT.rgb/max(iT.a,.02),iT.a);",
+      )
+      // as pale with distance as the land around them (25j)
+      .replace(
+        "#include <fog_fragment>",
+        `gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.66,.76,.58)*uEnv,.32*smoothstep(${K.hz}.,1300.,vWL.y));
+gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.78,.87,.7)*uEnv,.45*smoothstep(1100.,1900.,vWL.y));
+gl_FragColor.rgb=mix(gl_FragColor.rgb,uHz,.8*smoothstep(1500.,2250.,vWL.y));
+#include <fog_fragment>`,
+      );
   };
 }
 // the number of the first of a house's 16 pictures (taken now if there are none yet) and its size; null: no room or model
@@ -20336,6 +20355,26 @@ function comVarAt(x, z) {
   const v = Math.sin(x * 12.9898 + z * 78.233 + 1.7) * 43758.5453;
   return v - Math.floor(v) < 0.4;
 }
+// the supermarket as one model for its picture: the stretched shop building, its roof and sign (buildMarket)
+function marketFar() {
+  if (kmodels["market-far"] || !kmodels["com-k"]) return;
+  const g = new THREE.Group(),
+    c = kmodels["com-k"].clone(true);
+  comVar(c, 0, 0, true);
+  c.updateMatrixWorld(true);
+  const b = new THREE.Box3().setFromObject(c),
+    s = b.getSize(new THREE.Vector3()),
+    q = b.getCenter(new THREE.Vector3()),
+    w = new THREE.Group();
+  c.position.set(-q.x, -b.min.y, -q.z);
+  w.add(c);
+  w.scale.set(36 / s.x, 17 / s.y, 22 / s.z);
+  g.add(w);
+  A(g, Bx(37, 0.8, 23), 0x2f6f4a, 0, 17.4, 0);
+  A(g, Bx(27, 4.4, 0.4), 0x2a2d33, 0, 19.8, 11.15);
+  A(g, Bx(26, 4, 0.2), 0xd1292f, 0, 19.8, 11.5);
+  kmodels["market-far"] = g;
+}
 // all pictures the towns, parks and landmarks need, taken on the loading screen
 function impAll() {
   const add = (nm, r, vs) => {
@@ -20343,6 +20382,8 @@ function impAll() {
   };
   try {
     for (const n of new Set([...FIRS, ...LEAFY, ...ORANGE, ...OTHERS])) impShot(n, 0, 0, IMT); // trees (25k-flight-trees.js)
+    marketFar();
+    if (kmodels["market-far"]) impShot("market-far", 0, 0);
     for (const p of POIS) {
       const td = p.td || TOWND[p.id];
       if (td) for (const nm of td.models) add(nm, td.axis == "x" ? [0, 2] : [1, 3], nm.startsWith("com-") && KTX.coma ? [0, 1] : [0]);
@@ -20430,8 +20471,8 @@ function ftShadows(L) {
       polygonOffsetUnits: -2,
       uniforms: { uCam: IMPC },
       vertexShader: `attribute vec3 sh;uniform vec3 uCam;varying vec2 vQ;varying float vA;
-void main(){vQ=sh.xy;float l=length(uCam.xz-position.xz);vA=.42*clamp((${FTR.R}.-l)/600.,0.,1.);
-gl_Position=projectionMatrix*viewMatrix*vec4(position+vec3(-.83*(sh.x*.5+.42)+.55*.3*sh.y,0.,-.55*(sh.x*.5+.42)-.83*.3*sh.y)*sh.z*clamp((${FTR.R}.-l)/300.,0.,1.),1.);}`,
+void main(){vQ=sh.xy;float l=length(uCam.xz-position.xz);vA=.42*clamp((${FTR.R - 100}.-l)/500.,0.,1.);
+gl_Position=projectionMatrix*viewMatrix*vec4(position+vec3(-.83*(sh.x*.5+.42)+.55*.3*sh.y,0.,-.55*(sh.x*.5+.42)-.83*.3*sh.y)*sh.z,1.);}`,
       fragmentShader: "varying vec2 vQ;varying float vA;void main(){float r=dot(vQ,vQ);if(r>1.)discard;gl_FragColor=vec4(.03,.07,.05,vA*(1.-r*r));}",
     });
   const n = L.length,
@@ -20469,14 +20510,14 @@ function ftUpd() {
         const k = ci + a + "," + (cj + b);
         if (FTR.m.has(k)) continue;
         const o = { i: ci + a, j: cj + b, L: [], n: 0, m: null };
-        if (far(o) > FTR.R) continue;
+        if (far(o) > FTR.R + 200) continue; // (ready before its trees begin to show)
         FTR.m.set(k, o);
         FTR.q.push(o);
       }
     FTR.q.sort((a, b) => far(a) - far(b));
     // one square left behind is freed at a time
     for (const [k, o] of FTR.m)
-      if (far(o) > FTR.R + 400) {
+      if (far(o) > FTR.R + 500) {
         if (o.m) {
           scene.remove(o.m);
           for (const c of o.m.children) c.geometry.dispose();
@@ -20487,9 +20528,14 @@ function ftUpd() {
         break;
       }
   }
-  const o = FTR.q[0];
-  if (!o) return;
-  // a block a frame
+  // a block a frame; right after the start those around the plane at once (the real trees have just been hidden)
+  while (FTR.q.length) {
+    const nr = far(FTR.q[0]) < 250;
+    ftStep(FTR.q[0]);
+    if (!nr) break;
+  }
+}
+function ftStep(o) {
   const B = FTR.B;
   if (o.n < B * B) {
     fldTrees(o.i * B + (o.n % B), o.j * B + Math.floor(o.n / B), o.L);

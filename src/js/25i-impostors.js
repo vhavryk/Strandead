@@ -4,9 +4,10 @@
 // walls and windows, instead of a grey box. A whole village is one draw call. 83 of the sheet's 96 rows are used.
 // K: a sheet of pictures (IMP houses, IMT trees). N pictures per thing, T pixels each, on a sheet of W x H; el: how high the
 // photo camera looks from (radians): the plane sees far houses from 3-11 degrees up, trees also from closer; far: they
-// grow out of the ground over the last 300 m before this distance, so none pops up
-const IMP = { N: 16, T: 64, W: 2048, H: 3072, el: 0.1, rt: null, e: new Map(), n: 0, mat: null, ms: 0 };
-const IMT = { N: 4, T: 128, W: 1024, H: 1024, el: 0.35, far: 1500, rt: null, e: new Map(), n: 0, mat: null, ms: 0 };
+// dissolve over the last 400 m before this distance, so none pops up; hz: from how many metres on they get as pale as the land
+// there. Between two views the pictures are blended, so a thing does not jump as the plane passes it
+const IMP = { N: 16, T: 64, W: 2048, H: 3072, el: 0.1, hz: 600, rt: null, e: new Map(), n: 0, mat: null, ms: 0 };
+const IMT = { N: 8, T: 128, W: 2048, H: 1024, el: 0.35, hz: 300, far: 1500, rt: null, e: new Map(), n: 0, mat: null, ms: 0 };
 const IMPC = { value: new THREE.Vector3() }, // the camera's place
   IMPS = { sc: null, oc: null }; // the studio
 function impInit(K) {
@@ -30,21 +31,38 @@ function impInit(K) {
   m.customProgramCacheKey = () => "imp" + K.N + "_" + K.W + "_" + K.H;
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uCam = IMPC;
+    sh.uniforms.uEnv = GENV;
+    sh.uniforms.uHz = GHZ;
     sh.vertexShader = sh.vertexShader
-      .replace("#include <common>", "#include <common>\nattribute vec4 imp;uniform vec3 uCam;")
+      .replace("#include <common>", "#include <common>\nattribute vec4 imp;uniform vec3 uCam;varying vec2 vU2;varying vec2 vWL;")
       .replace("#include <uv_vertex>", "")
       .replace(
         "#include <begin_vertex>",
         // imp: corner x (-0.5 / 0.5), corner y (0 / 1), size in metres, number of the house's first picture
         `vec2 iD=uCam.xz-(modelMatrix*vec4(position,1.)).xz;
-float iN=mod(floor(atan(iD.x,iD.y)*${(K.N / (2 * Math.PI)).toFixed(6)}+.5),${K.N}.)+imp.w;
+float iA=atan(iD.x,iD.y)*${(K.N / (2 * Math.PI)).toFixed(6)},iF=floor(iA),iN=mod(iF,${K.N}.)+imp.w,iM=mod(iF+1.,${K.N}.)+imp.w;
 float iL=length(iD);iD/=max(iL,.01);
-vec3 transformed=position+vec3(iD.y*imp.x,imp.y-.08,-iD.x*imp.x)*imp.z${K.far ? `*clamp((${K.far}.-iL)/300.,0.,1.)` : ""};
+vec3 transformed=position+vec3(iD.y*imp.x,imp.y-.08,-iD.x*imp.x)*imp.z;vWL=vec2(smoothstep(.2,.8,iA-iF),iL);
 float iP=${(K.W / K.T).toFixed(1)};
-vUv=(vec2(mod(iN,iP),floor(iN/iP))+vec2(imp.x+.5,imp.y))/vec2(iP,${(K.H / K.T).toFixed(1)});`,
+vUv=(vec2(mod(iN,iP),floor(iN/iP))+vec2(imp.x+.5,imp.y))/vec2(iP,${(K.H / K.T).toFixed(1)});
+vU2=(vec2(mod(iM,iP),floor(iM/iP))+vec2(imp.x+.5,imp.y))/vec2(iP,${(K.H / K.T).toFixed(1)});`,
       );
     // (the empty part of a picture is black: divided out, so the edges do not darken)
-    sh.fragmentShader = sh.fragmentShader.replace("#include <map_fragment>", "vec4 iT=texture2D(map,vUv);diffuseColor*=vec4(iT.rgb/max(iT.a,.02),iT.a);");
+    sh.fragmentShader = sh.fragmentShader
+      .replace("#include <common>", "#include <common>\nvarying vec2 vU2;varying vec2 vWL;uniform vec3 uEnv,uHz;")
+      .replace(
+        "#include <map_fragment>",
+        (K.far ? `if(vWL.y>${K.far - 400}.&&(vWL.y-${K.far - 400}.)/400.>fract(52.98*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584)))))discard;\n` : "") +
+          "vec4 iT=mix(texture2D(map,vUv),texture2D(map,vU2),vWL.x);diffuseColor*=vec4(iT.rgb/max(iT.a,.02),iT.a);",
+      )
+      // as pale with distance as the land around them (25j)
+      .replace(
+        "#include <fog_fragment>",
+        `gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.66,.76,.58)*uEnv,.32*smoothstep(${K.hz}.,1300.,vWL.y));
+gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.78,.87,.7)*uEnv,.45*smoothstep(1100.,1900.,vWL.y));
+gl_FragColor.rgb=mix(gl_FragColor.rgb,uHz,.8*smoothstep(1500.,2250.,vWL.y));
+#include <fog_fragment>`,
+      );
   };
 }
 // the number of the first of a house's 16 pictures (taken now if there are none yet) and its size; null: no room or model
@@ -169,6 +187,26 @@ function comVarAt(x, z) {
   const v = Math.sin(x * 12.9898 + z * 78.233 + 1.7) * 43758.5453;
   return v - Math.floor(v) < 0.4;
 }
+// the supermarket as one model for its picture: the stretched shop building, its roof and sign (buildMarket)
+function marketFar() {
+  if (kmodels["market-far"] || !kmodels["com-k"]) return;
+  const g = new THREE.Group(),
+    c = kmodels["com-k"].clone(true);
+  comVar(c, 0, 0, true);
+  c.updateMatrixWorld(true);
+  const b = new THREE.Box3().setFromObject(c),
+    s = b.getSize(new THREE.Vector3()),
+    q = b.getCenter(new THREE.Vector3()),
+    w = new THREE.Group();
+  c.position.set(-q.x, -b.min.y, -q.z);
+  w.add(c);
+  w.scale.set(36 / s.x, 17 / s.y, 22 / s.z);
+  g.add(w);
+  A(g, Bx(37, 0.8, 23), 0x2f6f4a, 0, 17.4, 0);
+  A(g, Bx(27, 4.4, 0.4), 0x2a2d33, 0, 19.8, 11.15);
+  A(g, Bx(26, 4, 0.2), 0xd1292f, 0, 19.8, 11.5);
+  kmodels["market-far"] = g;
+}
 // all pictures the towns, parks and landmarks need, taken on the loading screen
 function impAll() {
   const add = (nm, r, vs) => {
@@ -176,6 +214,8 @@ function impAll() {
   };
   try {
     for (const n of new Set([...FIRS, ...LEAFY, ...ORANGE, ...OTHERS])) impShot(n, 0, 0, IMT); // trees (25k-flight-trees.js)
+    marketFar();
+    if (kmodels["market-far"]) impShot("market-far", 0, 0);
     for (const p of POIS) {
       const td = p.td || TOWND[p.id];
       if (td) for (const nm of td.models) add(nm, td.axis == "x" ? [0, 2] : [1, 3], nm.startsWith("com-") && KTX.coma ? [0, 1] : [0]);

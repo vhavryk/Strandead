@@ -866,8 +866,9 @@ function poiFar0(p, L) {
     for (const [x, z] of BTOWERS) box(3.6, 9.5, 3.6, x, z, 0x5a4a3a);
     box(BDRV[1] - BDRV[0], 0.06, BDRV[2], (BDRV[0] + BDRV[1]) / 2, 0, 0x737991); // driveway, flight road colour
   } else if (id == "market") {
-    box(37, 17.5, 23, 0, 0, 0xb8a090);
-    box(16, 6, 16, 40, 10, 0xa89888);
+    marketFar();
+    if (!kmodels["market-far"] || !impAdd(L, "market-far", 0, 0, 0, 37, 0)) box(37, 17.5, 23, 0, 0, 0xb8a090);
+    box(52, 0.06, 20, -2, -24, 0x3b3b42); // the car park
   } else if (id == "tower") {
     // same size and colours as mkWaterTower: 4 legs 13 m, red tank r 3.5 (13.4-17.6 m), grey cone roof to ~20 m
     const Mt = (c) => new THREE.MeshPhongMaterial({ color: c, flatShading: true });

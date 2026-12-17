@@ -13,8 +13,8 @@ function ftShadows(L) {
       polygonOffsetUnits: -2,
       uniforms: { uCam: IMPC },
       vertexShader: `attribute vec3 sh;uniform vec3 uCam;varying vec2 vQ;varying float vA;
-void main(){vQ=sh.xy;float l=length(uCam.xz-position.xz);vA=.42*clamp((${FTR.R}.-l)/600.,0.,1.);
-gl_Position=projectionMatrix*viewMatrix*vec4(position+vec3(-.83*(sh.x*.5+.42)+.55*.3*sh.y,0.,-.55*(sh.x*.5+.42)-.83*.3*sh.y)*sh.z*clamp((${FTR.R}.-l)/300.,0.,1.),1.);}`,
+void main(){vQ=sh.xy;float l=length(uCam.xz-position.xz);vA=.42*clamp((${FTR.R - 100}.-l)/500.,0.,1.);
+gl_Position=projectionMatrix*viewMatrix*vec4(position+vec3(-.83*(sh.x*.5+.42)+.55*.3*sh.y,0.,-.55*(sh.x*.5+.42)-.83*.3*sh.y)*sh.z,1.);}`,
       fragmentShader: "varying vec2 vQ;varying float vA;void main(){float r=dot(vQ,vQ);if(r>1.)discard;gl_FragColor=vec4(.03,.07,.05,vA*(1.-r*r));}",
     });
   const n = L.length,
@@ -52,14 +52,14 @@ function ftUpd() {
         const k = ci + a + "," + (cj + b);
         if (FTR.m.has(k)) continue;
         const o = { i: ci + a, j: cj + b, L: [], n: 0, m: null };
-        if (far(o) > FTR.R) continue;
+        if (far(o) > FTR.R + 200) continue; // (ready before its trees begin to show)
         FTR.m.set(k, o);
         FTR.q.push(o);
       }
     FTR.q.sort((a, b) => far(a) - far(b));
     // one square left behind is freed at a time
     for (const [k, o] of FTR.m)
-      if (far(o) > FTR.R + 400) {
+      if (far(o) > FTR.R + 500) {
         if (o.m) {
           scene.remove(o.m);
           for (const c of o.m.children) c.geometry.dispose();
@@ -70,9 +70,14 @@ function ftUpd() {
         break;
       }
   }
-  const o = FTR.q[0];
-  if (!o) return;
-  // a block a frame
+  // a block a frame; right after the start those around the plane at once (the real trees have just been hidden)
+  while (FTR.q.length) {
+    const nr = far(FTR.q[0]) < 250;
+    ftStep(FTR.q[0]);
+    if (!nr) break;
+  }
+}
+function ftStep(o) {
   const B = FTR.B;
   if (o.n < B * B) {
     fldTrees(o.i * B + (o.n % B), o.j * B + Math.floor(o.n / B), o.L);

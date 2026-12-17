@@ -949,9 +949,16 @@ function flyFxShow(on) {
   FXON = on;
   for (const o of [FSH, FSKY, FWS]) if (o) o.visible = on;
   if (FCL) for (const c of FCL) c.visible = on;
-  ftShow(on);
+}
+// the heavy field shader of the flight view is compiled into the ground material only while flying
+function gndF(on) {
+  if (!!GMAT.defines.FLYF === on) return;
+  if (on) GMAT.defines.FLYF = "";
+  else delete GMAT.defines.FLYF;
+  GMAT.needsUpdate = true;
 }
 function flyFxOff() {
+  gndF(false);
   if (!FSH) {
     flyFxInit();
     flyFxShow(false); // clouds, shadow and wind streaks are made visible: hide them until the first flight
@@ -1022,8 +1029,8 @@ function cloudsGround() {
   }
 }
 function flyFx() {
+  gndF(true);
   impUpd();
-  ftUpd();
   if (!FSH) flyFxInit();
   // the haze colour follows the time of day and rain (25d-time-and-rain.js) in flight too
   {

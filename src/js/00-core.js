@@ -141,18 +141,61 @@ const GMAT = new THREE.MeshPhongMaterial({
   polygonOffsetUnits: 1,
 });
 let GORD = 0.5; // renderOrder of the ground meshes
-// the flight ground (25j-flight-ground.js): size of the picture in pixels,
-const GRES = { value: new THREE.Vector2(1, 1) },
+const GFU = { value: 0 },
+  // flight: the ground point of each pixel is found by casting the camera ray onto the plane y=0 in the fragment
+  // shader (full precision), not from the interpolated world position (phones interpolate it too coarsely, which
+  // made field edges jagged and fields change colour while flying); also puts the far plane and the chunks on one grid
+  GIVP = { value: new THREE.Matrix4() },
+  GRES = { value: new THREE.Vector2(1, 1) },
   // flight ground: the light of the time of day / rain (25d envUpd) and the horizon haze colour (= the fog's, flyFx)
   GENV = { value: new THREE.Vector3(1, 1, 1) },
   GHZ = { value: new THREE.Color(0xedf5f9) };
 var FARG = null;
-// on foot and in the car the far ground gets paler
+GMAT.defines = GMAT.defines || {};
 GMAT.onBeforeCompile = (sh) => {
-  sh.fragmentShader = sh.fragmentShader.replace(
-    "#include <tonemapping_fragment>",
-    "gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.66,.76,.58),.4*smoothstep(25.,95.,length(vViewPosition)));\n#include <tonemapping_fragment>",
-  );
+  sh.uniforms.uFly = GFU;
+  sh.uniforms.uIVP = GIVP;
+  sh.uniforms.uRes = GRES;
+  sh.uniforms.uEnv = GENV;
+  sh.uniforms.uHz = GHZ;
+  sh.vertexShader = sh.vertexShader
+    .replace("#include <common>", "#include <common>\nvarying vec3 vWP;")
+    .replace(
+      "#include <begin_vertex>",
+      "#include <begin_vertex>\nvWP=(modelMatrix*vec4(transformed,1.0)).xyz;",
+    );
+  sh.fragmentShader = sh.fragmentShader
+    .replace(
+      "#include <common>",
+      `#include <common>
+varying vec3 vWP;uniform float uFly;uniform mat4 uIVP;uniform vec2 uRes;uniform vec3 uEnv;uniform vec3 uHz;
+vec2 gndP(){vec2 n=gl_FragCoord.xy/uRes*2.-1.;vec4 a=uIVP*vec4(n,-1.,1.),b=uIVP*vec4(n,1.,1.);a/=a.w;b/=b.w;vec3 d=b.xyz-a.xyz;return d.y<-1e-6?a.xz+d.xz*(-a.y/d.y):vWP.xz;}
+vec2 h2(vec2 p){p=vec2(dot(p,vec2(127.1,311.7)),dot(p,vec2(269.5,183.3)));return fract(sin(p)*43758.5453);}
+float h1(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
+vec3 cellC(vec2 c){float rr=h1(c);vec3 col;
+ if(rr<.30)col=vec3(.40,.54,.28);else if(rr<.42)col=vec3(.27,.40,.21);else if(rr<.54)col=vec3(.45,.55,.30);else if(rr<.72)col=vec3(.70,.58,.30);else if(rr<.80)col=vec3(.50,.41,.24);else if(rr<.89)col=vec3(.72,.65,.40);else if(rr<.95)col=vec3(.31,.42,.22);else{col=vec3(.42,.53,.29);}
+ return col*(.97+.08*h1(c+7.));}
+vec3 fieldCol(vec2 p,float fw){
+ float S=190.;vec2 q=p/S,ip=floor(q),fp=fract(q);float d1=9.,d2=9.;vec2 c1=vec2(0.),c2=vec2(0.),r1=vec2(0.);
+ for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){vec2 g=vec2(float(i),float(j));vec2 r=g+h2(ip+g)*.8+.1-fp;float d=dot(r,r);
+  if(d<d1){d2=d1;c2=c1;d1=d;c1=ip+g;r1=r;}else if(d<d2){d2=d;c2=ip+g;}}
+ float ed=(sqrt(d2)-sqrt(d1))*S*.5;
+ // edge anti-aliasing: within one screen pixel of a cell border (measured with fwidth of the edge distance, so it is
+ // sharp along the view and only one pixel wide) blend in the neighbour cell's colour, so far fields neither flicker nor blur
+ float ew=max(fwidth(ed),.001);vec3 col=mix(cellC(c1),cellC(c2),.5*(1.-smoothstep(0.,ew,ed)));col*=1.03+.05*sin(p.x*.021+c1.x)*sin(p.y*.018+c1.y);
+ col=min(col,vec3(.78));float cd=sqrt(d1);float ang=h1(c1+3.)*6.2832;col*=1.02-.02*smoothstep(0.,.62,cd)+.03*dot(-r1,vec2(cos(ang),sin(ang)));
+ float hb=h1(c1+c2);float hed=step(hb,.65);float bw=mix(.2,.38,hed);float aa=max(ew*.7,.05);float e=(1.-smoothstep(bw-aa,bw+aa,ed))*min(1.,bw*1.5/aa);
+ col=mix(vec3(dot(col,vec3(.3,.59,.11))),col,.8);
+ return mix(col,vec3(.30,.47,.28),1.-smoothstep(22.,40.,length(p)));}`,
+    )
+    .replace(
+      "#include <color_fragment>",
+      "#include <color_fragment>\nvec3 fFc=vec3(0.);float fRm=1.;\n#ifdef FLYF\nif(uFly>.5){vec2 gp=gndP();fFc=fieldCol(gp,length(fwidth(gp)));fFc=mix(fFc,vec3(.53,.58,.35),.6*smoothstep(1200.,2100.,length(vViewPosition)));fRm=0.;diffuseColor.rgb=mix(fFc*vec3(1.38,1.49,1.55)*diffuse,diffuseColor.rgb,fRm);}\n#endif\n",
+    )
+    .replace(
+      "#include <tonemapping_fragment>",
+      "#ifdef FLYF\nif(uFly>.5){gl_FragColor.rgb=mix(mix(gl_FragColor.rgb,vec3(.66,.76,.58)*uEnv,.4),gl_FragColor.rgb,fRm);gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.78,.87,.7)*uEnv,.45*smoothstep(1100.,1900.,length(vViewPosition)));gl_FragColor.rgb=mix(gl_FragColor.rgb,uHz,.8*smoothstep(1500.,2250.,length(vViewPosition)));}\n#else\n{gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.66,.76,.58),.4*smoothstep(25.,95.,length(vViewPosition)));}\n#endif\n#include <tonemapping_fragment>",
+    );
 };
 
 // crashed ship

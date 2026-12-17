@@ -148,10 +148,8 @@ function storyUpd(dt) {
       p.fp = undefined;
     }
     if (p.g && p.id != "plane" && !/in$/.test(p.id)) {
-      // in flight a place made of impostors turns into real houses at ~300 m, others (boxes, towers) at ~560 m
-      const ip = FLYING && p.fp && p.fp.userData.imp,
-        lim = FLYING ? (ip ? 300 - p.r : /^park/.test(p.id) ? 320 : 500) : 118;
-      p._nr = p._nr ? d - p.r < lim + (ip ? 70 : 160) : d - p.r < lim;
+      const lim = FLYING ? (/^park/.test(p.id) ? 320 : 500) : 118;
+      p._nr = p._nr ? d - p.r < lim + 160 : d - p.r < lim;
       p.g.visible = p._nr;
     }
     // real group first, mockup removed after it has been on screen for ~20 frames (no gap in between)
@@ -195,7 +193,7 @@ function storyUpd(dt) {
       }
     }
     if (
-      d < (FLYING ? (p.fp && p.fp.userData.imp ? 480 : 640) : /^park/.test(p.id) ? 230 : 150) && // (a park is built in pieces: start earlier)
+      d < (FLYING ? 640 : /^park/.test(p.id) ? 230 : 150) && // (a park is built in pieces: start earlier)
       !p.g &&
       !p.dead &&
       !(JT.on && JT.still) && // jerk test: nothing is loaded
@@ -206,7 +204,7 @@ function storyUpd(dt) {
     ) {
       pb1 = 1;
       poiBuild(p, d);
-    } else if (d > (FLYING ? (p.fp && p.fp.userData.imp ? 620 : 840) : /^park/.test(p.id) ? 270 : 190) && p.g && !(JT.on && JT.still)) {
+    } else if (d > (FLYING ? 840 : /^park/.test(p.id) ? 270 : 190) && p.g && !(JT.on && JT.still)) {
       poiUnload(p);
     }
   }
@@ -497,7 +495,7 @@ function poiBuild(p, d) {
   intVis();
   if (!/in$/.test(p.id) && p.id != "plane") {
     // a new group starts visible: hide it at once if it is still beyond the show distance (else it flashes for a frame)
-    const lim0 = FLYING ? (p.fp && p.fp.userData.imp ? 300 - p.r : /^park/.test(p.id) ? 320 : 500) : 118;
+    const lim0 = FLYING ? (/^park/.test(p.id) ? 320 : 500) : 118;
     p._nr = d - p.r < lim0;
     p.g.visible = p._nr;
   }

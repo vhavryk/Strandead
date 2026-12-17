@@ -293,18 +293,61 @@ const GMAT = new THREE.MeshPhongMaterial({
   polygonOffsetUnits: 1,
 });
 let GORD = 0.5; // renderOrder of the ground meshes
-// the flight ground (25j-flight-ground.js): size of the picture in pixels,
-const GRES = { value: new THREE.Vector2(1, 1) },
+const GFU = { value: 0 },
+  // flight: the ground point of each pixel is found by casting the camera ray onto the plane y=0 in the fragment
+  // shader (full precision), not from the interpolated world position (phones interpolate it too coarsely, which
+  // made field edges jagged and fields change colour while flying); also puts the far plane and the chunks on one grid
+  GIVP = { value: new THREE.Matrix4() },
+  GRES = { value: new THREE.Vector2(1, 1) },
   // flight ground: the light of the time of day / rain (25d envUpd) and the horizon haze colour (= the fog's, flyFx)
   GENV = { value: new THREE.Vector3(1, 1, 1) },
   GHZ = { value: new THREE.Color(0xedf5f9) };
 var FARG = null;
-// on foot and in the car the far ground gets paler
+GMAT.defines = GMAT.defines || {};
 GMAT.onBeforeCompile = (sh) => {
-  sh.fragmentShader = sh.fragmentShader.replace(
-    "#include <tonemapping_fragment>",
-    "gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.66,.76,.58),.4*smoothstep(25.,95.,length(vViewPosition)));\n#include <tonemapping_fragment>",
-  );
+  sh.uniforms.uFly = GFU;
+  sh.uniforms.uIVP = GIVP;
+  sh.uniforms.uRes = GRES;
+  sh.uniforms.uEnv = GENV;
+  sh.uniforms.uHz = GHZ;
+  sh.vertexShader = sh.vertexShader
+    .replace("#include <common>", "#include <common>\nvarying vec3 vWP;")
+    .replace(
+      "#include <begin_vertex>",
+      "#include <begin_vertex>\nvWP=(modelMatrix*vec4(transformed,1.0)).xyz;",
+    );
+  sh.fragmentShader = sh.fragmentShader
+    .replace(
+      "#include <common>",
+      `#include <common>
+varying vec3 vWP;uniform float uFly;uniform mat4 uIVP;uniform vec2 uRes;uniform vec3 uEnv;uniform vec3 uHz;
+vec2 gndP(){vec2 n=gl_FragCoord.xy/uRes*2.-1.;vec4 a=uIVP*vec4(n,-1.,1.),b=uIVP*vec4(n,1.,1.);a/=a.w;b/=b.w;vec3 d=b.xyz-a.xyz;return d.y<-1e-6?a.xz+d.xz*(-a.y/d.y):vWP.xz;}
+vec2 h2(vec2 p){p=vec2(dot(p,vec2(127.1,311.7)),dot(p,vec2(269.5,183.3)));return fract(sin(p)*43758.5453);}
+float h1(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
+vec3 cellC(vec2 c){float rr=h1(c);vec3 col;
+ if(rr<.30)col=vec3(.40,.54,.28);else if(rr<.42)col=vec3(.27,.40,.21);else if(rr<.54)col=vec3(.45,.55,.30);else if(rr<.72)col=vec3(.70,.58,.30);else if(rr<.80)col=vec3(.50,.41,.24);else if(rr<.89)col=vec3(.72,.65,.40);else if(rr<.95)col=vec3(.31,.42,.22);else{col=vec3(.42,.53,.29);}
+ return col*(.97+.08*h1(c+7.));}
+vec3 fieldCol(vec2 p,float fw){
+ float S=190.;vec2 q=p/S,ip=floor(q),fp=fract(q);float d1=9.,d2=9.;vec2 c1=vec2(0.),c2=vec2(0.),r1=vec2(0.);
+ for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){vec2 g=vec2(float(i),float(j));vec2 r=g+h2(ip+g)*.8+.1-fp;float d=dot(r,r);
+  if(d<d1){d2=d1;c2=c1;d1=d;c1=ip+g;r1=r;}else if(d<d2){d2=d;c2=ip+g;}}
+ float ed=(sqrt(d2)-sqrt(d1))*S*.5;
+ // edge anti-aliasing: within one screen pixel of a cell border (measured with fwidth of the edge distance, so it is
+ // sharp along the view and only one pixel wide) blend in the neighbour cell's colour, so far fields neither flicker nor blur
+ float ew=max(fwidth(ed),.001);vec3 col=mix(cellC(c1),cellC(c2),.5*(1.-smoothstep(0.,ew,ed)));col*=1.03+.05*sin(p.x*.021+c1.x)*sin(p.y*.018+c1.y);
+ col=min(col,vec3(.78));float cd=sqrt(d1);float ang=h1(c1+3.)*6.2832;col*=1.02-.02*smoothstep(0.,.62,cd)+.03*dot(-r1,vec2(cos(ang),sin(ang)));
+ float hb=h1(c1+c2);float hed=step(hb,.65);float bw=mix(.2,.38,hed);float aa=max(ew*.7,.05);float e=(1.-smoothstep(bw-aa,bw+aa,ed))*min(1.,bw*1.5/aa);
+ col=mix(vec3(dot(col,vec3(.3,.59,.11))),col,.8);
+ return mix(col,vec3(.30,.47,.28),1.-smoothstep(22.,40.,length(p)));}`,
+    )
+    .replace(
+      "#include <color_fragment>",
+      "#include <color_fragment>\nvec3 fFc=vec3(0.);float fRm=1.;\n#ifdef FLYF\nif(uFly>.5){vec2 gp=gndP();fFc=fieldCol(gp,length(fwidth(gp)));fFc=mix(fFc,vec3(.53,.58,.35),.6*smoothstep(1200.,2100.,length(vViewPosition)));fRm=0.;diffuseColor.rgb=mix(fFc*vec3(1.38,1.49,1.55)*diffuse,diffuseColor.rgb,fRm);}\n#endif\n",
+    )
+    .replace(
+      "#include <tonemapping_fragment>",
+      "#ifdef FLYF\nif(uFly>.5){gl_FragColor.rgb=mix(mix(gl_FragColor.rgb,vec3(.66,.76,.58)*uEnv,.4),gl_FragColor.rgb,fRm);gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.78,.87,.7)*uEnv,.45*smoothstep(1100.,1900.,length(vViewPosition)));gl_FragColor.rgb=mix(gl_FragColor.rgb,uHz,.8*smoothstep(1500.,2250.,length(vViewPosition)));}\n#else\n{gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.66,.76,.58),.4*smoothstep(25.,95.,length(vViewPosition)));}\n#endif\n#include <tonemapping_fragment>",
+    );
 };
 
 // crashed ship
@@ -1484,7 +1527,7 @@ function wsShow() {
       (ren.getContextAttributes && ren.getContextAttributes().antialias ? "on" : "off") +
       "  [" +
       (QLOW ? "Low quality ON" : "High quality") +
-      (FLYING ? ", flight: fixed 65%" : "") +
+      (FLYING ? ", flight: fixed 75%" : "") +
       ", canvas re-created " +
       (WS.rsz || 0) +
       "x" +
@@ -3158,9 +3201,10 @@ function loop(ts) {
   const _r = performance.now();
   ren.info.reset();
   if (FLYING) {
-    // camera ray and light for the flight ground shader (25j-flight-ground.js)
+    // camera ray data for the flight ground shader (gndP in 00-core.js)
     cam.updateMatrixWorld();
-    fgUpd();
+    GIVP.value.multiplyMatrices(cam.matrixWorld, cam.projectionMatrixInverse);
+    ren.getDrawingBufferSize(GRES.value);
   }
   if (JT.on && JT.freeze) {
     WS.r = 0;
@@ -4055,6 +4099,7 @@ function streamIn() {
   }
   if (fv !== FVIS0) {
     FVIS0 = fv;
+    GFU.value = fv;
     for (const p of POIS)
       if (p.g)
         for (const o of p.g.children)
@@ -4096,9 +4141,15 @@ function streamIn() {
     if (fv && !FARR) for (let i = 0; i < FARN; i++) farRoads(i);
     if (FARR) FARR.visible = !!fv;
     if (fv && !FARG) {
-      const gg = new THREE.PlaneGeometry(6000, 6000);
+      // split into 100 m tiles: one giant 6 km triangle pair interpolates the world position too coarsely,
+      // so the field pattern on the far ground slid and changed colour while flying
+      const gg = new THREE.PlaneGeometry(6000, 6000, 60, 60);
       gg.rotateX(-Math.PI / 2);
-      FARG = new THREE.Mesh(gg, fgMat());
+      gg.setAttribute(
+        "color",
+        new THREE.BufferAttribute(new Float32Array(gg.attributes.position.count * 3).fill(0.4), 3),
+      );
+      FARG = new THREE.Mesh(gg, GMAT);
       FARG.frustumCulled = false;
       FARG.renderOrder = GORD;
       scene.add(FARG);
@@ -13276,23 +13327,7 @@ function pickTree(x, z) {
   if (q.y > 0.55) l = [...NA, ...NA, ...NG, NC[0]];
   else if (q.d > 0.5) l = [...NC, ...NC, NG[2]];
   else l = [...NG, ...NG, NC[0], NC[1]];
-  // (picked from the position: the same tree every time, and the plane shows the same one, 25k-flight-trees.js)
-  const v = Math.sin(x * 41.37 + z * 17.93 + 2.1) * 43758.5453;
-  return l[Math.floor((v - Math.floor(v)) * l.length)];
-}
-// the zone's tint (d, y in quarters) as colour; treeTint: of a tree at x, z
-function zoneTint(d, y) {
-  const dd = d / 4,
-    yy = y / 4,
-    r = 1 - dd * 0.45,
-    g = 1 - dd * 0.2,
-    b = 1 - dd * 0.4;
-  return [r + (1 - r) * yy, g + (0.92 - g) * yy, b + (0.45 - b) * yy];
-}
-const _tt = new THREE.Color();
-function treeTint(x, z) {
-  const q = zoneOf(x, z);
-  return _tt.setRGB(...zoneTint(Math.round(q.d * 4), Math.round(q.y * 4))).getHex();
+  return l[Math.floor(R() * l.length)];
 }
 const TINTC = new Map();
 function tintObj(o, x, z) {
@@ -13309,8 +13344,15 @@ function tintObj(o, x, z) {
       let t = TINTC.get(key);
       if (!t) {
         t = mt.clone();
-        const yy = y / 4;
-        t.color.setRGB(...zoneTint(d, y));
+        const dd = d / 4,
+          yy = y / 4;
+        let r = 1 - dd * 0.45,
+          g = 1 - dd * 0.2,
+          b = 1 - dd * 0.4;
+        r = r + (1 - r) * yy;
+        g = g + (0.92 - g) * yy;
+        b = b + (0.45 - b) * yy;
+        t.color.setRGB(r, g, b);
         if (t.emissive) t.emissive.setRGB(0.22 * yy, 0.2 * yy, 0);
         t.needsUpdate = true;
         TINTC.set(key, t);
@@ -15548,9 +15590,16 @@ function flyFxShow(on) {
   FXON = on;
   for (const o of [FSH, FSKY, FWS]) if (o) o.visible = on;
   if (FCL) for (const c of FCL) c.visible = on;
-  ftShow(on);
+}
+// the heavy field shader of the flight view is compiled into the ground material only while flying
+function gndF(on) {
+  if (!!GMAT.defines.FLYF === on) return;
+  if (on) GMAT.defines.FLYF = "";
+  else delete GMAT.defines.FLYF;
+  GMAT.needsUpdate = true;
 }
 function flyFxOff() {
+  gndF(false);
   if (!FSH) {
     flyFxInit();
     flyFxShow(false); // clouds, shadow and wind streaks are made visible: hide them until the first flight
@@ -15621,8 +15670,8 @@ function cloudsGround() {
   }
 }
 function flyFx() {
+  gndF(true);
   impUpd();
-  ftUpd();
   if (!FSH) flyFxInit();
   // the haze colour follows the time of day and rain (25d-time-and-rain.js) in flight too
   {
@@ -16549,10 +16598,8 @@ function storyUpd(dt) {
       p.fp = undefined;
     }
     if (p.g && p.id != "plane" && !/in$/.test(p.id)) {
-      // in flight a place made of impostors turns into real houses at ~300 m, others (boxes, towers) at ~560 m
-      const ip = FLYING && p.fp && p.fp.userData.imp,
-        lim = FLYING ? (ip ? 300 - p.r : /^park/.test(p.id) ? 320 : 500) : 118;
-      p._nr = p._nr ? d - p.r < lim + (ip ? 70 : 160) : d - p.r < lim;
+      const lim = FLYING ? (/^park/.test(p.id) ? 320 : 500) : 118;
+      p._nr = p._nr ? d - p.r < lim + 160 : d - p.r < lim;
       p.g.visible = p._nr;
     }
     // real group first, mockup removed after it has been on screen for ~20 frames (no gap in between)
@@ -16596,7 +16643,7 @@ function storyUpd(dt) {
       }
     }
     if (
-      d < (FLYING ? (p.fp && p.fp.userData.imp ? 480 : 640) : /^park/.test(p.id) ? 230 : 150) && // (a park is built in pieces: start earlier)
+      d < (FLYING ? 640 : /^park/.test(p.id) ? 230 : 150) && // (a park is built in pieces: start earlier)
       !p.g &&
       !p.dead &&
       !(JT.on && JT.still) && // jerk test: nothing is loaded
@@ -16607,7 +16654,7 @@ function storyUpd(dt) {
     ) {
       pb1 = 1;
       poiBuild(p, d);
-    } else if (d > (FLYING ? (p.fp && p.fp.userData.imp ? 620 : 840) : /^park/.test(p.id) ? 270 : 190) && p.g && !(JT.on && JT.still)) {
+    } else if (d > (FLYING ? 840 : /^park/.test(p.id) ? 270 : 190) && p.g && !(JT.on && JT.still)) {
       poiUnload(p);
     }
   }
@@ -16898,7 +16945,7 @@ function poiBuild(p, d) {
   intVis();
   if (!/in$/.test(p.id) && p.id != "plane") {
     // a new group starts visible: hide it at once if it is still beyond the show distance (else it flashes for a frame)
-    const lim0 = FLYING ? (p.fp && p.fp.userData.imp ? 300 - p.r : /^park/.test(p.id) ? 320 : 500) : 118;
+    const lim0 = FLYING ? (/^park/.test(p.id) ? 320 : 500) : 118;
     p._nr = d - p.r < lim0;
     p.g.visible = p._nr;
   }
@@ -17789,8 +17836,6 @@ function poiFar(p) {
     }
     const im = impMesh(L);
     if (im) g.add(im);
-    // the picture is as good as the real thing down to 300 m, except for towers (too big for their 64 pixels)
-    g.userData.imp = L.length > 0 && L.every((q) => q[2] < 40);
   }
   return g;
 }
@@ -19458,7 +19503,7 @@ function whereTxt() {
   try {
     h = location.host || location.protocol;
   } catch (e) {}
-  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build 9f4b86";
+  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build 74e49d";
 }
 function steerTxt() {
   const st = Math.min(1, Math.hypot(jx, jz));
@@ -19493,7 +19538,7 @@ const JTP = [
   ["1 normal", {}],
   ["2 HUD hidden", { hud: 1 }],
   ["3 world not loading", { still: 1 }],
-  ["4 sharper: 80% resolution", { hi: 1 }],
+  ["4 half resolution", { low: 1 }],
   ["5 picture not drawn", { freeze: 1 }],
 ];
 const JTF = [
@@ -19514,7 +19559,7 @@ const JTC = [
   ["3 half resolution", { low: 1 }],
   ["4 picture not drawn", { freeze: 1 }],
 ];
-const JT = { hi: 0, pd: 0, step: 0, ev: 0, knob: 0, tev: 0, last: "", hold: 0, auto: 0, ord: 0, on: 0, mode: "", L: [], i: 0, t: 0, res: [], hud: 0, still: 0, low: 0, freeze: 0 };
+const JT = { pd: 0, step: 0, ev: 0, knob: 0, tev: 0, last: "", hold: 0, auto: 0, ord: 0, on: 0, mode: "", L: [], i: 0, t: 0, res: [], hud: 0, still: 0, low: 0, freeze: 0 };
 function jtStart() {
   if (JT.on) return;
   if (FLYING && (FLY.home || FLY.take < 4)) return say("Debug: start the test once you fly by hand");
@@ -19535,7 +19580,6 @@ function jtPart(i) {
   JT.hud = o.hud || 0;
   JT.still = o.still || 0;
   JT.low = o.low || 0;
-  JT.hi = o.hi || 0;
   JT.freeze = o.freeze || 0;
   document.body.classList.toggle("jt", !!JT.hud);
   if (JT.hud || JT.auto) jx = jz = 0; // the stick is hidden too
@@ -19799,9 +19843,7 @@ function shWarm() {
         put(new THREE.MeshLambertMaterial({ side, transparent: tr }));
         put(new THREE.MeshLambertMaterial({ side, transparent: tr, vertexColors: true }), vc);
       }
-    tmp.push(fgMat()); // the flight ground and its notes about the fields
-    put(FGM.mat);
-    impAll(); // the pictures of the far houses and trees
+    impAll(); // the pictures of the far houses
     // far mockups of a few kinds of places (what the plane shows from afar)
     const kinds = new Set();
     for (const p of POIS) {
@@ -19964,34 +20006,26 @@ function podsDie(n) {
 // Every house model is photographed once from 16 sides (lit like by day, in each way it is turned) into one big texture.
 // Far away a house is a flat picture that always faces the plane and shows the side it is seen from, with its roof,
 // walls and windows, instead of a grey box. A whole village is one draw call. 83 of the sheet's 96 rows are used.
-// K: a sheet of pictures (IMP houses, IMT trees). N pictures per thing, T pixels each, on a sheet of W x H; el: how high the
-// photo camera looks from (radians): the plane sees far houses from 3-11 degrees up, trees also from closer; far: they
-// grow out of the ground over the last 300 m before this distance, so none pops up
-const IMP = { N: 16, T: 64, W: 2048, H: 3072, el: 0.1, rt: null, e: new Map(), n: 0, mat: null, ms: 0 };
-const IMT = { N: 4, T: 128, W: 2048, H: 2304, el: 0.25, far: 1500, rt: null, e: new Map(), n: 0, mat: null, ms: 0 };
-const IMPC = { value: new THREE.Vector3() }, // the camera's place
-  IMPS = { sc: null, oc: null }; // the studio
-function impInit(K) {
-  if (K.rt) return;
-  K.rt = new THREE.WebGLRenderTarget(K.W, K.H, {
+const IMP = { N: 16, T: 64, W: 2048, H: 3072, rt: null, e: new Map(), n: 0, cam: { value: new THREE.Vector3() }, mat: null, sc: null, ms: 0 };
+const IMPEL = 0.1; // how high the photo camera looks from (radians): the plane sees far houses from 3-11 degrees up
+function impInit() {
+  if (IMP.rt) return;
+  IMP.rt = new THREE.WebGLRenderTarget(IMP.W, IMP.H, {
     minFilter: THREE.LinearMipmapLinearFilter,
     magFilter: THREE.LinearFilter,
     generateMipmaps: true,
   });
-  if (!IMPS.sc) {
-    // the studio: the day's two lights, and a fog that does nothing (so the models use the shader programs already made)
-    const s = (IMPS.sc = new THREE.Scene());
-    s.add(new THREE.HemisphereLight(0xfff0f8, 0x6a4a8a, 0.95));
-    const l = new THREE.DirectionalLight(0xffe2b0, 0.8);
-    l.position.set(30, 50, 20);
-    s.add(l);
-    s.fog = new THREE.Fog(0xffffff, 1e6, 2e6);
-    IMPS.oc = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01, 1000);
-  }
-  const m = (K.mat = new THREE.MeshBasicMaterial({ map: K.rt.texture, vertexColors: true, alphaTest: 0.4, side: THREE.DoubleSide }));
-  m.customProgramCacheKey = () => "imp" + K.N + "_" + K.W + "_" + K.H;
+  // the studio: the day's two lights, and a fog that does nothing (so the houses use the shader programs already made)
+  const s = (IMP.sc = new THREE.Scene());
+  s.add(new THREE.HemisphereLight(0xfff0f8, 0x6a4a8a, 0.95));
+  const l = new THREE.DirectionalLight(0xffe2b0, 0.8);
+  l.position.set(30, 50, 20);
+  s.add(l);
+  s.fog = new THREE.Fog(0xffffff, 1e6, 2e6);
+  IMP.oc = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01, 1000);
+  const m = (IMP.mat = new THREE.MeshBasicMaterial({ map: IMP.rt.texture, vertexColors: true, alphaTest: 0.4, side: THREE.DoubleSide }));
   m.onBeforeCompile = (sh) => {
-    sh.uniforms.uCam = IMPC;
+    sh.uniforms.uCam = IMP.cam;
     sh.vertexShader = sh.vertexShader
       .replace("#include <common>", "#include <common>\nattribute vec4 imp;uniform vec3 uCam;")
       .replace("#include <uv_vertex>", "")
@@ -19999,11 +20033,11 @@ function impInit(K) {
         "#include <begin_vertex>",
         // imp: corner x (-0.5 / 0.5), corner y (0 / 1), size in metres, number of the house's first picture
         `vec2 iD=uCam.xz-(modelMatrix*vec4(position,1.)).xz;
-float iN=mod(floor(atan(iD.x,iD.y)*${(K.N / (2 * Math.PI)).toFixed(6)}+.5),${K.N}.)+imp.w;
-float iL=length(iD);iD/=max(iL,.01);
-vec3 transformed=position+vec3(iD.y*imp.x,imp.y-.08,-iD.x*imp.x)*imp.z${K.far ? `*clamp((${K.far}.-iL)/300.,0.,1.)` : ""};
-float iP=${(K.W / K.T).toFixed(1)};
-vUv=(vec2(mod(iN,iP),floor(iN/iP))+vec2(imp.x+.5,imp.y))/vec2(iP,${(K.H / K.T).toFixed(1)});`,
+float iN=mod(floor(atan(iD.x,iD.y)*${(IMP.N / (2 * Math.PI)).toFixed(6)}+.5),${IMP.N}.)+imp.w;
+iD=normalize(iD);
+vec3 transformed=position+vec3(iD.y*imp.x,imp.y-.08,-iD.x*imp.x)*imp.z;
+float iP=${(IMP.W / IMP.T).toFixed(1)};
+vUv=(vec2(mod(iN,iP),floor(iN/iP))+vec2(imp.x+.5,imp.y))/vec2(iP,${(IMP.H / IMP.T).toFixed(1)});`,
       );
     // (the empty part of a picture is black: divided out, so the edges do not darken)
     sh.fragmentShader = sh.fragmentShader.replace("#include <map_fragment>", "vec4 iT=texture2D(map,vUv);diffuseColor*=vec4(iT.rgb/max(iT.a,.02),iT.a);");
@@ -20011,15 +20045,15 @@ vUv=(vec2(mod(iN,iP),floor(iN/iP))+vec2(imp.x+.5,imp.y))/vec2(iP,${(K.H / K.T).t
 }
 // the number of the first of a house's 16 pictures (taken now if there are none yet) and its size; null: no room or model
 // v: 1 = the other colour set of the commercial buildings; ry: which way it is turned
-function impShot(name, v, ry, K = IMP) {
+function impShot(name, v, ry) {
   const q = ((Math.round(ry / (Math.PI / 2)) % 4) + 4) % 4,
     key = name + (v ? "+" : "") + q;
-  let e = K.e.get(key);
+  let e = IMP.e.get(key);
   if (e) return e;
   const km = kmodels[name],
-    per = K.W / K.T;
-  if (!km || (K.n + 1) * K.N > per * (K.H / K.T)) return null;
-  impInit(K);
+    per = IMP.W / IMP.T;
+  if (!km || (IMP.n + 1) * IMP.N > per * (IMP.H / IMP.T)) return null;
+  impInit();
   const t0 = performance.now(),
     m = km.clone(true);
   if (v) comVar(m, 0, 0, 1);
@@ -20032,8 +20066,8 @@ function impShot(name, v, ry, K = IMP) {
   m.position.set(m.position.x - c.x, m.position.y - b.min.y, m.position.z - c.z);
   w.add(m);
   w.rotation.y = (q * Math.PI) / 2;
-  IMPS.sc.add(w);
-  const oc = IMPS.oc;
+  IMP.sc.add(w);
+  const oc = IMP.oc;
   oc.left = -S / 2;
   oc.right = S / 2;
   oc.bottom = -0.08 * S;
@@ -20046,37 +20080,37 @@ function impShot(name, v, ry, K = IMP) {
     ac = ren.autoClear,
     cc = ren.getClearColor(new THREE.Color()).clone(),
     ca = ren.getClearAlpha(),
-    first = K.n * K.N,
-    R = K.rt;
+    first = IMP.n * IMP.N,
+    R = IMP.rt;
   ren.setClearColor(0x000000, 0);
   ren.autoClear = false;
   R.texture.generateMipmaps = false;
   R.scissorTest = true;
-  for (let i = 0; i < K.N; i++) {
+  for (let i = 0; i < IMP.N; i++) {
     const k = first + i,
-      a = (i / K.N) * 2 * Math.PI,
-      x = (k % per) * K.T,
-      y = Math.floor(k / per) * K.T;
-    R.viewport.set(x, y, K.T, K.T);
-    R.scissor.set(x, y, K.T, K.T);
-    oc.position.set(Math.sin(a) * Math.cos(K.el), Math.sin(K.el), Math.cos(a) * Math.cos(K.el)).multiplyScalar(S * 3);
+      a = (i / IMP.N) * 2 * Math.PI,
+      x = (k % per) * IMP.T,
+      y = Math.floor(k / per) * IMP.T;
+    R.viewport.set(x, y, IMP.T, IMP.T);
+    R.scissor.set(x, y, IMP.T, IMP.T);
+    oc.position.set(Math.sin(a) * Math.cos(IMPEL), Math.sin(IMPEL), Math.cos(a) * Math.cos(IMPEL)).multiplyScalar(S * 3);
     oc.lookAt(0, 0, 0);
-    if (i == K.N - 1) R.texture.generateMipmaps = true; // the small copies are made once, after the last picture
+    if (i == IMP.N - 1) R.texture.generateMipmaps = true; // the small copies are made once, after the last picture
     ren.setRenderTarget(R);
     ren.clear();
-    ren.render(IMPS.sc, oc);
+    ren.render(IMP.sc, oc);
   }
-  R.viewport.set(0, 0, K.W, K.H);
-  R.scissor.set(0, 0, K.W, K.H);
+  R.viewport.set(0, 0, IMP.W, IMP.H);
+  R.scissor.set(0, 0, IMP.W, IMP.H);
   R.scissorTest = false;
   ren.setRenderTarget(rt0);
   ren.autoClear = ac;
   ren.setClearColor(cc, ca);
-  IMPS.sc.remove(w);
-  K.n++;
-  K.ms += performance.now() - t0;
-  e = { first, k: S / Math.max(s.x, s.z, 0.01), kx: S / Math.max(s.z > s.x * 1.2 ? s.z : s.x, 0.01) }; // kx: for a width as kc() takes it
-  K.e.set(key, e);
+  IMP.sc.remove(w);
+  IMP.n++;
+  IMP.ms += performance.now() - t0;
+  e = { first, k: S / Math.max(s.x, s.z, 0.01) };
+  IMP.e.set(key, e);
   return e;
 }
 // one far house of the place being made: model, place-local x z, which way it is turned, footprint in metres, tint.
@@ -20092,7 +20126,7 @@ function impAdd(L, name, x, z, ry, fp, v, tint) {
   L.push([x, z, e.k * fp, e.first, tint == null ? 0xffffff : tint]);
   return true;
 }
-function impMesh(L, K = IMP) {
+function impMesh(L) {
   if (!L.length) return null;
   const n = L.length,
     P = new Float32Array(n * 12),
@@ -20111,17 +20145,19 @@ function impMesh(L, K = IMP) {
   });
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.BufferAttribute(P, 3));
+  g.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(n * 8), 2));
   g.setAttribute("imp", new THREE.BufferAttribute(I, 4));
   g.setAttribute("color", new THREE.BufferAttribute(C, 3));
   g.setIndex(new THREE.BufferAttribute(X, 1));
   g.computeBoundingSphere();
   g.boundingSphere.radius += 60;
-  return new THREE.Mesh(g, K.mat);
+  return new THREE.Mesh(g, IMP.mat);
 }
 // each frame in flight: where the camera is, and the light of the time of day / rain
 function impUpd() {
-  IMPC.value.copy(cam.position);
-  for (const K of [IMP, IMT]) if (K.mat) K.mat.color.setRGB(GENV.value.x, GENV.value.y, GENV.value.z);
+  if (!IMP.mat) return;
+  IMP.cam.value.copy(cam.position);
+  IMP.mat.color.setRGB(GENV.value.x, GENV.value.y, GENV.value.z);
 }
 // the tint a real house gets (bld in 13-towns.js), from its place in the world
 function houseTint(x, z) {
@@ -20137,7 +20173,6 @@ function impAll() {
     for (const q of r) for (const v of vs) impShot(nm, v, (q * Math.PI) / 2);
   };
   try {
-    for (const n of new Set([...NG, ...NC, ...NA, ...NX])) impShot(n, 0, 0, IMT); // trees (25k-flight-trees.js)
     for (const p of POIS) {
       const td = p.td || TOWND[p.id];
       if (td) for (const nm of td.models) add(nm, td.axis == "x" ? [0, 2] : [1, 3], nm.startsWith("com-") && KTX.coma ? [0, 1] : [0]);
@@ -20151,221 +20186,6 @@ function impAll() {
   } catch (e) {
     (window.ERRL = window.ERRL || []).push("impostors: " + e.message);
   }
-}
-
-// ---- the ground in flight: one big flat mesh (FARG) with a patchwork of fields ----
-// Its shader covers most of the screen, so it does as little as possible per pixel: everything about a field (where its
-// middle lies, its colour, the slope of its shade) is worked out once into a small texture, the light on flat ground is
-// one colour per frame, and the ground point comes from the camera's ray (full precision: the interpolated position is
-// too coarse on phones, field edges were jagged and changed colour while flying).
-const FGM = { mat: null, rt: null };
-const FGHASH = `
-vec2 h2(vec2 p){p=vec2(dot(p,vec2(127.1,311.7)),dot(p,vec2(269.5,183.3)));return fract(sin(p)*43758.5453);}
-float h1(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}`;
-function fgMat() {
-  if (FGM.mat) return FGM.mat;
-  const u = (v) => ({ value: v }),
-    V = () => new THREE.Vector3();
-  FGM.rt = new THREE.WebGLRenderTarget(512, 256, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false });
-  FGM.mat = new THREE.ShaderMaterial({
-    extensions: { derivatives: true },
-    uniforms: {
-      uC: u(FGM.rt.texture), uRes: GRES, uEnv: GENV, uHz: GHZ,
-      uO: u(V()), uF: u(V()), uX: u(V()), uY: u(V()), // camera place, forward, and half the view sideways / up
-      uL: u(new THREE.Color()), uFC: u(new THREE.Color()), uFD: u(new THREE.Vector2(1, 2)),
-    },
-    vertexShader: "void main(){gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
-    fragmentShader: `precision highp float;
-uniform sampler2D uC;uniform vec2 uRes,uFD;uniform vec3 uEnv,uHz,uO,uF,uX,uY,uL,uFC;${FGHASH}
-// the notes about field c: a = middle x y, direction of the shade; b = colour
-vec4 fA(vec2 c){return texture2D(uC,(mod(c,256.)+.5)/vec2(512.,256.));}
-vec3 fB(vec2 c){return texture2D(uC,(mod(c,256.)+vec2(256.5,.5))/vec2(512.,256.)).rgb;}
-void main(){
- vec2 n=gl_FragCoord.xy/uRes*2.-1.;vec3 d=uF+uX*n.x+uY*n.y;float t=uO.y/max(-d.y,1e-5);
- vec2 p=uO.xz+d.xz*t;float ds=t*length(d);
- float S=190.;vec2 q=p/S,ip=floor(q),fp=fract(q);float d1=9.,d2=9.;vec2 c1=vec2(0.),c2=vec2(0.),r1=vec2(0.);float an=0.;
- for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){vec2 g=vec2(float(i),float(j));vec4 a=fA(ip+g);vec2 r=g+a.xy*.8+.1-fp;float e=dot(r,r);
-  if(e<d1){d2=d1;c2=c1;d1=e;c1=ip+g;r1=r;an=a.z;}else if(e<d2){d2=e;c2=ip+g;}}
- float cd=sqrt(d1),ed=(sqrt(d2)-cd)*S*.5;
- // edge anti-aliasing: within one screen pixel of a border (fwidth of the distance to it) the neighbour's colour is
- // blended in, so far fields neither flicker nor blur
- float ew=max(fwidth(ed),.001);vec3 col=mix(fB(c1),fB(c2),.5*(1.-smoothstep(0.,ew,ed)));
- col*=1.03+.05*sin(p.x*.021+c1.x)*sin(p.y*.018+c1.y);col=min(col,vec3(.78));
- an*=6.2832;col*=1.02-.02*smoothstep(0.,.62,cd)+.03*dot(-r1,vec2(cos(an),sin(an)));
- col=mix(vec3(dot(col,vec3(.3,.59,.11))),col,.8);
- col=mix(col,vec3(.30,.47,.28),1.-smoothstep(22.,40.,length(p)));
- col=mix(col,vec3(.53,.58,.35),.6*smoothstep(1200.,2100.,ds));
- col*=vec3(.812,.877,.912)*uL; // (brightness of the fields x the light)
- col=mix(col,vec3(.66,.76,.58)*uEnv,.4);
- col=mix(col,vec3(.78,.87,.7)*uEnv,.45*smoothstep(1100.,1900.,ds));
- col=mix(col,uHz,.8*smoothstep(1500.,2250.,ds));
- gl_FragColor=vec4(mix(col,uFC,smoothstep(uFD.x,uFD.y,t)),1.);
-}`,
-  });
-  fgNotes();
-  return FGM.mat;
-}
-// draws the notes about 256 x 256 fields (48 km, then they repeat): left half a, right half b (see the shader above)
-function fgNotes() {
-  const m = new THREE.ShaderMaterial({
-      depthTest: false,
-      depthWrite: false,
-      vertexShader: "void main(){gl_Position=vec4(position.xy,0.,1.);}",
-      fragmentShader: `precision highp float;${FGHASH}
-void main(){vec2 k=floor(gl_FragCoord.xy);bool b=k.x>255.5;vec2 c=vec2(mod(k.x,256.),k.y);c-=256.*step(128.,c);
- if(!b){gl_FragColor=vec4(h2(c),h1(c+3.),1.);return;}
- float r=h1(c);vec3 col=vec3(.42,.53,.29);
- if(r<.30)col=vec3(.40,.54,.28);else if(r<.42)col=vec3(.27,.40,.21);else if(r<.54)col=vec3(.45,.55,.30);else if(r<.72)col=vec3(.70,.58,.30);else if(r<.80)col=vec3(.50,.41,.24);else if(r<.89)col=vec3(.72,.65,.40);else if(r<.95)col=vec3(.31,.42,.22);
- gl_FragColor=vec4(col*(.97+.08*h1(c+7.)),1.);}`,
-    }),
-    s = new THREE.Scene(),
-    g = new THREE.PlaneGeometry(2, 2),
-    o = new THREE.Mesh(g, m),
-    r0 = ren.getRenderTarget();
-  o.frustumCulled = false;
-  s.add(o);
-  ren.setRenderTarget(FGM.rt);
-  ren.render(s, new THREE.Camera());
-  ren.setRenderTarget(r0);
-  g.dispose();
-  m.dispose();
-}
-// before each drawn frame in flight: the camera and the light
-function fgUpd() {
-  if (!FGM.mat) return;
-  const U = FGM.mat.uniforms,
-    e = cam.matrixWorld.elements,
-    h = Math.tan((cam.fov * Math.PI) / 360),
-    w = h * cam.aspect;
-  U.uO.value.setFromMatrixPosition(cam.matrixWorld);
-  U.uX.value.set(e[0], e[1], e[2]).multiplyScalar(w);
-  U.uY.value.set(e[4], e[5], e[6]).multiplyScalar(h);
-  U.uF.value.set(-e[8], -e[9], -e[10]);
-  ren.getDrawingBufferSize(GRES.value);
-  // flat ground: the whole sky light, and the sun by its height (the 1.015 is the faint shine the old material had)
-  const L = U.uL.value.setRGB(0, 0, 0),
-    k = sun.intensity * (sun.position.y / sun.position.length()) * 1.015;
-  if (ENV.hemi) L.copy(ENV.hemi.color).multiplyScalar(ENV.hemi.intensity);
-  L.r += sun.color.r * k;
-  L.g += sun.color.g * k;
-  L.b += sun.color.b * k;
-  U.uFC.value.copy(scene.fog.color);
-  U.uFD.value.set(scene.fog.near, scene.fog.far);
-}
-
-// ---- trees seen from the plane: the very trees that stand on the ground, as impostors (25i-impostors.js) ----
-// Where a chunk's trees stand and what kind they are follows from its number, so they are worked out here without
-// building the chunk: the same random sequences as genChunk and deco (02-world-chunks.js), step by step. Change those
-// and this must follow. One draw call per square of 8 x 8 chunks.
-// BIG: they are drawn 3 times their size on the ground (real size they were specks from up here).
-const FTR = { BIG: 3, B: 8, R: 1500, m: new Map(), q: [] };
-// all trees of chunk cx,cz into L: [x, z, width, kind, zone tint]
-function ftChunk(cx, cz, L) {
-  const seed = (cx * 73856093) ^ (cz * 19349663),
-    x0 = cx * CS,
-    z0 = cz * CS,
-    mx = x0 + CS / 2,
-    mz = z0 + CS / 2;
-  // is there anything near at all that a tree must keep clear of? mostly not: then no tree is tested
-  let busy = Math.hypot(mx, mz) < 100 || Math.abs(mx - RX(mz)) < 110 || POIS.some((p) => Math.hypot(mx - p.x, mz - p.z) < p.r + 30);
-  for (let i = Math.floor((x0 - 24) / RC); !busy && i <= Math.ceil((x0 + CS + 24) / RC); i++)
-    for (let j = Math.floor((z0 - 24) / RC); j <= Math.ceil((z0 + CS + 24) / RC); j++)
-      if (rcHas(i, j)) {
-        busy = true;
-        break;
-      }
-  const put = (x, z, w, nm, zt) => {
-    const e = IMT.e.get(nm + "0");
-    if (e) L.push([x, z, e.kx * w * FTR.BIG, e.first, zt ? treeTint(x, z) : 0xffffff]);
-  };
-  // genChunk: 800 numbers go to the ground's triangles, then how many trees, then their places
-  {
-    const r = rng((seed + Math.imul(800, 0x6d2b79f5)) | 0),
-      n = Math.round((2 + Math.floor(r() * 3)) / 2);
-    for (let i = 0; i < n; i++) {
-      const x = x0 + r() * CS,
-        z = z0 + r() * CS;
-      if (busy && ((Math.abs(x) < 34 && Math.abs(z) < 34) || Math.hypot(x + 42, z + 38) < 14 || nearPoi(x, z) || nearRoad(x, z, 3.2))) continue;
-      const nm = pickTree(x, z);
-      put(x, z, TW(nm) * szk(x, z), nm, 1);
-    }
-  }
-  // deco: grass and flowers first (only their random numbers matter), then up to two big trees
-  const r = rng(seed ^ 0x9e3779b9),
-    spot = (w, sz) => {
-      const x = x0 + r() * CS,
-        z = z0 + r() * CS;
-      if (busy && ((Math.abs(x) < 34 && Math.abs(z) < 34) || nearPoi(x, z) || nearRoad(x, z, Math.max(2.2, (w || 1) * (sz ? szk(x, z) : 1) * 0.5 + 1.4)))) return null;
-      r(); // which way it is turned
-      return [x, z];
-    };
-  for (let i = 0; i < 7; i++) spot(1.1);
-  for (let k = 0; k < 4; k++) {
-    const z = z0 + r() * CS,
-      x = RX(z) + (r() < 0.5 ? -1 : 1) * (RHW + 3.5 + r() * 4);
-    if (x >= x0 && x < x0 + CS) r();
-  }
-  for (let i = 0; i < 3; i++) spot(1.3, Math.floor(r() * 4) != 2); // (2: "plant", the only one without a size of its own)
-  for (let q = 0; q < 2; q++)
-    if (r() < 0.35) {
-      const nm = NX[Math.floor(r() * NX.length)],
-        w = NXW[nm] || (nm == "nat-x4" || nm == "nat-x6" ? 2.6 : 5.5),
-        p = spot(w);
-      if (p) put(p[0], p[1], nm == "nat-y160" ? w : w * szk(p[0], p[1]), nm, 0);
-    }
-}
-// once a frame in flight
-function ftUpd() {
-  if (!FLYING || !IMT.n || (JT.on && JT.still)) return;
-  const S = CS * FTR.B,
-    px = pl.position.x,
-    pz = pl.position.z,
-    far = (b) => Math.hypot(Math.max(0, Math.abs((b.i + 0.5) * S - px) - S / 2), Math.max(0, Math.abs((b.j + 0.5) * S - pz) - S / 2));
-  if (FRN % 10 == 2) {
-    const ci = Math.floor(px / S),
-      cj = Math.floor(pz / S),
-      n = Math.ceil(FTR.R / S);
-    for (let a = -n; a <= n; a++)
-      for (let b = -n; b <= n; b++) {
-        const k = ci + a + "," + (cj + b);
-        if (FTR.m.has(k)) continue;
-        const o = { i: ci + a, j: cj + b, L: [], n: 0, m: null };
-        if (far(o) > FTR.R) continue;
-        FTR.m.set(k, o);
-        FTR.q.push(o);
-      }
-    FTR.q.sort((a, b) => far(a) - far(b));
-    // one square left behind is freed at a time
-    for (const [k, o] of FTR.m)
-      if (far(o) > FTR.R + 400) {
-        if (o.m) {
-          scene.remove(o.m);
-          o.m.geometry.dispose();
-        }
-        FTR.m.delete(k);
-        FTR.q = FTR.q.filter((q) => q !== o);
-        break;
-      }
-  }
-  const o = FTR.q[0];
-  if (!o) return;
-  // up to 8 chunks a frame, at most ~0.8 ms
-  const t0 = performance.now(),
-    B = FTR.B;
-  for (let k = 0; k < 8 && o.n < B * B && (k == 0 || performance.now() - t0 < 0.8); k++, o.n++)
-    ftChunk(o.i * B + (o.n % B), o.j * B + Math.floor(o.n / B), o.L);
-  if (o.n < B * B) return;
-  FTR.q.shift();
-  o.m = impMesh(o.L, IMT);
-  o.L = null;
-  if (o.m) {
-    WS.tg.push("trees");
-    scene.add(o.m);
-  }
-}
-// in the plane they are shown, elsewhere the real ones stand there
-function ftShow(on) {
-  for (const o of FTR.m.values()) if (o.m) o.m.visible = on;
 }
 
 // ---- autosave (localStorage) ----
@@ -20725,9 +20545,9 @@ function pxRatio(fly) {
   const dm = Math.min(devicePixelRatio, 3);
   // Low quality: 1 device pixel per CSS pixel on the ground (adaptive), 75% of that in the plane
   if (QLOW) return fly ? 0.75 * Math.min(dm, 1) : AQS;
-  // flight: a fixed 65% of the full resolution (the user's choice; 80% also held 64 FPS);
+  // flight: a fixed 75% of the full resolution (it was ~52%, when the ground was drawn twice over);
   // no adaptive steps in the air
-  return (fly ? Math.min(dm, Math.max(1, dm * (JT.on && JT.hi ? 0.8 : 0.65))) : AQS * dm) * (JT.on && JT.low ? 0.5 : 1);
+  return (fly ? Math.min(dm, Math.max(1, dm * 0.75)) : AQS * dm) * (JT.on && JT.low ? 0.5 : 1);
 }
 // the canvas is re-created (and cleared: a black frame on some phones) only when the ratio really changes
 function applyQ() {

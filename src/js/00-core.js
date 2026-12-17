@@ -156,7 +156,7 @@ GMAT.onBeforeCompile = (sh) => {
     .replace("#include <common>", "#include <common>\nvarying vec2 vGP;varying float vGD;")
     .replace("#include <project_vertex>", "#include <project_vertex>\nvGP=(modelMatrix*vec4(transformed,1.)).xz;vGD=length(mvPosition.xyz);");
   sh.fragmentShader = sh.fragmentShader
-    .replace("#include <common>", "#include <common>\nvarying vec2 vGP;varying float vGD;" + FLDGL)
+    .replace("#include <common>", "#include <common>\nvarying vec2 vGP;varying float vGD;\n#define FURW 18.\n" + FLDGL)
     .replace(
       "#include <color_fragment>",
       "vec2 gF=max(fwidth(vGP),.004);vec3 gC=.8*fldC(vGP,gF);if(abs(vGP.x-288.)<90.)gC=mix(gC,diffuseColor.rgb*vColor,in1(" +

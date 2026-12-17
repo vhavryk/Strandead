@@ -17,6 +17,7 @@ function fgMat() {
     vertexShader: "void main(){gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
     fragmentShader: `precision highp float;
 uniform vec2 uRes,uFD;uniform vec3 uEnv,uHz,uO,uF,uX,uY,uL,uFC;
+#define FURW 9.
 ${FLDGL}
 void main(){
  vec2 n=gl_FragCoord.xy/uRes*2.-1.;vec3 d=uF+uX*n.x+uY*n.y;float t=uO.y/max(-d.y,1e-5);

@@ -308,7 +308,7 @@ GMAT.onBeforeCompile = (sh) => {
     .replace("#include <common>", "#include <common>\nvarying vec2 vGP;varying float vGD;")
     .replace("#include <project_vertex>", "#include <project_vertex>\nvGP=(modelMatrix*vec4(transformed,1.)).xz;vGD=length(mvPosition.xyz);");
   sh.fragmentShader = sh.fragmentShader
-    .replace("#include <common>", "#include <common>\nvarying vec2 vGP;varying float vGD;" + FLDGL)
+    .replace("#include <common>", "#include <common>\nvarying vec2 vGP;varying float vGD;\n#define FURW 18.\n" + FLDGL)
     .replace(
       "#include <color_fragment>",
       "vec2 gF=max(fwidth(vGP),.004);vec3 gC=.8*fldC(vGP,gF);if(abs(vGP.x-288.)<90.)gC=mix(gC,diffuseColor.rgb*vColor,in1(" +
@@ -13541,11 +13541,11 @@ vec3 fldC(vec2 p,vec2 fw){
  float v=mix(lo.x,lo.y,al),w=mix(p.y,p.x,al),wd=mix(sz.x,sz.y,al),f=mix(fw.x,fw.y,al),c1=A.x/255.*wd,c2=A.y/255.*wd;
  vec4 k=bk(c,v<c1?1.:v<c2?2.:3.); // (the jump lies under the grass strip)
  float fr=0.;
- // one furrow each 18 m: broad flat bands with soft edges
- if(f<9.)fr=.22*clamp(1.7*sin(v*.34907),-1.,1.)*(1.-smoothstep(4.,9.,f));
+ // a furrow each FURW metres (18 underfoot, 9 from the plane): broad flat bands with soft edges
+ if(f<FURW*.5)fr=.22*clamp(1.7*sin(v*6.2832/FURW),-1.,1.)*(1.-smoothstep(FURW*.22,FURW*.5,f));
  if(f<.1){ // seen from close: a narrow dark groove and a light rim along the edges of the bands
- float u=fract(v/9.+.004*sin(w*1.9))*9.,fu=f+.05,q=1.-smoothstep(.05,.1,f);
- fr+=q*(.13*(in1(u-8.3,fu)-in1(u-8.65,fu))-.2*in1(u-8.65,fu));}
+ float u=fract(v/FURW*2.+.004*sin(w*1.9))*FURW*.5,fu=f+.05,q=1.-smoothstep(.05,.1,f);
+ fr+=q*(.13*(in1(u-FURW*.5+.7,fu)-in1(u-FURW*.5+.35,fu))-.2*in1(u-FURW*.5+.35,fu));}
  vec3 fc=k.rgb*(1.+k.a*fr)*(1.+.05*nz);
  // tracks of the tractor in the crops
  if(f<2.2&&k.a<.95){float tr=abs(mod(v,36.)-18.);tr=in1(.5-abs(tr-1.6),max(f,.4))*(1.-smoothstep(.6,2.2,f));fc*=1.-.25*tr*(1.-k.a);}
@@ -19750,7 +19750,7 @@ function whereTxt() {
   try {
     h = location.host || location.protocol;
   } catch (e) {}
-  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build 833378";
+  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build ef8b52";
 }
 function steerTxt() {
   const st = Math.min(1, Math.hypot(jx, jz));
@@ -20503,6 +20503,7 @@ function fgMat() {
     vertexShader: "void main(){gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
     fragmentShader: `precision highp float;
 uniform vec2 uRes,uFD;uniform vec3 uEnv,uHz,uO,uF,uX,uY,uL,uFC;
+#define FURW 9.
 ${FLDGL}
 void main(){
  vec2 n=gl_FragCoord.xy/uRes*2.-1.;vec3 d=uF+uX*n.x+uY*n.y;float t=uO.y/max(-d.y,1e-5);

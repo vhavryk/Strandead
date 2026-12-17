@@ -182,13 +182,12 @@ vec3 fldC(vec2 p,vec2 fw){
  // v: across the strips, w: along them
  float v=mix(lo.x,lo.y,al),w=mix(p.y,p.x,al),wd=mix(sz.x,sz.y,al),f=mix(fw.x,fw.y,al),c1=A.x/255.*wd,c2=A.y/255.*wd;
  vec4 k=bk(c,v<c1?1.:v<c2?2.:3.); // (the jump lies under the grass strip)
- float fr=0.,nr=1.;
- if(f>.03){nr=1.-smoothstep(.03,.2,f);fr=.05*fur(v,40.,f);} // (the wide bands are for a look from above)
- if(f<2.3)fr+=.24*(1.-.65*nr)*fur(v,4.5,f);
- if(f>.03&&f<6.8)fr+=.11*(1.-.65*nr)*fur(v+sin(p.x*.02+p.y*.017)*.6,13.5,f);
- if(f<.5){ // seen from close: ridges 1.125 m apart with a light and a dark side, their edges a little uneven
- float u=fract(v/1.125+.012*sin(w*1.9+v)),fu=f/1.125+.02;
- fr+=.15*(1.-smoothstep(.2,.45,f/1.125))*(in1(u-.02,fu)-in1(u-.42,fu)*1.6+in1(u-.72,fu)*.6);}
+ float fr=0.;
+ // one furrow each 18 m: broad flat bands with soft edges
+ if(f<9.)fr=.22*clamp(1.7*sin(v*.34907),-1.,1.)*(1.-smoothstep(4.,9.,f));
+ if(f<.1){ // seen from close: a narrow dark groove and a light rim along the edges of the bands
+ float u=fract(v/9.+.004*sin(w*1.9))*9.,fu=f+.05,q=1.-smoothstep(.05,.1,f);
+ fr+=q*(.13*(in1(u-8.3,fu)-in1(u-8.65,fu))-.2*in1(u-8.65,fu));}
  vec3 fc=k.rgb*(1.+k.a*fr)*(1.+.05*nz);
  // tracks of the tractor in the crops
  if(f<2.2&&k.a<.95){float tr=abs(mod(v,36.)-18.);tr=in1(.5-abs(tr-1.6),max(f,.4))*(1.-smoothstep(.6,2.2,f));fc*=1.-.25*tr*(1.-k.a);}

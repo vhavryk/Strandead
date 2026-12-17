@@ -2399,6 +2399,7 @@ function loop(ts) {
       dx = pl.position.x - p.x,
       dz = pl.position.z - p.z,
       d = Math.hypot(dx, dz);
+    foeHurt(f, dt);
     if (f.boss) bossTick(f, dt);
     if (!f.gn && !f.ship && !f.boss && !f.ns && SWZ && inCleared(p.x, p.z)) {
       f.kzr = 1;
@@ -2578,6 +2579,7 @@ function loop(ts) {
       wx *= 1.5;
       wz *= 1.5;
     }
+    if (f.hr > 0) wx = wz = 0; // stands for a moment after the first hit
     if (CH && (wx || wz) && !f.boss && typeof FPR != "undefined" && d > 2) {
       // a building between the alien and the hero: run to the corner of the building that leads round it
       f.wpT = (f.wpT || 0) - dt;

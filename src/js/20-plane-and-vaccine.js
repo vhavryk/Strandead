@@ -322,6 +322,20 @@ function bossPlay(f, n, once, ts) {
   f._bcur = a;
   return a.getClip().duration / ts;
 }
+// the first hit on an enemy: for 0.7 s it stops and throws up its right arm, its left one or both (one of the three at
+// random); a boss does it without stopping. A new enemy (full health again) reacts anew
+const HURTC = ["holding-right", "holding-left", "holding-both"];
+function foeHurt(f, dt) {
+  if (f._hw === undefined || f.hp > f._hw) f.hr1 = f.hr = 0;
+  else if (f.hp < f._hw && f.hp > 0 && !f.hr1) {
+    f.hr1 = 1;
+    const n = HURTC[Math.floor(Math.random() * 3)];
+    if (f.boss) f._hq = n;
+    else if (bossPlay(f, n, 1, 0.5)) f.hr = 0.7;
+  }
+  f._hw = f.hp;
+  if (f.hr > 0 && (f.hr -= dt) <= 0) bossPlay(f, "walk");
+}
 function bossAnimUpd(f, dt) {
   if (!f.mx || f.dead) return;
   const p = f.m.position,
@@ -337,6 +351,9 @@ function bossAnimUpd(f, dt) {
   else if (f.type == "phantom" && f.bs > 0 && !(f._bs0 > 0)) {
     dur = bossPlay(f, "crouch", 1, 1); // vanishing: held until it reappears
     f._bhold = 1;
+  } else if (f._hq && !(f._bol > 0)) {
+    dur = bossPlay(f, f._hq, 1, 0.28); // the first hit (foeHurt)
+    f._hq = null;
   }
   f._wd0 = f.wd > 0;
   f._fz0 = f.fz > 0;

@@ -1077,7 +1077,9 @@ function skinFoe(f) {
     ac.time = R() * cl.duration;
     ac.play();
     mx.update(0);
+    f._bcur = ac;
   }
+  f._bac = null; // the clips of the old model
   kmixE.push(mx);
   f.mx = mx;
   f.en = EN;

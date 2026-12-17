@@ -2795,6 +2795,7 @@ function loop(ts) {
       dx = pl.position.x - p.x,
       dz = pl.position.z - p.z,
       d = Math.hypot(dx, dz);
+    foeHurt(f, dt);
     if (f.boss) bossTick(f, dt);
     if (!f.gn && !f.ship && !f.boss && !f.ns && SWZ && inCleared(p.x, p.z)) {
       f.kzr = 1;
@@ -2974,6 +2975,7 @@ function loop(ts) {
       wx *= 1.5;
       wz *= 1.5;
     }
+    if (f.hr > 0) wx = wz = 0; // stands for a moment after the first hit
     if (CH && (wx || wz) && !f.boss && typeof FPR != "undefined" && d > 2) {
       // a building between the alien and the hero: run to the corner of the building that leads round it
       f.wpT = (f.wpT || 0) - dt;
@@ -13538,13 +13540,12 @@ vec3 fldC(vec2 p,vec2 fw){
  // v: across the strips, w: along them
  float v=mix(lo.x,lo.y,al),w=mix(p.y,p.x,al),wd=mix(sz.x,sz.y,al),f=mix(fw.x,fw.y,al),c1=A.x/255.*wd,c2=A.y/255.*wd;
  vec4 k=bk(c,v<c1?1.:v<c2?2.:3.); // (the jump lies under the grass strip)
- float fr=0.,nr=1.;
- if(f>.03){nr=1.-smoothstep(.03,.2,f);fr=.05*fur(v,40.,f);} // (the wide bands are for a look from above)
- if(f<2.3)fr+=.24*(1.-.65*nr)*fur(v,4.5,f);
- if(f>.03&&f<6.8)fr+=.11*(1.-.65*nr)*fur(v+sin(p.x*.02+p.y*.017)*.6,13.5,f);
- if(f<.5){ // seen from close: ridges 1.125 m apart with a light and a dark side, their edges a little uneven
- float u=fract(v/1.125+.012*sin(w*1.9+v)),fu=f/1.125+.02;
- fr+=.15*(1.-smoothstep(.2,.45,f/1.125))*(in1(u-.02,fu)-in1(u-.42,fu)*1.6+in1(u-.72,fu)*.6);}
+ float fr=0.;
+ // one furrow each 18 m: broad flat bands with soft edges
+ if(f<9.)fr=.22*clamp(1.7*sin(v*.34907),-1.,1.)*(1.-smoothstep(4.,9.,f));
+ if(f<.1){ // seen from close: a narrow dark groove and a light rim along the edges of the bands
+ float u=fract(v/9.+.004*sin(w*1.9))*9.,fu=f+.05,q=1.-smoothstep(.05,.1,f);
+ fr+=q*(.13*(in1(u-8.3,fu)-in1(u-8.65,fu))-.2*in1(u-8.65,fu));}
  vec3 fc=k.rgb*(1.+k.a*fr)*(1.+.05*nz);
  // tracks of the tractor in the crops
  if(f<2.2&&k.a<.95){float tr=abs(mod(v,36.)-18.);tr=in1(.5-abs(tr-1.6),max(f,.4))*(1.-smoothstep(.6,2.2,f));fc*=1.-.25*tr*(1.-k.a);}
@@ -15130,6 +15131,20 @@ function bossPlay(f, n, once, ts) {
   f._bcur = a;
   return a.getClip().duration / ts;
 }
+// the first hit on an enemy: for 0.7 s it stops and throws up its right arm, its left one or both (one of the three at
+// random); a boss does it without stopping. A new enemy (full health again) reacts anew
+const HURTC = ["holding-right", "holding-left", "holding-both"];
+function foeHurt(f, dt) {
+  if (f._hw === undefined || f.hp > f._hw) f.hr1 = f.hr = 0;
+  else if (f.hp < f._hw && f.hp > 0 && !f.hr1) {
+    f.hr1 = 1;
+    const n = HURTC[Math.floor(Math.random() * 3)];
+    if (f.boss) f._hq = n;
+    else if (bossPlay(f, n, 1, 0.5)) f.hr = 0.7;
+  }
+  f._hw = f.hp;
+  if (f.hr > 0 && (f.hr -= dt) <= 0) bossPlay(f, "walk");
+}
 function bossAnimUpd(f, dt) {
   if (!f.mx || f.dead) return;
   const p = f.m.position,
@@ -15145,6 +15160,9 @@ function bossAnimUpd(f, dt) {
   else if (f.type == "phantom" && f.bs > 0 && !(f._bs0 > 0)) {
     dur = bossPlay(f, "crouch", 1, 1); // vanishing: held until it reappears
     f._bhold = 1;
+  } else if (f._hq && !(f._bol > 0)) {
+    dur = bossPlay(f, f._hq, 1, 0.28); // the first hit (foeHurt)
+    f._hq = null;
   }
   f._wd0 = f.wd > 0;
   f._fz0 = f.fz > 0;
@@ -18432,7 +18450,9 @@ function skinFoe(f) {
     ac.time = R() * cl.duration;
     ac.play();
     mx.update(0);
+    f._bcur = ac;
   }
+  f._bac = null; // the clips of the old model
   kmixE.push(mx);
   f.mx = mx;
   f.en = EN;
@@ -19730,7 +19750,7 @@ function whereTxt() {
   try {
     h = location.host || location.protocol;
   } catch (e) {}
-  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build e4f8f1";
+  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build 833378";
 }
 function steerTxt() {
   const st = Math.min(1, Math.hypot(jx, jz));

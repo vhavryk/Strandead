@@ -6,7 +6,7 @@
 // photo camera looks from (radians): the plane sees far houses from 3-11 degrees up, trees also from closer; far: they
 // grow out of the ground over the last 300 m before this distance, so none pops up
 const IMP = { N: 16, T: 64, W: 2048, H: 3072, el: 0.1, rt: null, e: new Map(), n: 0, mat: null, ms: 0 };
-const IMT = { N: 4, T: 128, W: 1024, H: 1024, el: 0.25, far: 1500, tone: 1, rt: null, e: new Map(), n: 0, mat: null, ms: 0 };
+const IMT = { N: 4, T: 128, W: 1024, H: 1024, el: 0.35, far: 1500, rt: null, e: new Map(), n: 0, mat: null, ms: 0 };
 const IMPC = { value: new THREE.Vector3() }, // the camera's place
   IMPS = { sc: null, oc: null }; // the studio
 function impInit(K) {
@@ -44,13 +44,7 @@ float iP=${(K.W / K.T).toFixed(1)};
 vUv=(vec2(mod(iN,iP),floor(iN/iP))+vec2(imp.x+.5,imp.y))/vec2(iP,${(K.H / K.T).toFixed(1)});`,
       );
     // (the empty part of a picture is black: divided out, so the edges do not darken)
-    // trees (K.tone): their vertex colour is the tone to take on, and the same paleness as the ground below them
-    sh.fragmentShader = K.tone
-      ? sh.fragmentShader
-          .replace("#include <common>", "#include <common>" + TONEGL)
-          .replace("#include <map_fragment>", "vec4 iT=texture2D(map,vUv);diffuseColor=vec4(mix(toneC(iT.rgb/max(iT.a,.02),vColor),vec3(.66,.76,.58),.08)*diffuse,iT.a);")
-          .replace("#include <color_fragment>", "")
-      : sh.fragmentShader.replace("#include <map_fragment>", "vec4 iT=texture2D(map,vUv);diffuseColor*=vec4(iT.rgb/max(iT.a,.02),iT.a);");
+    sh.fragmentShader = sh.fragmentShader.replace("#include <map_fragment>", "vec4 iT=texture2D(map,vUv);diffuseColor*=vec4(iT.rgb/max(iT.a,.02),iT.a);");
   };
 }
 // the number of the first of a house's 16 pictures (taken now if there are none yet) and its size; null: no room or model
@@ -181,7 +175,7 @@ function impAll() {
     for (const q of r) for (const v of vs) impShot(nm, v, (q * Math.PI) / 2);
   };
   try {
-    for (const n of new Set([...FIRS, ...LEAFY])) impShot(n, 0, 0, IMT); // trees (25k-flight-trees.js)
+    for (const n of new Set([...FIRS, ...LEAFY, ...ORANGE, ...OTHERS])) impShot(n, 0, 0, IMT); // trees (25k-flight-trees.js)
     for (const p of POIS) {
       const td = p.td || TOWND[p.id];
       if (td) for (const nm of td.models) add(nm, td.axis == "x" ? [0, 2] : [1, 3], nm.startsWith("com-") && KTX.coma ? [0, 1] : [0]);

@@ -6,15 +6,12 @@
 // 5 pixels a block (cuts and flags, the strips' colours with alpha = how deep the furrows are, the meadow's middle and size). FLD.ln: the lines.
 const FLD = { S: 248, N: 64, R: 2600, J: 45, tx: null, ln: null, id: [], q: null };
 const FIRS = ["nat-y74", "nat-t85", "nat-y114", "nat-t88"],
-  LEAFY = ["nat-g2", "nat-t84", "nat-x1", "nat-y18", "nat-t69", "nat-t48"];
+  LEAFY = ["nat-g2", "nat-t84", "nat-x1", "nat-y18", "nat-t69", "nat-t48"],
+  ORANGE = ["nat-a0", "nat-t51", "nat-y44"],
+  OTHERS = ["nat-t42", "nat-t60", "nat-y34"]; // (16 kinds in all: the sheet IMT is full)
 function treeW(nm) {
   return NXW[nm] || (nm == "nat-x4" || nm == "nat-x6" ? 2.6 : /^nat-x/.test(nm) ? 5.5 : TW(nm));
 }
-const toneHex = (r, g, b) => new THREE.Color(r, g, b).getHex();
-// a tree's own light and dark in the given tone; trunks become brown (GLSL)
-const TONEGL = `
-vec3 toneC(vec3 c,vec3 g){float l=dot(c,vec3(.3,.59,.11));float tr=step(c.g,c.r*.52);
- return mix(mix(c,g*(l/.40),.75),mix(c,vec3(.34,.26,.19)*(l/.38),.7),tr);}`;
 // crops: [share, r, g, b, depth of the furrows]
 const CROPS = [
   [0.24, 0.39, 0.28, 0.21, 1], // ploughed
@@ -113,19 +110,16 @@ function fldTrees(i, j, L) {
     const len = side ? B.x1 - B.x0 : B.z1 - B.z0;
     for (let row = 0; row < 3; row++)
       for (let t = 14 + row * 3; t < len - 12; t += 9.5 + r() * 3) {
-        const fir = r() < 0.2,
-          nm = pick(fir ? FIRS : LEAFY),
+        const v = r(),
+          nm = pick(v < 0.16 ? FIRS : v < 0.28 ? ORANGE : v < 0.48 ? OTHERS : LEAFY),
           d = 14 + row * 7.5 + (r() - 0.5) * 3,
           x = side ? B.x0 + t : B.x0 + d,
           z = side ? B.z0 + d : B.z0 + t,
           k = row == 2 ? 0.55 + r() * 0.3 : 0.85 + r() * 0.35, // the row at the field is of small ones
-          v = r(),
-          l = 1.02 + r() * 0.2,
           e = IMT.e.get(nm + "0");
         if (!e || (row == 2 && r() < 0.35) || r() < 0.05) continue;
         if (Math.hypot(x, z) < 60 || Math.abs(x - RX(z)) < 22 || near.some((p) => Math.hypot(x - p.x, z - p.z) < (p.r || 0) + 12) || onRoad(x, z)) continue;
-        const c = fir ? [0.17, 0.33, 0.2] : v < 0.5 ? [0.36, 0.5, 0.2] : v < 0.85 ? [0.28, 0.42, 0.17] : [0.45, 0.54, 0.22];
-        L.push([x, z, e.kx * treeW(nm) * 2 * k, e.first, toneHex(c[0] * l, c[1] * l, c[2] * l)]);
+        L.push([x, z, e.kx * treeW(nm) * 2 * k, e.first, treeTint(x, z)]);
       }
   }
 }

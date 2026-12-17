@@ -70,6 +70,69 @@ function survPose(s, stand) {
     }
   }
 }
+// the people walk a few metres around their place. They used to take no notice of walls: they walked into houses and stood
+// behind their walls. Now a walk is only started if nothing is in the way (buildings, walls, cars, trees), and
+// whoever is inside a building (it was built after the person) is put outside, to the nearest side.
+const SVW = 0.8; // how far from a wall they keep, m
+function survRects(x, z, m) {
+  return FPR.filter((r) => r.g.parent && Math.abs(r.g.position.x + r.lx - x) < r.hx + m && Math.abs(r.g.position.z + r.lz - z) < r.hz + m);
+}
+function survOut(s) {
+  const p = s.m.position;
+  if (inInt(s.hx, s.hz)) return;
+  for (const q of [p, null]) {
+    let x = q ? q.x : s.hx,
+      z = q ? q.z : s.hz,
+      hit = 0;
+    for (let k = 0; k < 4; k++) {
+      const r = survRects(x, z, SVW - 0.05)[0];
+      if (!r) break;
+      hit = 1;
+      const cx = r.g.position.x + r.lx,
+        cz = r.g.position.z + r.lz,
+        ex = r.hx + SVW - Math.abs(x - cx),
+        ez = r.hz + SVW - Math.abs(z - cz);
+      if (ex < ez) x = cx + (x < cx ? -1 : 1) * (r.hx + SVW);
+      else z = cz + (z < cz ? -1 : 1) * (r.hz + SVW);
+    }
+    if (!hit) continue;
+    if (q) {
+      p.x = s.tx = x;
+      p.z = s.tz = z;
+    } else {
+      s.hx = x;
+      s.hz = z;
+    }
+  }
+}
+function survGoal(s) {
+  const x = s.m.position.x,
+    z = s.m.position.z,
+    R0 = inInt(s.hx, s.hz) ? [] : survRects(x, z, 12),
+    O = obstacles.filter((o) => Math.abs(o.x - x) < o.r + 8 && Math.abs(o.z - z) < o.r + 8 && !(o.n && o.n.t > 0) && !(o.v && (!o.v.visible || o.v.position.y < -5)) && !obI(o, x, z));
+  s.tx = x;
+  s.tz = z;
+  for (let k = 0; k < 6; k++) {
+    const tx = s.hx + (R() - 0.5) * 6,
+      tz = s.hz + (R() - 0.5) * 6,
+      dx = tx - x,
+      dz = tz - z,
+      l2 = dx * dx + dz * dz || 1e-6;
+    if (inWater(tx, tz) || R0.some((r) => segRect(x, z, tx, tz, r.g.position.x + r.lx, r.g.position.z + r.lz, r.hx + SVW - 0.1, r.hz + SVW - 0.1))) continue;
+    if (
+      O.some((o) => {
+        const t = Math.max(0, Math.min(1, ((o.x - x) * dx + (o.z - z) * dz) / l2)),
+          d = Math.hypot(x + dx * t - o.x, z + dz * t - o.z),
+          d0 = Math.hypot(x - o.x, z - o.z);
+        return d < o.r + 0.5 && d < d0 - 0.05; // (one who already stands close to it may walk away)
+      })
+    )
+      continue;
+    s.tx = tx;
+    s.tz = tz;
+    return;
+  }
+}
 function storyUpd(dt) {
   if (PLANE.g && PLANE.g.userData.fb && kmodels["ap-plane"]) {
     PLANE.g.remove(PLANE.g.userData.fb);
@@ -393,6 +456,10 @@ function storyUpd(dt) {
       continue;
     }
     s.t -= dt;
+    if ((s.ot = (s.ot || 0) - dt) <= 0) {
+      s.ot = 2 + R();
+      survOut(s);
+    }
     if (DRIVE) {
       // in the car people stand or sit still (no wandering, no sway; their animation is not updated, see the
       // mixer loop in 01-prefabs.js). A walker is put into the standing pose once, not frozen mid-stride
@@ -407,8 +474,7 @@ function storyUpd(dt) {
       }
     if (s.t <= 0 && !s.sit) {
       s.t = 2 + R() * 3;
-      s.tx = s.hx + (R() - 0.5) * 6;
-      s.tz = s.hz + (R() - 0.5) * 6;
+      survGoal(s);
     }
     const dx = s.tx - s.m.position.x,
       dz = s.tz - s.m.position.z,

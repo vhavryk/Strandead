@@ -1,6 +1,6 @@
 // ---- farm land: blocks of fields with furrows, dirt roads between them, rows of trees ----
 // Lines about 248 m apart (moved by up to 45 m, so the blocks differ in size) cut the land into blocks; every fourth line is
-// where the real road runs (496 + 992 k) and is not moved. A block is up to three strips of crops along x or z, and has
+// where the real road runs (496 + 992 k) and is not moved. A block is one or two strips of crops along x or z, and has
 // a row of trees on its west and / or north side. What a block looks like follows from its number; towns
 // and other places stand in a round meadow cut out of the fields. FLD.tx holds it all for the ground's shader (fldC: in the plane 25j, underfoot GMAT), 64 x 64 blocks around the plane:
 // 5 pixels a block (cuts and flags, the strips' colours with alpha = how deep the furrows are, the meadow's middle and size). FLD.ln: the lines.
@@ -43,8 +43,8 @@ function fldBlock(i, j) {
     w = r() < 0.72,
     n = r() < 0.72,
     along = r() < 0.5,
-    k = r(); // how many strips
-  b.push(k < 0.15 ? 0 : 60 + Math.floor(r() * 40), k < 0.45 ? 255 : 150 + Math.floor(r() * 50), (along ? 1 : 0) + (w ? 2 : 0) + (n ? 4 : 0) + (grass ? 8 : 0), p0 && !grass ? 255 : 0); // (the last: there is a meadow to look up)
+    k = r(); // one wide strip or two
+  b.push(k < 0.45 ? 0 : 105 + Math.floor(r() * 45), 255, (along ? 1 : 0) + (w ? 2 : 0) + (n ? 4 : 0) + (grass ? 8 : 0), p0 && !grass ? 255 : 0); // (the last: there is a meadow to look up)
   let last = -1;
   for (let q = 0; q < 3; q++) {
     let c = last;
@@ -183,12 +183,12 @@ vec3 fldC(vec2 p,vec2 fw){
  float v=mix(lo.x,lo.y,al),w=mix(p.y,p.x,al),wd=mix(sz.x,sz.y,al),f=mix(fw.x,fw.y,al),c1=A.x/255.*wd,c2=A.y/255.*wd;
  vec4 k=bk(c,v<c1?1.:v<c2?2.:3.); // (the jump lies under the grass strip)
  float fr=0.,nr=1.;
- if(f>.03){nr=1.-smoothstep(.03,.2,f);fr=.05*fur(v,80.,f);} // (the wide bands are for a look from above)
- if(f<4.5)fr+=.24*(1.-.65*nr)*fur(v,9.,f);
- if(f>.03&&f<13.)fr+=.11*(1.-.65*nr)*fur(v+sin(p.x*.02+p.y*.017)*.6,27.,f);
- if(f<.6){ // seen from close: ridges 2.25 m apart with a light and a dark side, their edges a little uneven
- float u=fract(v/2.25+.012*sin(w*1.9+v)),fu=f/2.25+.02;
- fr+=.15*(1.-smoothstep(.1,.26,f/2.25))*(in1(u-.02,fu)-in1(u-.42,fu)*1.6+in1(u-.72,fu)*.6);}
+ if(f>.03){nr=1.-smoothstep(.03,.2,f);fr=.05*fur(v,40.,f);} // (the wide bands are for a look from above)
+ if(f<2.3)fr+=.24*(1.-.65*nr)*fur(v,4.5,f);
+ if(f>.03&&f<6.8)fr+=.11*(1.-.65*nr)*fur(v+sin(p.x*.02+p.y*.017)*.6,13.5,f);
+ if(f<.5){ // seen from close: ridges 1.125 m apart with a light and a dark side, their edges a little uneven
+ float u=fract(v/1.125+.012*sin(w*1.9+v)),fu=f/1.125+.02;
+ fr+=.15*(1.-smoothstep(.2,.45,f/1.125))*(in1(u-.02,fu)-in1(u-.42,fu)*1.6+in1(u-.72,fu)*.6);}
  vec3 fc=k.rgb*(1.+k.a*fr)*(1.+.05*nz);
  // tracks of the tractor in the crops
  if(f<2.2&&k.a<.95){float tr=abs(mod(v,36.)-18.);tr=in1(.5-abs(tr-1.6),max(f,.4))*(1.-smoothstep(.6,2.2,f));fc*=1.-.25*tr*(1.-k.a);}

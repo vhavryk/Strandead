@@ -13356,7 +13356,7 @@ function buildTower(g) {
 
 // ---- farm land: blocks of fields with furrows, dirt roads between them, rows of trees ----
 // Lines about 248 m apart (moved by up to 45 m, so the blocks differ in size) cut the land into blocks; every fourth line is
-// where the real road runs (496 + 992 k) and is not moved. A block is up to three strips of crops along x or z, and has
+// where the real road runs (496 + 992 k) and is not moved. A block is one or two strips of crops along x or z, and has
 // a row of trees on its west and / or north side. What a block looks like follows from its number; towns
 // and other places stand in a round meadow cut out of the fields. FLD.tx holds it all for the ground's shader (fldC: in the plane 25j, underfoot GMAT), 64 x 64 blocks around the plane:
 // 5 pixels a block (cuts and flags, the strips' colours with alpha = how deep the furrows are, the meadow's middle and size). FLD.ln: the lines.
@@ -13399,8 +13399,8 @@ function fldBlock(i, j) {
     w = r() < 0.72,
     n = r() < 0.72,
     along = r() < 0.5,
-    k = r(); // how many strips
-  b.push(k < 0.15 ? 0 : 60 + Math.floor(r() * 40), k < 0.45 ? 255 : 150 + Math.floor(r() * 50), (along ? 1 : 0) + (w ? 2 : 0) + (n ? 4 : 0) + (grass ? 8 : 0), p0 && !grass ? 255 : 0); // (the last: there is a meadow to look up)
+    k = r(); // one wide strip or two
+  b.push(k < 0.45 ? 0 : 105 + Math.floor(r() * 45), 255, (along ? 1 : 0) + (w ? 2 : 0) + (n ? 4 : 0) + (grass ? 8 : 0), p0 && !grass ? 255 : 0); // (the last: there is a meadow to look up)
   let last = -1;
   for (let q = 0; q < 3; q++) {
     let c = last;
@@ -13539,12 +13539,12 @@ vec3 fldC(vec2 p,vec2 fw){
  float v=mix(lo.x,lo.y,al),w=mix(p.y,p.x,al),wd=mix(sz.x,sz.y,al),f=mix(fw.x,fw.y,al),c1=A.x/255.*wd,c2=A.y/255.*wd;
  vec4 k=bk(c,v<c1?1.:v<c2?2.:3.); // (the jump lies under the grass strip)
  float fr=0.,nr=1.;
- if(f>.03){nr=1.-smoothstep(.03,.2,f);fr=.05*fur(v,80.,f);} // (the wide bands are for a look from above)
- if(f<4.5)fr+=.24*(1.-.65*nr)*fur(v,9.,f);
- if(f>.03&&f<13.)fr+=.11*(1.-.65*nr)*fur(v+sin(p.x*.02+p.y*.017)*.6,27.,f);
- if(f<.6){ // seen from close: ridges 2.25 m apart with a light and a dark side, their edges a little uneven
- float u=fract(v/2.25+.012*sin(w*1.9+v)),fu=f/2.25+.02;
- fr+=.15*(1.-smoothstep(.1,.26,f/2.25))*(in1(u-.02,fu)-in1(u-.42,fu)*1.6+in1(u-.72,fu)*.6);}
+ if(f>.03){nr=1.-smoothstep(.03,.2,f);fr=.05*fur(v,40.,f);} // (the wide bands are for a look from above)
+ if(f<2.3)fr+=.24*(1.-.65*nr)*fur(v,4.5,f);
+ if(f>.03&&f<6.8)fr+=.11*(1.-.65*nr)*fur(v+sin(p.x*.02+p.y*.017)*.6,13.5,f);
+ if(f<.5){ // seen from close: ridges 1.125 m apart with a light and a dark side, their edges a little uneven
+ float u=fract(v/1.125+.012*sin(w*1.9+v)),fu=f/1.125+.02;
+ fr+=.15*(1.-smoothstep(.2,.45,f/1.125))*(in1(u-.02,fu)-in1(u-.42,fu)*1.6+in1(u-.72,fu)*.6);}
  vec3 fc=k.rgb*(1.+k.a*fr)*(1.+.05*nz);
  // tracks of the tractor in the crops
  if(f<2.2&&k.a<.95){float tr=abs(mod(v,36.)-18.);tr=in1(.5-abs(tr-1.6),max(f,.4))*(1.-smoothstep(.6,2.2,f));fc*=1.-.25*tr*(1.-k.a);}
@@ -16680,6 +16680,69 @@ function survPose(s, stand) {
     }
   }
 }
+// the people walk a few metres around their place. They used to take no notice of walls: they walked into houses and stood
+// behind their walls. Now a walk is only started if nothing is in the way (buildings, walls, cars, trees), and
+// whoever is inside a building (it was built after the person) is put outside, to the nearest side.
+const SVW = 0.8; // how far from a wall they keep, m
+function survRects(x, z, m) {
+  return FPR.filter((r) => r.g.parent && Math.abs(r.g.position.x + r.lx - x) < r.hx + m && Math.abs(r.g.position.z + r.lz - z) < r.hz + m);
+}
+function survOut(s) {
+  const p = s.m.position;
+  if (inInt(s.hx, s.hz)) return;
+  for (const q of [p, null]) {
+    let x = q ? q.x : s.hx,
+      z = q ? q.z : s.hz,
+      hit = 0;
+    for (let k = 0; k < 4; k++) {
+      const r = survRects(x, z, SVW - 0.05)[0];
+      if (!r) break;
+      hit = 1;
+      const cx = r.g.position.x + r.lx,
+        cz = r.g.position.z + r.lz,
+        ex = r.hx + SVW - Math.abs(x - cx),
+        ez = r.hz + SVW - Math.abs(z - cz);
+      if (ex < ez) x = cx + (x < cx ? -1 : 1) * (r.hx + SVW);
+      else z = cz + (z < cz ? -1 : 1) * (r.hz + SVW);
+    }
+    if (!hit) continue;
+    if (q) {
+      p.x = s.tx = x;
+      p.z = s.tz = z;
+    } else {
+      s.hx = x;
+      s.hz = z;
+    }
+  }
+}
+function survGoal(s) {
+  const x = s.m.position.x,
+    z = s.m.position.z,
+    R0 = inInt(s.hx, s.hz) ? [] : survRects(x, z, 12),
+    O = obstacles.filter((o) => Math.abs(o.x - x) < o.r + 8 && Math.abs(o.z - z) < o.r + 8 && !(o.n && o.n.t > 0) && !(o.v && (!o.v.visible || o.v.position.y < -5)) && !obI(o, x, z));
+  s.tx = x;
+  s.tz = z;
+  for (let k = 0; k < 6; k++) {
+    const tx = s.hx + (R() - 0.5) * 6,
+      tz = s.hz + (R() - 0.5) * 6,
+      dx = tx - x,
+      dz = tz - z,
+      l2 = dx * dx + dz * dz || 1e-6;
+    if (inWater(tx, tz) || R0.some((r) => segRect(x, z, tx, tz, r.g.position.x + r.lx, r.g.position.z + r.lz, r.hx + SVW - 0.1, r.hz + SVW - 0.1))) continue;
+    if (
+      O.some((o) => {
+        const t = Math.max(0, Math.min(1, ((o.x - x) * dx + (o.z - z) * dz) / l2)),
+          d = Math.hypot(x + dx * t - o.x, z + dz * t - o.z),
+          d0 = Math.hypot(x - o.x, z - o.z);
+        return d < o.r + 0.5 && d < d0 - 0.05; // (one who already stands close to it may walk away)
+      })
+    )
+      continue;
+    s.tx = tx;
+    s.tz = tz;
+    return;
+  }
+}
 function storyUpd(dt) {
   if (PLANE.g && PLANE.g.userData.fb && kmodels["ap-plane"]) {
     PLANE.g.remove(PLANE.g.userData.fb);
@@ -17003,6 +17066,10 @@ function storyUpd(dt) {
       continue;
     }
     s.t -= dt;
+    if ((s.ot = (s.ot || 0) - dt) <= 0) {
+      s.ot = 2 + R();
+      survOut(s);
+    }
     if (DRIVE) {
       // in the car people stand or sit still (no wandering, no sway; their animation is not updated, see the
       // mixer loop in 01-prefabs.js). A walker is put into the standing pose once, not frozen mid-stride
@@ -17017,8 +17084,7 @@ function storyUpd(dt) {
       }
     if (s.t <= 0 && !s.sit) {
       s.t = 2 + R() * 3;
-      s.tx = s.hx + (R() - 0.5) * 6;
-      s.tz = s.hz + (R() - 0.5) * 6;
+      survGoal(s);
     }
     const dx = s.tx - s.m.position.x,
       dz = s.tz - s.m.position.z,
@@ -19664,7 +19730,7 @@ function whereTxt() {
   try {
     h = location.host || location.protocol;
   } catch (e) {}
-  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build f50aa4";
+  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build e4f8f1";
 }
 function steerTxt() {
   const st = Math.min(1, Math.hypot(jx, jz));

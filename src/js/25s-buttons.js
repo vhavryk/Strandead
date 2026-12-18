@@ -57,7 +57,7 @@ function btnRing(b, p) {
   if (b._p !== p) b.style.setProperty("--p", (b._p = p));
 }
 // which picture a word has; Use = the tool in hand
-const BWORD = { Hit: "hit", Fire: "hit", Run: "run", Stop: "stop", Spray: "spray", Land: "land", Heal: "heal", Exit: "exit", Home: "home", User: "user", Drive: "car", Board: "plane", Hide: "hide", Swap: "swap", Mine: "bomb", Plant: "bomb", Craft: "craft" },
+const BWORD = { Hit: "hit", Fire: "hit", Run: "run", Stop: "stop", Spray: "spray", Land: "land", Heal: "heal", Exit: "exit", Home: "home", User: "user", Drive: "car", Board: "plane", Hide: "hide", Swap: "swap", Mine: "bomb", Plant: "bomb", Craft: "craft", Empty: "craft", Take: "take", Talk: "talk" },
   BHIT = { melee: "axe", pistol: "bullet", shotgun: "bullet", rifle: "bullet" }, // Hit by the weapon in hand
   BTOOL = { saw: "tree", magnet: "gem", harv: "diamond" };
 function btnIco(b) {
@@ -67,7 +67,7 @@ function btnIco(b) {
     k = t + GUN.cur + g;
   if (b._it === k) return;
   b._it = k;
-  const m = /^(Hit|Fire|Run|Stop|Spray|Land|Heal|Exit|Home|User|Use|Drive|Board|Hide|Swap|Mine|Plant|Craft)\s*(x\d+)?/.exec(t),
+  const m = /^(Hit|Fire|Run|Stop|Spray|Land|Heal|Exit|Home|User|Use|Drive|Board|Hide|Swap|Mine|Plant|Craft|Empty|Take|Talk)\s*(x\d+)?/.exec(t),
     i = !m ? "" : m[1] == "Use" ? BTOOL[GUN.cur] || "" : m[1] == "Fire" ? (GUN.cur == "rocket" ? "rocket" : "bomb") : (m[1] == "Hit" && BHIT[GUN.cur]) || BWORD[m[1]],
     n = g || (m && m[2] && !/^(Hit|Craft)/.test(t) ? m[2] : "");
   if (b._i !== i) {

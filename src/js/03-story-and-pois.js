@@ -212,10 +212,11 @@ function talkSurv(sv) {
     }
   });
 }
-// plane left away from the workshop: Tess sends the player to find it, at every talk and at any stage (the user, 19.12.2026)
+// plane left away from the workshop: Tess sends the player to find it, at every talk and at any stage (the user, 19.12.2026):
+// one can fly off before the sprayer is mounted (stage 6) too. The task is a target of its own (taskTargets, 26) and becomes the active one
 var PLFIND = false;
 function planeAway() {
-  return Q.s >= 6 && PARKED && !FLYING && Math.hypot(PARKED.x - PLANE.x, PARKED.z - PLANE.z) > 30;
+  return !!PARKED && !FLYING && Math.hypot(PARKED.x - PLANE.x, PARKED.z - PLANE.z) > 30;
 }
 function compass(dx, dz) {
   // east = +x, south = +z
@@ -224,7 +225,7 @@ function compass(dx, dz) {
 }
 function talk(n) {
   const N = n.name;
-  if (n.id == "tess" && planeAway()) {
+  if (n.id == "tess" && planeAway() && !(Q.s == 3 && !VAC.tess)) {
     const dx = PARKED.x - pl.position.x,
       dz = PARKED.z - pl.position.z;
     return talkLines(
@@ -235,6 +236,7 @@ function talk(n) {
       ],
       () => {
         PLFIND = true;
+        ACTV = "plane"; // the arrow by the health leads there
         say("Task: find the plane");
       },
     );

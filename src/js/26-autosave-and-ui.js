@@ -191,6 +191,7 @@ function applySave(s) {
           scene.add(pm);
           PARKED = { m: pm, x: s.parked.x, z: s.parked.z, yaw: s.parked.yaw };
           PLFIND = !!s.plf;
+          if (PLFIND) ACTV = "plane";
           if (PLANE.g) PLANE.g.visible = false;
         }
         if (s.fly && isFinite(s.fly.x) && !FLYING && !DRIVE) {
@@ -709,7 +710,10 @@ function storyTarget() {
     x = 0;
     z = 1017;
   } else {
+    const pf = PLFIND;
+    PLFIND = false; // the plane is a target of its own
     const o = obj();
+    PLFIND = pf;
     if (o && o[1] != null) (x = o[1]), (z = o[2]);
   }
   return { id: "story", n: names[idx], x, z };
@@ -718,6 +722,7 @@ function storyTarget() {
 function taskTargets() {
   const L = [storyTarget()],
     U = window.UNL;
+  if (PLFIND && planeAway()) L.push({ id: "plane", n: "Find the plane", x: PARKED.x, z: PARKED.z });
   if (Q.s == 3 && gear.pipe) {
     const PN = { aid: "Vaccinate Aid", oleg: "Vaccinate Oleg", tess: "Vaccinate Tess" },
       VP = { aid: [496, 48], oleg: [0, 1017], tess: [-83, -40] };
@@ -883,6 +888,7 @@ function cwTab(t) {
       '%"></i></div></div>' +
       // the standing rule: do not kill people (more than 50 and the mission is lost)
       '<div class="tk ' + (PKILL > 40 ? "no" : "c") + '">Do not kill people: ' + PKILL + " / " + PKMAX + " killed</div>";
+    if (PLFIND && planeAway()) s += '<div class="tk c">▶ Find the plane' + dirTag(PARKED.x, PARKED.z) + tgB("plane") + "</div>";
     const stg = storyTarget();
     for (let i = 0; i < names.length && i <= idx; i++)
       s +=

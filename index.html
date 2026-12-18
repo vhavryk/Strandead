@@ -4569,10 +4569,11 @@ function talkSurv(sv) {
     }
   });
 }
-// plane left away from the workshop: Tess sends the player to find it, at every talk and at any stage (the user, 19.12.2026)
+// plane left away from the workshop: Tess sends the player to find it, at every talk and at any stage (the user, 19.12.2026):
+// one can fly off before the sprayer is mounted (stage 6) too. The task is a target of its own (taskTargets, 26) and becomes the active one
 var PLFIND = false;
 function planeAway() {
-  return Q.s >= 6 && PARKED && !FLYING && Math.hypot(PARKED.x - PLANE.x, PARKED.z - PLANE.z) > 30;
+  return !!PARKED && !FLYING && Math.hypot(PARKED.x - PLANE.x, PARKED.z - PLANE.z) > 30;
 }
 function compass(dx, dz) {
   // east = +x, south = +z
@@ -4581,7 +4582,7 @@ function compass(dx, dz) {
 }
 function talk(n) {
   const N = n.name;
-  if (n.id == "tess" && planeAway()) {
+  if (n.id == "tess" && planeAway() && !(Q.s == 3 && !VAC.tess)) {
     const dx = PARKED.x - pl.position.x,
       dz = PARKED.z - pl.position.z;
     return talkLines(
@@ -4592,6 +4593,7 @@ function talk(n) {
       ],
       () => {
         PLFIND = true;
+        ACTV = "plane"; // the arrow by the health leads there
         say("Task: find the plane");
       },
     );
@@ -20776,7 +20778,7 @@ function whereTxt() {
   try {
     h = location.host || location.protocol;
   } catch (e) {}
-  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build 8699ec";
+  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build 49ab13";
 }
 function steerTxt() {
   const st = Math.min(1, Math.hypot(jx, jz));
@@ -22942,6 +22944,7 @@ function applySave(s) {
           scene.add(pm);
           PARKED = { m: pm, x: s.parked.x, z: s.parked.z, yaw: s.parked.yaw };
           PLFIND = !!s.plf;
+          if (PLFIND) ACTV = "plane";
           if (PLANE.g) PLANE.g.visible = false;
         }
         if (s.fly && isFinite(s.fly.x) && !FLYING && !DRIVE) {
@@ -23460,7 +23463,10 @@ function storyTarget() {
     x = 0;
     z = 1017;
   } else {
+    const pf = PLFIND;
+    PLFIND = false; // the plane is a target of its own
     const o = obj();
+    PLFIND = pf;
     if (o && o[1] != null) (x = o[1]), (z = o[2]);
   }
   return { id: "story", n: names[idx], x, z };
@@ -23469,6 +23475,7 @@ function storyTarget() {
 function taskTargets() {
   const L = [storyTarget()],
     U = window.UNL;
+  if (PLFIND && planeAway()) L.push({ id: "plane", n: "Find the plane", x: PARKED.x, z: PARKED.z });
   if (Q.s == 3 && gear.pipe) {
     const PN = { aid: "Vaccinate Aid", oleg: "Vaccinate Oleg", tess: "Vaccinate Tess" },
       VP = { aid: [496, 48], oleg: [0, 1017], tess: [-83, -40] };
@@ -23634,6 +23641,7 @@ function cwTab(t) {
       '%"></i></div></div>' +
       // the standing rule: do not kill people (more than 50 and the mission is lost)
       '<div class="tk ' + (PKILL > 40 ? "no" : "c") + '">Do not kill people: ' + PKILL + " / " + PKMAX + " killed</div>";
+    if (PLFIND && planeAway()) s += '<div class="tk c">▶ Find the plane' + dirTag(PARKED.x, PARKED.z) + tgB("plane") + "</div>";
     const stg = storyTarget();
     for (let i = 0; i < names.length && i <= idx; i++)
       s +=

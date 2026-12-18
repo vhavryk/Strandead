@@ -19,7 +19,7 @@
     // pictures that reach into the corners would touch the ring above a number: smaller and a little lower
     "#bt button:not(.pg):is([data-i=bullet],[data-i=rocket],[data-i=hide],[data-i=bomb])[data-n]::after{background-size:36% 36%;background-position:50% 27%}" +
     ":is(#bt button,#run)[data-i=stop]::after{background-size:36% 36%}" +
-    "#bt button[data-i=car]::after,#bt button[data-i=plane]::after{background-size:52% 52%;filter:grayscale(1) brightness(1.08)}" +
+    "#bt button[data-i=car]::after,#bt button[data-i=plane]::after{background-size:54% auto;filter:grayscale(1) brightness(1.08)}" +
     // the ring: --p = percent left. A band of its own around a smaller dark circle, with a see-through gap between them, like the
     // yellow spray button had until 17.12 (the user, 19.12.2026, for all the buttons with a ring)
     "#bt button.pg,#run.pg{--in:rgba(18,10,34,.6);border-color:transparent!important;box-shadow:none!important;background:radial-gradient(closest-side,var(--in) 78%,transparent 79.5%)!important}" +

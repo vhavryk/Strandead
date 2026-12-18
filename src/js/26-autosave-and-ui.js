@@ -73,6 +73,7 @@ function saveGame(dead) {
       })),
       drive: DRIVE && VAN ? us.indexOf(VAN) : -1,
       parked: PARKED ? { x: PARKED.x, z: PARKED.z, yaw: PARKED.yaw } : null,
+      plf: PLFIND ? 1 : 0, // the task of Tess: find the plane
       fly:
         FLYING && !DYING && FLY.m
           ? { x: +FLY.m.position.x.toFixed(1), z: +FLY.m.position.z.toFixed(1), h: FLY.h, alt: FLY.alt }
@@ -189,6 +190,7 @@ function applySave(s) {
           pm.rotation.y = s.parked.yaw;
           scene.add(pm);
           PARKED = { m: pm, x: s.parked.x, z: s.parked.z, yaw: s.parked.yaw };
+          PLFIND = !!s.plf;
           if (PLANE.g) PLANE.g.visible = false;
         }
         if (s.fly && isFinite(s.fly.x) && !FLYING && !DRIVE) {

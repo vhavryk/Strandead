@@ -212,7 +212,7 @@ function talkSurv(sv) {
     }
   });
 }
-// plane left away from the workshop: Tess sends the player to find it
+// plane left away from the workshop: Tess sends the player to find it, at every talk and at any stage (the user, 19.12.2026)
 var PLFIND = false;
 function planeAway() {
   return Q.s >= 6 && PARKED && !FLYING && Math.hypot(PARKED.x - PLANE.x, PARKED.z - PLANE.z) > 30;
@@ -224,14 +224,13 @@ function compass(dx, dz) {
 }
 function talk(n) {
   const N = n.name;
-  if (Q.s >= 18 && talkEnd(n)) return;
-  if (n.id == "tess" && !PLFIND && planeAway()) {
+  if (n.id == "tess" && planeAway()) {
     const dx = PARKED.x - pl.position.x,
       dz = PARKED.z - pl.position.z;
     return talkLines(
       N,
       [
-        "The plane is not on the runway. You left it somewhere out there.",
+        PLFIND ? "Still no plane on the runway." : "The plane is not on the runway. You left it somewhere out there.",
         "It is about " + Math.round(Math.hypot(dx, dz)) + " m to the " + compass(dx, dz) + ". Go and find it - I marked the way.",
       ],
       () => {
@@ -240,6 +239,7 @@ function talk(n) {
       },
     );
   }
+  if (Q.s >= 18 && talkEnd(n)) return;
   if (n.id == "tess" && talkTessRH(n)) return;
   if (n.id == "aid") return talkAid(n);
   if (n.id == "rex") return talkRex(n);
@@ -560,6 +560,7 @@ function objStage() {
       return ["Tess at the workshop: wood " + inv.wood + "/6, stone " + inv.stone + "/6", -83, -40];
     case 6: {
       if (tankTask()) return ["Out of spray: craft a spray canister (" + tankNeed() + ") or ask Tess", null];
+      if (planeAway()) return ["The plane is not on the runway: ask Tess at the workshop", -83, -40];
       if (!FLYING)
         return ["Board the plane on the runway behind the workshop and spray every known place", PLANE.x, PLANE.z];
       const nt = sprayNext(),

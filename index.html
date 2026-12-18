@@ -20763,7 +20763,7 @@ function whereTxt() {
   try {
     h = location.host || location.protocol;
   } catch (e) {}
-  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build e599b1";
+  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build 199d50";
 }
 function steerTxt() {
   const st = Math.min(1, Math.hypot(jx, jz));
@@ -22617,13 +22617,17 @@ const BICO = {
     // everything goes with the size of the button --s: one size for all the pictures, the number 17 % / 23 % (Text size)
     "body.dbig :is(#bt button,#run)[data-n]::after{font-size:calc(var(--s,83px)*.23)}" +
     // pictures that reach into the corners would touch the ring above a number: smaller and a little lower
-    "#bt button:is([data-i=bullet],[data-i=rocket],[data-i=hide],[data-i=bomb])[data-n]::after{background-size:36% 36%;background-position:50% 27%}" +
+    "#bt button:not(.pg):is([data-i=bullet],[data-i=rocket],[data-i=hide],[data-i=bomb])[data-n]::after{background-size:36% 36%;background-position:50% 27%}" +
     ":is(#bt button,#run)[data-i=stop]::after{background-size:36% 36%}" +
     "#bt button[data-i=car]::after,#bt button[data-i=plane]::after{background-size:52% 52%;filter:grayscale(1) brightness(1.08)}" +
-    // the ring: --p = percent left. It is a layer of its own over the rim, the middle is cut out
-    "#bt button.pg,#run.pg{border-color:transparent!important}" +
+    // the ring: --p = percent left. A band of its own around a smaller dark circle, with a see-through gap between them, like the
+    // yellow spray button had until 17.12 (the user, 19.12.2026, for all the buttons with a ring)
+    "#bt button.pg,#run.pg{--in:rgba(18,10,34,.6);border-color:transparent!important;box-shadow:none!important;background:radial-gradient(closest-side,var(--in) 78%,transparent 79.5%)!important}" +
+    "#bt button.pg:active,#run.pg:active{--in:rgba(255,255,255,.4)}" +
+    // the circle inside is 78 % of the button: a picture with a number is smaller and both stand nearer to the middle
+    ":is(#bt button,#run).pg[data-i][data-n]::after{background-size:34% 34%;background-position:50% 29%;padding-bottom:16%}" +
     ".pg::before{content:'';position:absolute;inset:-2px;border-radius:50%;pointer-events:none;background:conic-gradient(#c8cbd2 calc(var(--p,100)*1%),rgba(20,16,40,.45) 0);" +
-    "-webkit-mask:radial-gradient(closest-side,transparent 85%,#000 87%);mask:radial-gradient(closest-side,transparent 85%,#000 87%)}" +
+    "-webkit-mask:radial-gradient(closest-side,transparent 85%,#000 86.5%);mask:radial-gradient(closest-side,transparent 85%,#000 86.5%)}" +
     "@media (max-aspect-ratio:1/1){#bt button.pg{position:relative!important}}";
   document.head.appendChild(st);
 })();

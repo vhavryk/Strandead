@@ -7,16 +7,14 @@ const PARKNAME = {
   park5: "Sunset Park",
   park6: "Aspen Park",
 };
-const PARKS = [
-  ["park1", -400, -480, 1],
-  ["park2", -400, 352, -1],
-  ["park3", -800, 400, -1],
-  ["park4", 400, -352, -1],
-  ["park5", 400, 480, 1],
-  ["park6", 880, -416, 1],
-];
+// the name of a lattice park, from its place
+function parkName(id) {
+  const r = rng([...id].reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) | 0, 7)),
+    W = ["Linden", "Chestnut", "Cedar", "Elm", "Rose", "Lake", "Meadow", "Hill", "River", "Green", "Sunny", "Old", "Fox", "Robin", "Clover", "Acorn"];
+  return W[Math.floor(r() * W.length)] + (r() < 0.7 ? " Park" : " Garden");
+}
 function parkSign(g, id, dz) {
-  const nm = (PARKNAME[id] || "Park").toUpperCase(),
+  const nm = (PARKNAME[id] || parkName(id)).toUpperCase(),
     x = 5,
     z = dz * 27,
     tx = signTex(nm, 512, 112, "#1f4a34", "#f2f2e6");
@@ -47,17 +45,19 @@ function buildPark(g, id, dz, k) {
       }
       return o;
     },
-    pad = (w, d, x, z, c) => FP(A(g, Bx(w, 0.06, d), c, x, 0.03, z)),
-    pu = (n, x, z, ry, r) => {
+    pu = (n, x, z, ry, r, v) => {
       const tree = n == "pine" || n == "oak" || n == "birch",
         small = n != "fountain" && n != "pond" && n != "gazebo" && !tree, // trees stay visible in the car (they block it)
         mk = () => {
-          const o = PF[n]();
+          const o = PF[n](v);
           o.position.set(x, 0, z);
           o.rotation.y = ry || 0;
           if (small) {
             o.userData.small = 1;
             if (FLYING || SMH) o.visible = false;
+          } else {
+            o.userData.pkb = tree ? 0 : 1; // the plane shows its own (25p-park-flight.js)
+            if (FLYING) o.visible = false;
           }
           g.add(o);
           return o;
@@ -65,15 +65,15 @@ function buildPark(g, id, dz, k) {
       if (small && (FLYING || SMH)) {
         // hidden in the car and the plane: made when the small decor shows again (ypFlush); collision now
         ypLater(g, mk);
-        if (r) ob(g, x, z, r, id);
+        if (r) for (const [a, b, q] of parkObs(n, x, z, ry, r)) ob(g, a, b, q, id), (obstacles[obstacles.length - 1].sm = 1);
         return;
       }
-      later(() => big(mk, tree, x, z, r));
+      later(() => big(mk, tree, x, z, r, small, n, ry, v));
     },
     // a big piece: made, with its collision; a tree can be cut down
-    big = (mk, tree, x, z, r) => {
+    big = (mk, tree, x, z, r, small, n, ry, v) => {
       const o = mk();
-      if (r) ob(g, x, z, r, id);
+      if (r) for (const [a, b, q] of parkObs(n, x, z, ry, r)) ob(g, a, b, q, id), small && (obstacles[obstacles.length - 1].sm = 1); // sm: hidden in the car, so a car passes
       if (tree) {
         const nd = {
           m: o,
@@ -85,6 +85,12 @@ function buildPark(g, id, dz, k) {
           t: 0,
           gain: 2,
         };
+        if (kmodels[v[0]]) {
+          nd.kd = v[0]; // the kind and the size (as in the fields)
+          nd.bs = v[1];
+          kskin(nd);
+          o.scale.setScalar(v[1]);
+        }
         nodes.push(nd);
         if (r) {
           const ob0 = obstacles[obstacles.length - 1];
@@ -92,11 +98,7 @@ function buildPark(g, id, dz, k) {
         }
       }
     };
-  pad(44, 4, 0, 0, 0xdccfa8);
-  pad(4, 44, 0, 0, 0xdccfa8);
-  A(g, Cy(7, 7, 0.07, 16), 0xe8dcb8, 0, 0.035, 0);
-  pad(4, 26, 0, dz * 35, 0xdccfa8);
-  FP(g.children[g.children.length - 2]);
+  FP(A(g, Cy(7, 7, 0.07, 16), 0xa49a80, 0, 0.035, 0));
   pu("fountain", 0, 0, 0, 2.8);
   for (const [x, z] of [
     [9, 3.2],
@@ -115,45 +117,36 @@ function buildPark(g, id, dz, k) {
     [2.6, 14],
     [-2.6, -14],
   ])
-    pu("lamp", x, z, 0, 0.4);
+    pu("lamp", x, z, Math.abs(x) > Math.abs(z) ? 0 : Math.PI / 2, 0.4, 1);
   for (const [x, z] of [
     [10, 10],
     [-10, 10],
     [10, -10],
     [-10, -10],
   ])
-    pu("flowers", x, z, 0, 0);
+    pu("flowers", x, z, x + z, 1.35);
   if (k % 2 == 0) {
-    pu("gazebo", 17, 17, 0, 3.2);
+    pu("gazebo", 17, 17, gazTurn(17, 17), 3.2);
     pu("pond", -17, 15, 0, 4.2);
   } else {
     pu("pond", 17, 17, 0, 4.2);
-    pu("gazebo", -17, 15, 0, 3.2);
+    pu("gazebo", -17, 15, gazTurn(-17, 15), 3.2);
   }
+  pu("sandbox", -9, -17, 0.5, 2.2);
   pu("table", -17, -9, 0.4, 1.8);
   pu("table", 14, -17, 0, 1.8);
   if (k % 3 == 0) pu("swing", 19, -9, 0, 2.6);
   const rnd = rng(k * 977 + 13);
-  for (let i = 0; i < 12; i++) {
-    const a = (i / 12) * 6.283 + 0.2,
-      r = 23 + rnd() * 4,
-      x = Math.cos(a) * r,
-      z = Math.sin(a) * r;
-    if (Math.abs(x) < 5 && Math.sign(z) == dz) continue;
-    pu(["pine", "oak", "birch"][i % 3], x, z, rnd() * 6, 0.7);
-  }
+  for (const [x, z, ry, sz, nm, i] of parkTrees(k, dz, rnd)) pu(["pine", "oak", "birch"][i % 3], x, z, ry, 0.42 * sz, [nm, sz]);
   for (let i = 0; i < 10; i++) {
     const a = rnd() * 6.283,
       r = 9 + rnd() * 13,
       x = Math.cos(a) * r,
       z = Math.sin(a) * r;
     if (
-      Math.abs(x) > 3 &&
-      Math.abs(z) > 3 &&
-      Math.hypot(x + 17, z - 15) > 6 &&
-      Math.hypot(x - 17, z - 17) > 5
+      parkFree(x, z)
     )
-      pu("bush", x, z, 0, 0.7);
+      pu("bush", x, z, a, 0.8);
   }
   const hr = rng(k * 131 + 7),
     HM = ["sub-a", "sub-c", "sub-g", "sub-h", "sub-k"],

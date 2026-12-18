@@ -13,14 +13,15 @@ const HN = [],
     ["Take what you need from the shelves. We will not need it now.", "Be careful out there."],
   ],
   HPADS = [],
-  HOUSE = { cur: null, pin: null, lock: null, hb: [10, 7] },
+  HOUSE = { cur: null, pin: null, lock: null, hb: [10, 7], lay: null, col: null },
   HLOOT = [],
   HTAKEN = {},
   HCX = 3000,
   HCZ = 3000;
-function houseDims(s) {
-  const r = rng(s ^ 0x51ed);
-  return [8 + Math.floor(r() * 5), 6 + Math.floor(r() * 3)];
+// half-sizes of the flat behind entrance e (its plan: 25m-studios.js)
+function houseDims(e) {
+  const L = stPlan(e);
+  return L ? [L.hx, L.hz] : [10, 7];
 }
 function hhash(str) {
   let h = 2166136261;
@@ -50,7 +51,11 @@ function mkHouseEnt(g, d, id, side, t, lx, lz, face, inf) {
   e.med = r() < 0.3;
   e.ammo = r() < 0.3;
   e.person = r() < 0.3;
-  (g.userData.hs = g.userData.hs || []).push(e);
+  // the plan and the colours of its flat: different for every house of the same town
+  const hs = (g.userData.hs = g.userData.hs || []);
+  e.lay = ((hhash(id) >>> 0) + hs.length * 7) % 50;
+  e.col = ((hhash(id) >>> 5) + hs.length * 5) % 12;
+  hs.push(e);
   HPADS.push(e);
 }
 function assignLoot(g, d) {
@@ -68,13 +73,15 @@ function assignLoot(g, d) {
   });
 }
 function buildHouseIn(g) {
-  const s = HOUSE.cur ? HOUSE.cur.seed : 7,
-    [hx, hz] = houseDims(s);
+  const [hx, hz] = houseDims(HOUSE.cur);
+  HOUSE.lay = stPlan(HOUSE.cur);
+  HOUSE.col = stCol(HOUSE.cur);
+  if (HOUSE.lay) INTLOOK.housein = HOUSE.col;
   HOUSE.hb = [hx, hz];
   MEDHB.housein = [hx, hz];
   hall(g, "housein", hx, hz, 1);
   doorGlass(g, "housein", "x", hx);
-  const pd = rectPad(mkPad(g, hx - 2.4, 0), "x", hx - 0.3, 0, hz * 2, -1.6);
+  const pd = rectPad(mkPad(g, hx - 2.4, 0), "x", hx - 0.3, 0, 4.4, -1.6); // (only at the door: furniture stands along the rest of that wall)
   pd.off = 1;
   HOUSE.pin = pd;
 }
@@ -87,12 +94,13 @@ function enterHouse(e) {
   HOUSE.cur = e;
   if (p.g) {
     scene.remove(p.g);
+    studioFree(p.g);
     p.g = null;
     for (let i = obstacles.length - 1; i >= 0; i--)
       if (obstacles[i].c == "poi:housein") obstacles.splice(i, 1);
   }
   HLOOT.length = 0;
-  const [hx] = houseDims(e.seed);
+  const [hx] = houseDims(e);
   pl.position.x = HCX + hx - 2.4;
   pl.position.z = HCZ;
   yaw = Math.PI / 2;
@@ -125,9 +133,9 @@ function mkAmmoBox() {
   bm.material.opacity = 0.28;
   beamify(bm); // fades out upwards, with a ring of light on the ground
   o.userData.bm = bm;
-  A(w, Bx(0.9, 0.5, 0.6), 0x5a6b3a, 0, 0, 0);
-  A(w, Bx(0.92, 0.12, 0.62), 0xffd24a, 0, 0, 0, 0x806010);
-  A(w, Bx(0.3, 0.08, 0.2), 0x2a2d33, 0, 0.3, 0);
+  const bx = boxMesh(AMG);
+  if (bx) w.add(bx);
+  else A(w, Bx(1, 0.6, 0.5), 0x5a6b3a, 0, 0, 0); // (the models are still loading)
   o.add(w);
   o.userData.w = w;
   return o;
@@ -164,7 +172,8 @@ function addHouseLoot(g) {
       [hx * 0.3, hz * 0.4],
       [-hx * 0.3, hz * 0.5],
     ][n++];
-    const p = medSpot(g, "housein", c, used);
+    const l = HOUSE.lay && HOUSE.lay.l[n - 1], // an open place found for this plan beforehand
+      p = l || medSpot(g, "housein", c, used);
     used.push(p);
     return p;
   };
@@ -382,7 +391,7 @@ const TOWND = {
       "sub-u",
     ],
   },
-  downtown: { axis: "z", seed: 23, models: ["com-a", "com-c", "com-sky-b", "com-c", "com-low-b"] },
+  downtown: { axis: "z", seed: 23, models: ["com-a", "com-c", "com-sky-b", "com-c", "com-tower-e"] },
   oldtown: { axis: "x", seed: 37, models: ["sub-a", "sub-h", "com-a", "com-c", "com-c"] },
 };
 // where the houses stand along the street: 10 m between neighbouring houses. The random numbers are drawn in exactly the

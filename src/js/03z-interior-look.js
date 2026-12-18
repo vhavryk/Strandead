@@ -4,7 +4,7 @@
 const INTLOOK = {
   // per hall: floor tint, wall, lower wall panel, ceiling; planks for houses
   hospitalin: { f: 0xdde7ee, w: 0xeef1f4, p: 0x7fb3c6, c: 0xf2f4f6 },
-  cryoin: { f: 0xc9d2de, w: 0xdde3ec, p: 0x4f73a6, c: 0xe8ecf2 },
+  cryoin: { f: 0x717781, w: 0x7c8492, p: 0x2f4a70, c: 0xe8ecf2 },
   biolabin: { f: 0xdcece2, w: 0xe8f2ec, p: 0x4f9e72, c: 0xeef4f0 },
   workshopin: { f: 0xa59c90, w: 0xd9d2c6, p: 0xc07e3a, c: 0xd8d2c8 },
   demoin: { f: 0x958e82, w: 0xd6cfc4, p: 0xaa4636, c: 0xd4cec4 },
@@ -15,6 +15,7 @@ const INTLOOK = {
   housein: { f: 0xb98a62, w: 0xe8dcc6, p: 0x8a6a48, c: 0xf0e8dc, wood: 1 },
   def: { f: 0xbcc0c8, w: 0xd6dae0, p: 0x6e7690, c: 0xe2e4e8 },
 };
+const INTH = 8; // m from the floor to the ceiling in every interior hall (was 4)
 function intLook(id) {
   return INTLOOK[id] || INTLOOK.def;
 }
@@ -120,7 +121,7 @@ function intFloor(g, id, hx, hz) {
 // ceiling (a little self-light, so the purple ground light of the sky does not tint it) and the lamps with their glows
 function intCeiling(g, id, hx, hz) {
   const L = intLook(id);
-  const c = A(g, Bx(hx * 2 + 1, 0.4, hz * 2 + 1), L.c, 0, 4.2, 0);
+  const c = A(g, Bx(hx * 2 + 1, 0.4, hz * 2 + 1), L.c, 0, INTH + 0.2, 0);
   if (c.material.emissive) {
     c.material.color.setHex(L.c).multiplyScalar(0.25);
     c.material.emissive.setHex(L.c).multiplyScalar(0.72);
@@ -130,9 +131,9 @@ function intCeiling(g, id, hx, hz) {
   halo.rotateX(Math.PI / 2);
   pool.rotateX(-Math.PI / 2);
   for (let x = -hx + 4; x < hx; x += 6) {
-    A(g, Bx(1.6, 0.15, 0.6), 0xffffff, x, 3.95, 0, 0xdfe9ff);
+    A(g, Bx(1.6, 0.15, 0.6), 0xffffff, x, INTH - 0.05, 0, 0xdfe9ff);
     const h = new THREE.Mesh(halo, intGlowMat(0.3));
-    h.position.set(x, 3.86, 0);
+    h.position.set(x, INTH - 0.14, 0);
     g.add(h);
     const p = new THREE.Mesh(pool, intGlowMat(0.12));
     p.position.set(x, 0.115, 0);
@@ -212,10 +213,12 @@ function craftHave(id) {
 (function () {
   const st = document.createElement("style");
   st.textContent =
+    // the Craft tab has sizes of its own: names 14 / 20, the rest 11 / 16
+    "#craft{--th:14px;--tb:11px;font-size:var(--tb)}body.dbig #craft{--th:20px;--tb:16px}" +
     "#craft button{text-align:left!important;padding:10px 16px!important}" +
     "#craft button .ri{display:inline-flex;vertical-align:middle;margin-right:10px;min-width:40px;justify-content:center}" +
-    "#craft button .rn{display:inline-block;vertical-align:middle;max-width:calc(100% - 230px)}" +
-    "#craft button .rn small{display:block;font-size:.68em;opacity:.7;font-weight:600;margin-top:2px}" +
+    "#craft button .rn{font-size:var(--th);line-height:1.2;display:inline-block;vertical-align:middle;max-width:calc(100% - 230px)}" +
+    "#craft button .rn small{display:block;font-size:var(--tb);opacity:.7;font-weight:600;margin-top:2px}" +
     "#craft button .rc{float:right;margin-top:6px;white-space:nowrap}" +
     "#craft button .rc b{font-weight:800}#craft button .rc b.ok{color:#6fae86}#craft button .rc b.no{color:#ff6b6b}";
   document.head.appendChild(st);
@@ -223,7 +226,7 @@ function craftHave(id) {
 (function () {
   const st = document.createElement("style");
   st.textContent =
-    ".stp{display:flex;align-items:center;gap:12px;margin:10px 2px 6px;font:700 15px system-ui,sans-serif;color:#cfc7ff;opacity:.9}" +
+    ".stp{display:flex;align-items:center;gap:12px;margin:10px 2px 6px;font:700 var(--tb) system-ui,sans-serif;color:#cfc7ff;opacity:.9}" +
     ".stp div{flex:1;height:8px;border-radius:4px;background:#ffffff18;overflow:hidden}" +
     ".stp i{display:block;height:100%;border-radius:4px;background:linear-gradient(90deg,#ffcf5a,#ff9a3a)}";
   document.head.appendChild(st);
@@ -367,6 +370,7 @@ function posterTex(id) {
 }
 // three posters high on the walls without a door in the middle: two on the back wall, one on the front wall
 function intPosters(g, id, hx, hz) {
+  if ((id == "housein" && HOUSE.lay) || HALLC[id]) return; // the flats and the planned halls have their own pictures
   const geo = new THREE.PlaneGeometry(1.7, 1.17),
     mat = posterTex(id),
     put = (x, z, ry) => {

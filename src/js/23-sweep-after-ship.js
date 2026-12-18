@@ -160,9 +160,6 @@ function shipUpd(dt) {
         }
       }
   }
-  if (shipCore) {
-    shipCore.scale.setScalar(1 + 0.06 * Math.sin(T * 3));
-  }
   nestGuards();
   if (Q.s == 13) {
     COUNT -= dt;

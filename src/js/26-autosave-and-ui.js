@@ -222,7 +222,7 @@ function loadGame() {
     SAVEHOLD = true;
     const o = document.createElement("div");
     o.style.cssText =
-      "position:fixed;inset:0;background:rgba(10,12,22,.92);color:#fff;z-index:30;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;font:600 27.5px sans-serif;text-align:center;padding:20px";
+      "position:fixed;inset:0;background:rgba(10,12,22,.92);color:#fff;z-index:30;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;font:600 var(--th) sans-serif;text-align:center;padding:20px";
     const NM = [
         "Talk to survivors",
         "Find Dr. Mira",
@@ -247,14 +247,14 @@ function loadGame() {
       st = s.gear && s.gear.pipe ? NM[s.Q] || "" : "Find the axe";
     o.innerHTML =
       (s.dead ? "You died" : "Strandead") +
-      '<div style="font-size:18.8px;font-weight:400;opacity:.85">Saved game found' +
+      '<div style="font-size:var(--tb);font-weight:400;opacity:.85">Saved game found' +
       (st ? ": " + st : "") +
       "</div>";
     const mkb = (t, f, c) => {
       const b = document.createElement("button");
       b.textContent = t;
       b.style.cssText =
-        "font:600 25px sans-serif;padding:14px 34px;border:0;border-radius:14px;background:" +
+        "font:600 var(--th) sans-serif;padding:14px 34px;border:0;border-radius:14px;background:" +
         c +
         ";color:#fff;min-width:230px";
       b.onclick = () => {
@@ -306,6 +306,7 @@ try {
     SENS = +o.sens || 1;
     QLOW = !!o.low;
     DBIG = !!o.big;
+    AUTOF = o.af !== false; // (25r; on unless it was switched off)
   }
 } catch (e) {}
 document.body.classList.toggle("dbig", DBIG);
@@ -341,7 +342,7 @@ const MSTAGE = [
 ];
 function setSave() {
   try {
-    localStorage.setItem(SETK, JSON.stringify({ sens: SENS, low: QLOW, big: DBIG }));
+    localStorage.setItem(SETK, JSON.stringify({ sens: SENS, low: QLOW, big: DBIG, af: AUTOF }));
   } catch (e) {}
 }
 function setDBig(v, sync) {
@@ -496,6 +497,8 @@ function wireMenu() {
     ql.classList.toggle("on", QLOW);
     $("d-sm").classList.toggle("on", !DBIG);
     $("d-lg").classList.toggle("on", DBIG);
+    $("af-on").classList.toggle("on", AUTOF);
+    $("af-off").classList.toggle("on", !AUTOF);
     sl.value = SENS;
     $("sensv").textContent = SENS.toFixed(1) + "x";
     dl.disabled = !peekSave();
@@ -512,6 +515,8 @@ function wireMenu() {
   };
   $("d-sm").onclick = () => setDBig(false, sync);
   $("d-lg").onclick = () => setDBig(true, sync);
+  $("af-on").onclick = () => setAutoF(true, sync);
+  $("af-off").onclick = () => setAutoF(false, sync);
   qh.onclick = () => {
     QLOW = false;
     setSave();
@@ -659,7 +664,7 @@ function dirTag(x, z) {
   } else {
     fx = -Math.sin(yaw);
     fz = -Math.cos(yaw);
-    sp = EN > 0 ? 18 : 6;
+    sp = EN > 0 ? HRUN : HWALK;
     ic = "\u{1F6B6}";
   }
   const a = d < 4 ? 0 : Math.atan2(-ex * fz + ez * fx, ex * fx + ez * fz),
@@ -683,7 +688,7 @@ function dirTag(x, z) {
 (function () {
   const st = document.createElement("style");
   st.textContent =
-    ".dr{display:inline-block;margin-left:6px;opacity:.9;font-size:.86em;white-space:nowrap;color:#9fe3ff}";
+    ".dr{display:inline-block;margin-left:6px;opacity:.9;font-size:1em;white-space:nowrap;color:#9fe3ff}";
   document.head.appendChild(st);
 })();
 // ---- active task: chosen with the target button in the Tasks tab; its direction is shown at the top centre ----
@@ -736,8 +741,8 @@ function tgB(id) {
   st.textContent =
     ".tk{position:relative;padding-right:62px!important}.tg{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:46px;height:40px;border-radius:10px;border:2px solid #ffcf5a55;background:#ffffff10;font-size:20px;line-height:1;opacity:.75;text-decoration:none}" +
     ".tg.on{background:#ffcf5a;border-color:#ffcf5a;opacity:1}.tk.d .tg{display:none}" +
-    "#hdir{width:30px;display:flex;align-items:center;justify-content:center}#hdir img{display:block}" +
-    "#hmode{align-items:center;gap:5px;font:700 18px/34px system-ui,sans-serif;color:#fff;white-space:nowrap;text-shadow:0 1px 3px #000c}#hmode svg,#hmode img{display:block}#hmode i{font-style:normal}#hmode i.spd{margin-left:8px;opacity:.85;min-width:84px}";
+    "#hdir{display:flex;align-items:center;gap:6px}#hdir img{display:block;flex:0 0 auto}#hdir i{font-style:normal;min-width:3.1em;white-space:nowrap;font-variant-numeric:tabular-nums}" +
+    "#hmode{align-items:center;gap:5px;font:700 var(--tb)/34px system-ui,sans-serif;color:#fff;white-space:nowrap;text-shadow:0 1px 3px #000c}#hmode svg,#hmode img{display:block}#hmode i{font-style:normal}#hmode i.spd{margin-left:8px;opacity:.85;min-width:84px}";
   document.head.appendChild(st);
   document.addEventListener("click", (e) => {
     const b = e.target.closest && e.target.closest(".tg");
@@ -787,14 +792,25 @@ function tdirArrow() {
     TDA += d * (1 - Math.exp(-dt / 0.75)); // ~95% of the turn done in 3 s
   }
   if (!ar.firstChild || ar._h === "") {
-    ar.innerHTML = IARROW;
+    ar.innerHTML = IARROW + "<i></i>"; // the arrow and the metres to the target
     ar._h = "a";
+    ar._m = "";
+    ar._r = null;
     ar.style.display = "";
   }
   const r = Math.round(TDA * 100) / 100;
   if (ar._r !== r) {
     ar._r = r;
     ar.firstChild.style.transform = "rotate(" + r + "rad)";
+  }
+  // metres to the target: to 1 m, from 1000 m to 10 m; once in 2 s (the user, 18.12.2026), at once for another task
+  const k = a.n || a.id || "";
+  if (!(now - ar._mt < 2000) || !ar._m || ar._k !== k) {
+    const d = Math.hypot(sx, sz),
+      m = (d < 1000 ? Math.round(d) : Math.round(d / 10) * 10) + " m";
+    ar._mt = now;
+    ar._k = k;
+    if (ar._m !== m) ar.lastChild.textContent = ar._m = m;
   }
 }
 // on foot: the walking figure, light blue with a dark outline
@@ -1068,7 +1084,7 @@ function cwTab(t) {
         : "");
   } else {
     b.innerHTML =
-      '<div class="row">Sound<div class="seg"><button id="c-son">On</button><button id="c-soff">Off</button></div></div><div class="row" style="margin-top:14px">Graphics quality<div class="seg"><button id="c-hi">High</button><button id="c-lo">Low</button></div></div><div class="row" style="margin-top:14px">Dialog text size<div class="seg"><button id="c-ds">Small</button><button id="c-dl">Large</button></div></div><div class="row" style="margin-top:14px"><span>Look sensitivity <b id="c-sv"></b></span><input type="range" id="c-sens" min="0.4" max="2" step="0.1"></div><div class="row" style="margin-top:18px;justify-content:center"><button class="mb" id="c-del">Delete saved game</button></div>';
+      '<div class="row">Sound<div class="seg"><button id="c-son">On</button><button id="c-soff">Off</button></div></div><div class="row" style="margin-top:14px">Graphics quality<div class="seg"><button id="c-hi">High</button><button id="c-lo">Low</button></div></div><div class="row" style="margin-top:14px">Text size<div class="seg"><button id="c-ds">Small</button><button id="c-dl">Large</button></div></div><div class="row" style="margin-top:14px">Auto fire<div class="seg"><button id="c-afon">On</button><button id="c-afoff">Off</button></div></div><div class="row" style="margin-top:14px"><span>Look sensitivity <b id="c-sv"></b></span><input type="range" id="c-sens" min="0.4" max="2" step="0.1"></div><div class="row" style="margin-top:18px;justify-content:center"><button class="mb" id="c-del">Delete saved game</button></div>';
     const qh = $("c-hi"),
       ql = $("c-lo"),
       sl = $("c-sens"),
@@ -1077,6 +1093,8 @@ function cwTab(t) {
         ql.classList.toggle("on", QLOW);
         $("c-ds").classList.toggle("on", !DBIG);
         $("c-dl").classList.toggle("on", DBIG);
+        $("c-afon").classList.toggle("on", AUTOF);
+        $("c-afoff").classList.toggle("on", !AUTOF);
         sl.value = SENS;
         $("c-sv").textContent = SENS.toFixed(1) + "x";
         $("c-son").classList.toggle("on", AUD.on);
@@ -1086,6 +1104,8 @@ function cwTab(t) {
     $("c-soff").onclick = () => (audSet(false), sync());
     $("c-ds").onclick = () => setDBig(false, sync);
     $("c-dl").onclick = () => setDBig(true, sync);
+    $("c-afon").onclick = () => setAutoF(true, sync);
+    $("c-afoff").onclick = () => setAutoF(false, sync);
     qh.onclick = () => {
       QLOW = false;
       setSave();
@@ -1143,7 +1163,7 @@ function showRewardedAd(done) {
   }
   let n = 3;
   const draw = () => {
-    o.innerHTML = "<div>Ad</div><div style='font-size:15px;opacity:.7'>Placeholder: reward in " + n + "</div>";
+    o.innerHTML = "<div>Ad</div><div style='font-size:var(--tb);opacity:.7'>Placeholder: reward in " + n + "</div>";
   };
   o.style.display = "flex";
   draw();
@@ -1285,12 +1305,25 @@ document.addEventListener("visibilitychange", () => {
 window.ERRL = [];
 var RUNB = null;
 function useDrink() {
-  if (EN > 0) return;
+  // pressed while running: a pause, the seconds left wait in inv.enp (saved with the game); pressed again: on with them
+  if (EN > 0) {
+    inv.enp = EN;
+    EN = 0;
+    say("Run paused: " + Math.ceil(inv.enp) + " s left");
+    ui();
+    return;
+  }
+  if (inv.enp > 0) {
+    EN = inv.enp;
+    inv.enp = 0;
+    ui();
+    return;
+  }
   if (!(inv.drink > 0)) autoMake("energy");
   if (!(inv.drink > 0)) return;
   inv.drink--;
   EN = 90;
-  say("Energy drink! You run 3x faster for 90 s");
+  say("Energy drink! You run twice as fast for 90 s");
   if (!(inv.drink > 0) && autoMake("energy")) say("Energy drink! 90 s. A new one was crafted");
   ui();
 }
@@ -1298,20 +1331,22 @@ function runBtn() {
   if (!RUNB) {
     const b = document.createElement("button");
     b.style.cssText =
-      "position:fixed;left:calc(18px + clamp(100px,max(25vh,15.6vw),228px));bottom:calc(env(safe-area-inset-bottom,0px) + 10px);z-index:50;width:clamp(56px,max(14vh,9vw),130px);height:clamp(56px,max(14vh,9vw),130px);padding:0;border:0;border-radius:50%;background:#ffcf5a;color:#2a1b45;font-weight:700;font-size:clamp(14px,max(2.4vh,1.5vw),23px);line-height:1;text-align:center;flex-direction:column;align-items:center;justify-content:center;padding:0;gap:0;display:none";
-    b.onclick = (e) => {
+      "position:fixed;left:calc(18px + clamp(100px,max(25vh,15.6vw),228px));bottom:calc(env(safe-area-inset-bottom,0px) + 10px);z-index:50;width:clamp(56px,max(14vh,9vw),130px);height:clamp(56px,max(14vh,9vw),130px);padding:0;border:0;border-radius:50%;background:#ffcf5a;color:#2a1b45;font-weight:700;font-size:var(--tb);line-height:1;text-align:center;flex-direction:column;align-items:center;justify-content:center;padding:0;gap:0;display:none";
+    b.id = "run";
+    // pointerdown like the other buttons: a click does not come while another finger holds the stick
+    b.onpointerdown = (e) => {
+      e.preventDefault();
       e.stopPropagation();
       useDrink();
     };
-    b.ontouchstart = (e) => e.stopPropagation();
-    b.onmousedown = (e) => e.stopPropagation();
     document.body.appendChild(b);
     RUNB = b;
   }
   const n = inv.drink || 0,
     on = EN > 0,
-    show = (n > 0 || on || canMake("energy")) && !DRIVE && !FLYING,
-    t = on ? Math.ceil(EN) + "s" + (n > 0 ? "\nx" + n : "") : "Run\nx" + n;
+    left = inv.enp || 0,
+    show = (n > 0 || on || left > 0 || canMake("energy")) && !DRIVE && !FLYING,
+    t = on ? "Stop" : left > 0 ? "Run" : "Run\nx" + n;
   if (RUNB._s !== show) {
     RUNB._s = show;
     RUNB.style.display = show ? "flex" : "none";
@@ -1320,15 +1355,10 @@ function runBtn() {
     RUNB._t = t;
     const q = t.split("\n");
     RUNB.innerHTML =
-      '<span style="font-size:clamp(14px,max(2.4vh,1.5vw),23px);line-height:1.1">' +
+      '<span style="font-size:var(--tb);line-height:1.1">' +
       q[0] +
       "</span>" +
-      (q[1] ? '<span style="font-size:clamp(14px,max(2.4vh,1.5vw),23px);line-height:1.1">' + q[1] + "</span>" : "");
-  }
-  if (RUNB._d !== on) {
-    RUNB._d = on;
-    RUNB.disabled = on;
-    RUNB.style.opacity = on ? 0.55 : 1;
+      (q[1] ? '<span style="font-size:var(--tb);line-height:1.1">' + q[1] + "</span>" : "");
   }
 }
 addEventListener("error", (e) => {
@@ -1341,6 +1371,7 @@ addEventListener("error", (e) => {
   b.innerHTML =
     '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" style="display:block;margin:auto"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg>';
   b.title = "Fullscreen (F)";
+  b.id = "fsb";
   b.style.cssText =
     "position:fixed;top:calc(env(safe-area-inset-top,0px) + 10px);right:68px;z-index:6;width:50px;height:50px;min-height:50px;border-radius:14px;padding:0;display:flex;align-items:center;justify-content:center;flex:none";
   const de = document.documentElement,

@@ -36,15 +36,18 @@ function fldBlock(i, j) {
     z1 = fldLine(j + 1, 1),
     b = [];
   villageEnsure((x0 + x1) / 2, (z0 + z1) / 2); // (some villages are only found when one comes near)
-  const hit = POIS.filter((p) => p.r && !/in$/.test(p.id) && Math.hypot(Math.max(x0 - p.x, 0, p.x - x1), Math.max(z0 - p.z, 0, p.z - z1)) < p.r + 12),
-    p0 = hit.reduce((a, p) => (!a || p.r > a.r ? p : a), null),
+  const FR = (p) => p.fr || (/^park/.test(p.id) ? p.r + 28 : p.r); // (a park: with its ring of houses)
+  // (fr: the meadow round a place that is wider than the place, the airfield)
+  const hit = POIS.filter((p) => FR(p) && !p.wt && // (wind turbines stand in the fields)
+       !/in$/.test(p.id) && Math.hypot(Math.max(x0 - p.x, 0, p.x - x1), Math.max(z0 - p.z, 0, p.z - z1)) < FR(p) + 12),
+    p0 = hit.reduce((a, p) => (!a || FR(p) > FR(a) ? p : a), null),
     // two places far from each other (or one that is too big to note): all grass
-    grass = hit.some((p) => p.r > 480 || Math.hypot(p.x - p0.x, p.z - p0.z) + p.r > p0.r + 40),
+    grass = hit.some((p) => FR(p) > 480 || Math.hypot(p.x - p0.x, p.z - p0.z) + FR(p) > FR(p0) + 40),
     w = r() < 0.72,
     n = r() < 0.72,
     along = r() < 0.5,
     k = r(); // one wide strip or two
-  b.push(k < 0.45 ? 0 : 105 + Math.floor(r() * 45), 255, (along ? 1 : 0) + (w ? 2 : 0) + (n ? 4 : 0) + (grass ? 8 : 0), p0 && !grass ? 255 : 0); // (the last: there is a meadow to look up)
+  b.push(k < 0.45 ? 0 : 105 + Math.floor(r() * 45), 255, (along ? 1 : 0) + (w ? 2 : 0) + (n ? 4 : 0) + (grass ? 8 : 0), p0 && !grass ? (/^park/.test(p0.id) ? 128 : 255) : 0); // (the last: there is a meadow to look up; 128: a park, no dirt road in it either)
   let last = -1;
   for (let q = 0; q < 3; q++) {
     let c = last;
@@ -59,7 +62,7 @@ function fldBlock(i, j) {
     b.push(...[C[1] * l, C[2] * l, C[3] * l, C[4]].map((v) => Math.min(255, Math.round(v * 255))));
   }
   const m8 = (v) => Math.max(0, Math.min(255, Math.round(v)));
-  b.push(...(p0 ? [m8((p0.x - i * FLD.S) / 6 + 127), m8((p0.z - j * FLD.S) / 6 + 127), m8((p0.r + 12) / 2), 255] : [0, 0, 0, 255]));
+  b.push(...(p0 ? [m8((p0.x - i * FLD.S) / 6 + 127), m8((p0.z - j * FLD.S) / 6 + 127), m8((FR(p0) + 12) / 2), 255] : [0, 0, 0, 255]));
   return { b, w, n, x0, x1, z0, z1 };
 }
 function fldInit() {
@@ -129,7 +132,7 @@ function fldRows(i, j) {
           z = side ? B.z0 + d : B.z0 + t,
           k = row == 2 ? 0.55 + r() * 0.3 : 0.85 + r() * 0.35; // the row at the field is of small ones
         if ((row == 2 && r() < 0.35) || r() < 0.05) continue;
-        if (Math.hypot(x, z) < 60 || Math.abs(x - RX(z)) < 22 || near.some((p) => Math.hypot(x - p.x, z - p.z) < (p.r || 0) + 12) || onRoad(x, z)) continue;
+        if (Math.hypot(x, z) < 60 || Math.abs(x - RX(z)) < 22 || near.some((p) => Math.hypot(x - p.x, z - p.z) < (p.r || 0) + (/^park/.test(p.id) ? 30 : 12)) || onApproach(x, z) || onRoad(x, z)) continue;
         L.push([x, z, nm, 2 * k]);
       }
   }
@@ -152,6 +155,62 @@ function fldTreesIn(x0, z0, w) {
       for (const t of fldRows(i, j)) if (t[0] >= x0 && t[0] < x0 + w && t[1] >= z0 && t[1] < z0 + w) L.push(t);
   return L;
 }
+// the parks (18-extra-parks.js): id, x, z, side of the road. Here, because no dirt road may cross them
+const PARKS = [
+  ["park1", -400, -480, 1],
+  ["park2", -400, 352, -1],
+  ["park3", -800, 400, -1],
+  ["park4", 400, -352, -1],
+  ["park5", 400, 480, 1],
+  ["park6", 880, -416, 1],
+];
+// more parks, with a ring of houses round each, to 15 km from the city: about every third place of the village lattice
+// (992 m apart along the roads, two lattices) is a park instead of a village. None near the wind farms, the river, the
+// city or any other place. [id, x, z, side of the sign, number]; null: a village stands there
+const PKM = new Map(),
+  PKR = { R: 15000, on: 0 }; // on: all places are known (19)
+function parkNode(x, z) {
+  if (!PKR.on) return null;
+  const key = x + "," + z;
+  let p = PKM.get(key);
+  if (p !== undefined) return p;
+  const d = Math.hypot(x, z),
+    h = (Math.imul(x + 50021, 73856093) ^ Math.imul(z + 90007, 19349663)) >>> 4,
+    r = rng(h);
+  p = null;
+  if (
+    d > 1200 && d <= PKR.R && r() < 0.36 &&
+    riverDist(x, z) > 110 &&
+    !RCELL.has(x / RC + "," + z / RC) &&
+    !WFP.some((f) => Math.hypot(f[1] - x, f[2] - z) < 900) &&
+    !POIS.some((q) => !q.vg && !q.wt && Math.hypot(q.x - x, q.z - z) < (q.fr || q.r) + 220)
+  )
+    p = ["park" + (x < 0 ? "m" + -x : x) + "_" + (z < 0 ? "m" + -z : z), x, z, r() < 0.5 ? 1 : -1, 100 + Math.floor(r() * 9000)];
+  PKM.set(key, p);
+  return p;
+}
+// the number of a park (its trees, gazebo and houses follow from it)
+const parkNo = (P) => (P[4] === undefined ? PARKS.indexOf(P) : P[4]);
+// all parks nearer than R to x, z
+function parksNear(x, z, R) {
+  const L = PARKS.filter((p) => Math.hypot(p[1] - x, p[2] - z) < R);
+  for (const o of [0, 496])
+    for (let a = Math.ceil((x - R - o) / 992); a <= Math.floor((x + R - o) / 992); a++)
+      for (let b = Math.ceil((z - R - o) / 992); b <= Math.floor((z + R - o) / 992); b++) {
+        const p = parkNode(992 * a + o, 992 * b + o);
+        if (p && Math.hypot(p[1] - x, p[2] - z) < R) L.push(p);
+      }
+  return L;
+}
+// the road cell i,j next to a lattice park: the road goes round it in a square of 96 m. undefined: no park here
+function parkRoad(i, j) {
+  for (const o of [0, 31]) {
+    const a = Math.round((i - o) / 62) * 62 + o,
+      b = Math.round((j - o) / 62) * 62 + o,
+      m = Math.max(Math.abs(i - a), Math.abs(j - b));
+    if (m <= 3 && parkNode(a * RC, b * RC)) return m == 3;
+  }
+}
 // the colour of the land at p (before the light); fw: metres a pixel along x and z. Three to five texture reads
 const FLDGL = `
 uniform sampler2D uB,uN;
@@ -169,15 +228,15 @@ float rvD(vec2 p){float q=.3125*cos(p.y/160.)+.3333*cos(p.y/60.);return abs(p.x-
 vec3 fldC(vec2 p,vec2 fw){
  vec3 X=ln(p.x,.25),Z=ln(p.y,.75);vec2 c=vec2(X.z,Z.z),a=p-vec2(X.x,Z.x),b=vec2(X.y,Z.y)-p;
  vec4 A=floor(bk(c,0.)*255.+.5);float g=A.z,gr=step(7.5,g);g-=gr*8.;float no=step(3.5,g);g-=no*4.;float we=step(1.5,g);float al=g-we*2.;
- // grass, darker under the rows of trees
+ // grass
  float nz=sin(p.x*.071+p.y*.039)*sin(p.y*.064-p.x*.031);
- vec3 gs=vec3(.35,.46,.24)*(1.+.09*nz),col=gs;
+ vec3 gs=vec3(.35,.46,.24)*(1.+.03*nz),col=gs;
  vec2 bt=vec2(we,no)*(1.-gr);
- col*=1.-.22*max(bt.x*in1(16.-abs(a.x-21.),fw.x+4.),bt.y*in1(16.-abs(a.y-21.),fw.y+4.));
  // the fields: distance to the block's own edges
  vec2 lo=a-(11.+25.*bt),hi=b-11.;vec2 sz=vec2(X.y-X.x,Z.y-Z.x)-22.-25.*bt;
  float m=in1(lo.x,fw.x)*in1(hi.x,fw.x)*in1(lo.y,fw.y)*in1(hi.y,fw.y)*(1.-gr);
- if(A.w>9.&&m>0.){vec4 M=floor(bk(c,4.)*255.+.5);m*=1.-in1(M.z*2.-length(p-c*S-(M.xy-127.)*6.),max(fw.x,fw.y));}
+ float pk=0.;
+ if(A.w>9.&&(m>0.||A.w<200.)){vec4 M=floor(bk(c,4.)*255.+.5);float md=M.z*2.-length(p-c*S-(M.xy-127.)*6.);m*=1.-in1(md,max(fw.x,fw.y));if(A.w<200.)pk=smoothstep(8.,16.,md);}
  if(m>0.){
  // v: across the strips, w: along them
  float v=mix(lo.x,lo.y,al),w=mix(p.y,p.x,al),wd=mix(sz.x,sz.y,al),f=mix(fw.x,fw.y,al),c1=A.x/255.*wd,c2=A.y/255.*wd;
@@ -188,7 +247,7 @@ vec3 fldC(vec2 p,vec2 fw){
  if(f<.1){ // seen from close: a narrow dark groove and a light rim along the edges of the bands
  float u=fract(v/FURW*2.+.004*sin(w*1.9))*FURW*.5,fu=f+.05,q=1.-smoothstep(.05,.1,f);
  fr+=q*(.13*(in1(u-FURW*.5+.7,fu)-in1(u-FURW*.5+.35,fu))-.2*in1(u-FURW*.5+.35,fu));}
- vec3 fc=k.rgb*(1.+k.a*fr)*(1.+.05*nz);
+ vec3 fc=k.rgb*(1.+k.a*fr);
  // tracks of the tractor in the crops
  if(f<2.2&&k.a<.95){float tr=abs(mod(v,36.)-18.);tr=in1(.5-abs(tr-1.6),max(f,.4))*(1.-smoothstep(.6,2.2,f));fc*=1.-.25*tr*(1.-k.a);}
  // a grass strip between two crops
@@ -199,10 +258,12 @@ vec3 fldC(vec2 p,vec2 fw){
  vec2 l=min(a,b);
  if(min(l.x,l.y)<5.5){l+=vec2(sin(p.y*.05),sin(p.x*.05))*.7;vec2 ro=vec2(in1(4.-l.x,fw.x),in1(4.-l.y,fw.y));
  vec2 mid=vec2(in1(.8-l.x,fw.x),in1(.8-l.y,fw.y))*(1.-smoothstep(1.,3.,fw));
- float rd=max(ro.x,ro.y);
+ float rd=max(ro.x,ro.y)*(1.-pk);
  col=mix(col,mix(vec3(.54,.45,.34),vec3(.42,.45,.27),.6*max(mid.x*(1.-ro.y),mid.y*(1.-ro.x))),rd);}
  if(abs(p.x-288.)<125.){ // no fields in the river: grass and a sandy edge
   float r=rvD(p),e=max(fw.x,.4);
   col=mix(col,gs,in1(30.-r,e));col=mix(col,vec3(.60,.54,.40),in1(${(RHW + 6).toFixed(1)}-r,e));}
  if(dot(p,p)<3600.)col=mix(col,gs,1.-smoothstep(45.,60.,length(p)));
+ // the parks: grass only
+ if(abs(p.x)<940.&&abs(p.y)<540.){float q=1e3;${PARKS.map((k) => `q=min(q,length(p-vec2(${k[1].toFixed(1)},${k[2].toFixed(1)})));`).join("")}col=mix(col,gs,1.-smoothstep(46.,58.,q));}
  return col;}`;

@@ -8,6 +8,8 @@
 // there. Between two views the pictures are blended, so a thing does not jump as the plane passes it
 const IMP = { N: 16, T: 64, W: 2048, H: 3072, el: 0.1, hz: 600, rt: null, e: new Map(), n: 0, mat: null, ms: 0 };
 const IMT = { N: 8, T: 128, W: 2048, H: 1024, el: 0.35, hz: 300, far: 1500, rt: null, e: new Map(), n: 0, mat: null, ms: 0 };
+// the cars (25l-flight-cars.js): any way round (yaw), nearer than 170 m the real ones are drawn
+const IMV = { N: 16, T: 64, W: 1024, H: 1024, el: 0.35, hz: 300, far: 700, near: 170, yaw: 1, rt: null, e: new Map(), n: 0, mat: null, ms: 0 };
 const IMPC = { value: new THREE.Vector3() }, // the camera's place
   IMPS = { sc: null, oc: null }; // the studio
 function impInit(K) {
@@ -28,7 +30,7 @@ function impInit(K) {
     IMPS.oc = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01, 1000);
   }
   const m = (K.mat = new THREE.MeshBasicMaterial({ map: K.rt.texture, vertexColors: true, alphaTest: 0.4, side: THREE.DoubleSide }));
-  m.customProgramCacheKey = () => "imp" + K.N + "_" + K.W + "_" + K.H;
+  m.customProgramCacheKey = () => "imp" + [K.N, K.T, K.W, K.H, K.hz, K.near, K.far, K.yaw].join("_");
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uCam = IMPC;
     sh.uniforms.uEnv = GENV;
@@ -38,11 +40,11 @@ function impInit(K) {
       .replace("#include <uv_vertex>", "")
       .replace(
         "#include <begin_vertex>",
-        // imp: corner x (-0.5 / 0.5), corner y (0 / 1), size in metres, number of the house's first picture
+        // imp: corner x (-0.5 / 0.5), corner y (0 / 1), size in metres, number of the first picture (+ the turn / 2 pi if K.yaw)
         `vec2 iD=uCam.xz-(modelMatrix*vec4(position,1.)).xz;
-float iA=atan(iD.x,iD.y)*${(K.N / (2 * Math.PI)).toFixed(6)},iF=floor(iA),iN=mod(iF,${K.N}.)+imp.w,iM=mod(iF+1.,${K.N}.)+imp.w;
+float iB=floor(imp.w);float iA=atan(iD.x,iD.y)*${(K.N / (2 * Math.PI)).toFixed(6)}${K.yaw ? `-fract(imp.w)*${K.N}.` : ""},iF=floor(iA),iN=mod(iF,${K.N}.)+iB,iM=mod(iF+1.,${K.N}.)+iB;
 float iL=length(iD);iD/=max(iL,.01);
-vec3 transformed=position+vec3(iD.y*imp.x,imp.y-.08,-iD.x*imp.x)*imp.z${K.far ? `*step(iL,${K.far}.)` : ""};vWL=vec2(smoothstep(.3,.7,iA-iF),iL);
+vec3 transformed=position+vec3(iD.y*imp.x,imp.y-.08,-iD.x*imp.x)*imp.z${K.far ? `*step(iL,${K.far}.)` : ""}${K.near ? `*step(${K.near}.,iL)` : ""};vWL=vec2(smoothstep(.3,.7,iA-iF),iL);
 float h1=.32*smoothstep(${K.hz}.,1300.,iL),h2=.45*smoothstep(1100.,1900.,iL),h3=.8*smoothstep(1500.,2250.,iL);
 vHz=vec4(mix(mix(vec3(.66,.76,.58)*uEnv*h1,vec3(.78,.87,.7)*uEnv,h2),uHz,h3),(1.-h1)*(1.-h2)*(1.-h3));
 float iP=${(K.W / K.T).toFixed(1)};
@@ -130,7 +132,7 @@ function impShot(name, v, ry, K = IMP) {
   IMPS.sc.remove(w);
   K.n++;
   K.ms += performance.now() - t0;
-  e = { first, k: S / Math.max(s.x, s.z, 0.01), kx: S / Math.max(s.z > s.x * 1.2 ? s.z : s.x, 0.01) }; // kx: for a width as kc() takes it
+  e = { first, S, k: S / Math.max(s.x, s.z, 0.01), kx: S / Math.max(s.z > s.x * 1.2 ? s.z : s.x, 0.01) }; // kx: for a width as kc() takes it
   K.e.set(key, e);
   return e;
 }
@@ -176,7 +178,7 @@ function impMesh(L, K = IMP) {
 // each frame in flight: where the camera is, and the light of the time of day / rain
 function impUpd() {
   IMPC.value.copy(cam.position);
-  for (const K of [IMP, IMT]) if (K.mat) K.mat.color.setRGB(GENV.value.x, GENV.value.y, GENV.value.z);
+  for (const K of [IMP, IMT, IMV, IMK]) if (K.mat) K.mat.color.setRGB(GENV.value.x, GENV.value.y, GENV.value.z);
 }
 // the tint a real house gets (bld in 13-towns.js), from its place in the world
 function houseTint(x, z) {
@@ -213,6 +215,8 @@ function impAll() {
   };
   try {
     for (const n of new Set([...FIRS, ...LEAFY, ...ORANGE, ...OTHERS])) impShot(n, 0, 0, IMT); // trees (25k-flight-trees.js)
+    for (const n in CARLEN) if (kmodels[n]) impShot(n, 0, 0, IMV);
+    for (const n of PKB) if (kmodels[n]) impShot(n, 0, 0, IMK); // the parks (25p-park-flight.js)
     marketFar();
     if (kmodels["market-far"]) impShot("market-far", 0, 0);
     for (const p of POIS) {
@@ -224,6 +228,7 @@ function impAll() {
         add(e.m, [Math.round(Math.atan2(f[0], f[1]) / (Math.PI / 2)) + (e.flip ? 2 : 0)], [0]);
       }
     }
+    for (const nm of ["ind-hangar", "ind-depot", "ind-barracks"]) impShot(nm, 0, 0);
     for (const nm of ["sub-a", "sub-c", "sub-g", "sub-h", "sub-k"]) add(nm, [0, 1, 2, 3], [0]);
   } catch (e) {
     (window.ERRL = window.ERRL || []).push("impostors: " + e.message);

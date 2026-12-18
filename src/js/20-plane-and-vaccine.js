@@ -48,10 +48,59 @@ function buildPlane(g) {
   PLANE.g = g;
   if (PARKED || FLYING) g.visible = false;
   const p = mkPlane();
-  p.rotation.y = 0.4;
+  p.rotation.y = PLANE.h;
   g.add(p);
   if (!kmodels["ap-plane"]) g.userData.fb = p;
-  ob(g, 0, 0, 6.5, "plane");
+  PLOBS.length = 0;
+  // along the body and at the wheels, not one big circle: under the high wings a car and the hero pass
+  for (const [x, z, r] of [[0, -4.2, 0.7], [0, -3.2, 1.1], [0, -1.8, 1.4], [0, -0.2, 1.5], [0, 1.4, 1.5], [0, 3, 1.1], [0, 4.4, 0.8], [-2.1, 1.5, 0.5], [2.1, 1.5, 0.5]]) {
+    ob(g, x, z, r, "plane");
+    const o = obstacles[obstacles.length - 1];
+    o.r0 = r;
+    PLOBS.push(o);
+  }
+  planeObs();
+}
+// the plane's collisions: only while it stands there (flown away or landed elsewhere it left an invisible wall)
+const PLOBS = [];
+function planeObs() {
+  const on = PLANE.g && PLANE.g.visible;
+  for (const o of PLOBS) o.r = on ? o.r0 : -99;
+}
+// the runway: asphalt, white markings, a taxiway to the workshop, lamps along the edges and a windsock, all in one mesh.
+// far: the mockup for the plane, its layers further apart (else they flicker from a distance)
+function stripPut(g, far) {
+  const q = new THREE.Group(),
+    W = STRIP.w,
+    L = STRIP.l,
+    k = far ? 0.25 : 0.08,
+    add = (geo, c, x, y, z) => {
+      const m = new THREE.Mesh(geo, new THREE.MeshPhongMaterial({ color: c, flatShading: true, shininess: 0 }));
+      m.position.set(x, y, z);
+      q.add(m);
+      return m;
+    },
+    flat = (w, d, x, z, c, n) => add(Bx(w, k * n, d), c, x, (k * n) / 2, z);
+  flat(W, L, 0, 0, 0x4a4d55, 1);
+  flat(24, 9, W / 2 + 12, 75, 0x565a63, 0.8); // to the back of the workshop
+  for (const s of [-1, 1]) {
+    flat(0.35, L - 2, s * (W / 2 - 0.7), 0, 0xe9e9e2, 2);
+    for (let i = 0; i < 6; i++) flat(1.1, 9, (i - 2.5) * 2.4, s * (L / 2 - 8), 0xe9e9e2, 2); // piano keys
+  }
+  for (let z = -L / 2 + 20; z < L / 2 - 18; z += 12) flat(0.5, 6, 0, z + 3, 0xe9e9e2, 2);
+  for (let z = -L / 2; z <= L / 2; z += 20)
+    for (const s of [-1, 1]) add(Bx(0.35, 0.5, 0.35), 0xffd24a, s * (W / 2 + 1), 0.25, z);
+  add(Cy(0.09, 0.12, 6, 6), 0xd8dade, -W / 2 - 7, 3, 70);
+  for (let i = 0; i < 4; i++) {
+    const c = add(Cy(0.5 - i * 0.07, 0.43 - i * 0.07, 0.8, 8), i % 2 ? 0xf4f4f0 : 0xe8602a, -W / 2 - 6.4 + i * 0.8, 5.7 - i * 0.08, 70);
+    c.rotation.z = Math.PI / 2 - 0.1;
+  }
+  mergeFar(q);
+  g.add(q);
+}
+function buildStrip(g) {
+  stripPut(g, 0);
+  ob(g, -STRIP.w / 2 - 7, 70, 0.4, "runway");
 }
 var PARKED = null;
 // an enemy within 5 m: no getting into a car or the plane (the buttons Drive / Board do not show)
@@ -322,11 +371,23 @@ function bossPlay(f, n, once, ts) {
   f._bcur = a;
   return a.getClip().duration / ts;
 }
+// a shot or a blow pushes an enemy back, away from the hero: KNOCK metres for each point of damage (moved in the enemy loop)
+const KNOCK = 0.5;
+function foePush(f, ux, uz, dm) {
+  f.kx = (f.kx || 0) + ux * dm * KNOCK;
+  f.kz = (f.kz || 0) + uz * dm * KNOCK;
+  f.vx = f.vz = 0; // (a leap is cut short)
+  if (!f.boss) f.tw = (Math.random() < 0.5 ? -1 : 1) * (3 + Math.random() * 2); // rad/s: ~25 degrees to a random side
+}
 // the first hit on an enemy: for 0.7 s it stops and throws up its right arm, its left one or both (one of the three at
 // random); a boss does it without stopping. A new enemy (full health again) reacts anew
 const HURTC = ["holding-right", "holding-left", "holding-both"];
 function foeHurt(f, dt) {
-  if (f._hw === undefined || f.hp > f._hw) f.hr1 = f.hr = 0;
+  if (f._hw === undefined || f.hp > f._hw) {
+    // killed in this pose and back again as the same kind: it used to keep the pose for good and slide over the ground
+    if (f.hr > 0) bossPlay(f, "walk");
+    f.hr1 = f.hr = 0;
+  }
   else if (f.hp < f._hw && f.hp > 0 && !f.hr1) {
     f.hr1 = 1;
     const n = HURTC[Math.floor(Math.random() * 3)];
@@ -335,6 +396,22 @@ function foeHurt(f, dt) {
   }
   f._hw = f.hp;
   if (f.hr > 0 && (f.hr -= dt) <= 0) bossPlay(f, "walk");
+}
+// an ordinary alien runs when it chases, walks when it strolls, stands when it stands (sp: its speed, m/s); a crawler's
+// leap and the first hit play their own clips. The limits lie apart, so that it does not change its gait back and forth
+function foeAnim(f, sp, dt) {
+  if (!f.mx || f.hr > 0 || (f.jp > 0 && (f.jp -= dt) > 0)) return;
+  const a = f._bcur,
+    c = a ? a.getClip().name : "";
+  let n = sp > (c == "sprint" ? 2 : 2.7) ? "sprint" : sp > (c == "idle" ? 0.5 : 0.25) ? "walk" : "idle";
+  if (f.type == "brute") {
+    // too heavy to run: it always walks, with quicker steps when it goes faster
+    if (n == "sprint") n = "walk";
+    if (c == "walk") a.timeScale = Math.max(0.8, Math.min(2, sp / 2));
+  } else if (c == "walk") a.timeScale = Math.max(0.8, Math.min(1.6, sp / 1.3)); // (the steps keep up with the speed)
+  if (c == "sprint") a.timeScale = Math.max(0.9, Math.min(1.8, sp / 5)); // (all the time: it starts slowly and speeds up)
+  if (c == n) return;
+  bossPlay(f, n, 0, n == "sprint" ? Math.max(0.9, Math.min(1.8, sp / 5)) : 1);
 }
 function bossAnimUpd(f, dt) {
   if (!f.mx || f.dead) return;
@@ -620,7 +697,7 @@ function rocketHit() {
   if (GUN.cur != "rocket" || !gear.launcher) return false;
   cd = 0.6;
   if (!(inv.rkt > 0)) return true;
-  if (inInt(pl.position.x, pl.position.z)) return true;
+  if (!heroOut()) return true;
   swing = 1;
   inv.rkt--;
   const cp = Math.cos(pitch),
@@ -693,7 +770,7 @@ function startFlight() {
   const pm = mkPlane();
   scene.add(pm);
   FLY.m = pm;
-  FLY.h = 0.4;
+  FLY.h = PLANE.h;
   FLY.alt = 0.7;
   FLY.take = 0;
   FLY.kx = FLY.kz = 0;
@@ -758,21 +835,36 @@ function flightUpd(dt) {
     $("land").style.display = "none";
   }
   if (FLY.home) {
-    const T = FLY.tgt || PLANE,
+    // home: first to a point north of the runway, in line with it, then straight down onto it
+    const N0 = STRIP.z - STRIP.l / 2;
+    if (!FLY.tgt && !FLY.apr) {
+      const ax = STRIP.x - m.position.x,
+        az = N0 - 350 - m.position.z;
+      if (Math.hypot(ax, az) < 70 || (Math.abs(ax) < 25 && m.position.z < N0 - 120 && m.position.z > N0 - 900 && Math.cos(FLY.h) > 0.9)) FLY.apr = 1;
+    }
+    const T = FLY.tgt || (FLY.apr ? PLANE : { x: STRIP.x, z: N0 - 350 }),
       dx = T.x - m.position.x,
       dz = T.z - m.position.z,
       dist = Math.hypot(dx, dz);
-    let df = Math.atan2(dx, dz) - FLY.h;
+    // coming in: steer for the runway's middle line 80 m ahead, so that the plane is on it before it touches down
+    const ln = !FLY.tgt && FLY.apr && PLANE.z - m.position.z > 80;
+    let df = (ln ? Math.atan2(STRIP.x - m.position.x, 80) : Math.atan2(dx, dz)) - FLY.h;
     df = Math.atan2(Math.sin(df), Math.cos(df));
     {
-      const tr = (dist < 150 ? 4 : 1.3) * dt;
+      const tr = (dist < 150 && (FLY.tgt || FLY.apr) ? 4 : 1.3) * dt;
       FLY.h += Math.max(-tr, Math.min(tr, df));
     }
     FLY.sp = false;
-    FLY.alt = Math.max(1.5, Math.min(FLY.alt, dist * 0.12 + 1.5));
-    if (dist < 250 && FLY.alt > 8) FLY.alt -= dt * 8;
-    sp = dist < 90 ? Math.max(10, Math.min(30, dist * 0.5)) : SP0;
-    if (dist < (FLY.tgt ? 10 : 14)) {
+    if (FLY.tgt) {
+      FLY.alt = Math.max(1.5, Math.min(FLY.alt, dist * 0.12 + 1.5));
+      if (dist < 250 && FLY.alt > 8) FLY.alt -= dt * 8;
+    } else if (FLY.apr) {
+      // touches down 20 m into the runway and rolls to the plane's stand
+      const al = 0.7 + Math.max(0, N0 + 20 - m.position.z) * 0.13;
+      FLY.alt += Math.max(-dt * 14, Math.min(dt * 6, al - FLY.alt));
+    }
+    sp = (FLY.tgt || FLY.apr) && dist < 90 ? Math.max(10, Math.min(30, dist * 0.5)) : SP0;
+    if (FLY.tgt ? dist < 10 : FLY.apr && dist < 14) {
       FLY.tgt ? landRoad() : landFlight();
       return;
     }
@@ -967,6 +1059,8 @@ function flyFxShow(on) {
   for (const o of [FSH, FSKY, FWS]) if (o) o.visible = on;
   if (FCL) for (const c of FCL) c.visible = on;
   ftShow(on);
+  pkShow(on);
+  if (!on) fcHide();
 }
 function flyFxOff() {
   if (!FSH) {
@@ -987,6 +1081,7 @@ function flyFxOff() {
     scene.background.setHex(hz);
   }
   FSKY.position.copy(cam.position);
+  sunPut(); // (25d)
   // the white band is stretched twice as high on foot / in the car: tall things (signs, poles, trees) that come out of
   // the fog at ~100 m stand in front of the white haze, not as pale ghosts against the blue sky
   FSKY.scale.set(cam.far * 0.45, cam.far * 0.9, cam.far * 0.45); // (inside the far plane)
@@ -1023,6 +1118,9 @@ function cloudsGround() {
     pz = pl.position.z,
     first = CLG !== 1;
   cloudMode(1);
+  // in a room they were drawn behind its ceiling: ~20 draw calls and new buffers at each turn of the camera
+  for (const c of FCL) c.visible = !INSIDE;
+  if (INSIDE && !first) return;
   for (const c of FCL) {
     const w = c.userData.wp || (c.userData.wp = new THREE.Vector3(1e9, 0, 0)),
       dx = w.x - px,
@@ -1041,6 +1139,8 @@ function cloudsGround() {
 function flyFx() {
   impUpd();
   ftUpd();
+  fcUpd();
+  pkUpd();
   if (!FSH) flyFxInit();
   // the haze colour follows the time of day and rain (25d-time-and-rain.js) in flight too
   {
@@ -1091,6 +1191,7 @@ function flyFx() {
     FSH.visible = alt > 0.8;
   }
   FSKY.position.copy(cam.position);
+  sunPut(); // (25d)
   FSKY.scale.setScalar(cam.far * 0.9);
   // clouds that fell far behind jump to a spot ahead
   for (const c of FCL) {
@@ -1208,8 +1309,9 @@ function homeBtn() {
 function goHome() {
   if (!FLYING || FLY.home) return;
   FLY.tgt = null;
+  FLY.apr = 0;
   FLY.home = true;
-  say("Flying home to land at the workshop");
+  say("Flying home to land on the runway behind the workshop");
 }
 function landFlight() {
   FLY.home = false;

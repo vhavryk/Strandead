@@ -65,7 +65,7 @@ function podHit() {
 function podBreak(p) {
   POD.freed[p.key] = 1;
   const pm = NPODM.get(p.key);
-  if (pm) pm.gl.visible = pm.hm.visible = pm.rod.visible = false;
+  if (pm) podOpen(pm);
   sparks(p.x, 1.6, p.z, 0xffffff, 16);
   // the person inside steps out (a new free figure on the same spot)
   const ks = SMODELS.filter((k) => kmodels[k]);
@@ -73,7 +73,12 @@ function podBreak(p) {
     try {
       const m = hum(ks[p.key % ks.length], 1.7, "idle", 1),
         arms = [];
-      m.position.set(p.x, H(p.x, p.z), p.z);
+      // beside the capsule, a step towards the middle of the nest
+      const ca = Math.cos(p.a),
+        sa = Math.sin(p.a),
+        mx = p.x - ca * 1.4 - sa * 2.1,
+        mz = p.z - sa * 1.4 + ca * 2.1;
+      m.position.set(mx, H(mx, mz), mz);
       if (m.userData.mx) m.userData.mx.stopAllAction();
       m.traverse((o) => {
         if (o.name == "arm-left" || o.name == "arm-right") arms.push([o, o.position.x >= 0 ? 1 : -1]);
@@ -243,6 +248,7 @@ function freedUpd(dt) {
     const q = FREED[i],
       p = q.m.position;
     q.t += dt;
+    if (!q.run && q.t > 59 && Math.hypot(p.x - px, p.z - pz) < 4) q.t = 59; // stays while the hero stands by him
     if (q.t < 60) {
       // jump and wave at the hero for a minute
       for (const [a, s] of q.arms) a.rotation.z = s * (2.5 + 0.5 * Math.sin(T * 11 + q.ph));
@@ -402,6 +408,17 @@ function walkersUpd(dt) {
           break;
         }
     if (q.hg > 0) continue;
+    if (d < 4) {
+      // the hero is beside him: he stops and looks at him (he used to walk off in the middle of the talk)
+      if (q.ac && !q.st) q.ac.paused = true;
+      q.st = 1;
+      q.m.rotation.y = Math.atan2(px - p.x, pz - p.z);
+      continue;
+    }
+    if (q.st) {
+      q.st = 0;
+      if (q.ac) q.ac.paused = false;
+    }
     q.ht -= dt;
     if (q.ht <= 0) {
       q.ht = 4 + R() * 6;

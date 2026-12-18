@@ -1,0 +1,94 @@
+# file | name in the plans | quarter turns so that its front looks south | size in metres (w, h or d) | triangles at most | colours taken from the hall (material: a cloth, b second cloth, o wood, k dark wood)
+Analog clock | clock | 3 | h .9
+Bathroom Sink | basin | 0 | w 1.15
+Bathroom Toilet Paper | roll | 0 | w .35
+Bins | bins | 0 | h 1.2
+Book Stack | obooks | 0 | w .42 | 260
+Briefcase | case | 3 | h .6 | 500
+CCTV Camera | cctv | 0 | h .55 | 500
+Cabinet | cabinet | 0 | h 1.35
+Cardboard Box | box1 | 0 | h .8
+Cardboard Boxes-pMdXdrUHvX | box2 | 0 | h .95
+Cardboard Boxes | boxes | 0 | h 2
+Ceiling Fan | fan | 0 | d 2.8
+Ceiling Light | pend | 0 | h 2.2
+Light Cube | pendcube | 0 | h 2.1
+Light Icosahedron | pendico | 0 | h 2.1 | 700
+Chair-1MFMOaz3zqe | beanbag | 0 | w 1.6 | 700 | Bean_Bag=a
+Chair | execchair | 0 | h 1.85 | 900
+Coat rack | coat | 0 | h 2.6 | 500
+Coffee Table | coffeetable | 0 | w 2
+Coffee cup | paperCup | 0 | h .24
+Computer | pc | 0 | w 1.35 | 900
+Couch Medium | couch | 0 | w 3.3 |  | Couch_Blue=a
+Couch Small-ZOPP3KzNIk | couch1 | 0 | w 2.05 |  | Couch_Blue=a
+Couch Small | armchair | 0 | w 1.7 | 400 | Couch_BeigeDark=b Couch_Beige=b
+Couch | Wide | widecouch | 2 | w 3.8 | 500 | mat16=a mat17=b
+Curtains Double | curtain | 0 | h 3.4 | 400 | Couch_Blue=a
+Dartboard | dartboard | 3 | h .95
+Desk-7ban171PzCS | desk1 | 0 | w 2.3 |  | _5_Drawer_1=o
+Desk-V86Go2rlnq | desk2 | 0 | w 2.4 | 700
+Desk | desk3 | 0 | w 2.9
+Doorway Front | door1 | 0 | h 3.2 |  | metalDark=a glass=!cfeaff
+Doorway | door2 | 0 | h 3.2 |  | wood=o
+Dual Monitors on sit-stand arm | dual | 2 | w 1.35 | 600
+File Cabinet | file | 3 | h 1.9 | 600
+Fire Exit Sign | exit | 3 | d 1.6
+Fire Extinguisher | ext | 0 | h .95 | 500
+Houseplant-VtJh4Irl4w | snake | 0 | h 1.8 |  |
+Houseplant-bfLOqIV5uP | monstera | 0 | w 1.7
+Houseplant-e9oRt-Ct6js | banana | 0 | h 1.5
+Houseplant | cactus | 0 | h .5
+Potted Plant | fern | 0 | h .6
+Plant - White Pot | aloe | 0 | h .8 | 700
+Keyboard-fOy2zvPJAj- | keys | 0 | w .78 | 300
+Ladder | ladder | 0 | h 3.4
+Lamp | tripod | 0 | h 2.5
+Light Desk | desklamp | 0 | h .8
+Light Floor | floorlamp | 0 | h 2.6
+Light Switch | lswitch | 3 | h .34
+Magazine | magazine | 0 | w .3
+Medium Book Shelf | bookshelf | 0 | w 3.3 |  | WoodMediumBookShelf1=k WoodDoorRight1_MediumBookShelf1=k WoodDoorLeft1_MediumBookShelf1=k
+Message board | corkboard | 3 | d 2.6
+Monitor | imac | 3 | h .9
+Mouse | omouse | 0 | w .15
+Mug With Office Tool | pencils | 0 | h .34
+Mug | mug | 0 | h .2 | 250
+Night Stand | nightstand | 0 | h 1
+Notebook | notepad | 0 | w .32
+Office Chair | ochair | 0 | h 1.75 | 900 | Chair=a
+Office Phone | deskphone | 0 | w .42 | 1400
+Polaroids | polaroids | 3 | d 1.5
+Printer | printer | 0 | d 1.1
+Rubik's cube | rubik | 0 | w .14
+Rug Round | oround | 0 | w 3.6 |  | carpet=r carpetDarker=q
+Rug | orug | 0 | w 4.6
+Shelf Small | tvstand | 0 | w 2.4
+Shelf | stairshelf | 3 | h 2.9
+Skateboard | skate | 0 | w 1.35 | 400
+Small Stack of Paper | paper1 | 0 | w .36
+Various Stacks of Paper | paper2 | 0 | w .5
+Soda Can | can | 0 | h .18
+Soda | soda | 0 | h .32
+Sticky Notes | sticky | 0 | w .9
+Table Large Circular | roundtable | 0 | w 2.9 |  | Material=k
+Table tennis table | pingpong | 0 | w 3.9
+Table | otable | 0 | w 2.5 |  | mat20=o
+Tissue Box | tissue | 0 | d .34
+Toilet Paper stack | rolls | 0 | h .5
+Toilet | wc | 0 | h 1.35
+Towel Rack | towel | 0 | w 1.2
+Trash Bin | pedalbin | 1 | h .85
+Trashcan Small | wastebin | 0 | h .75
+Trashcan | roundbin | 0 | h 1
+Trophy | trophy | 1 | h .65
+Vending Machine | vending | 0 | h 3.1
+Wall Art 02 | art2 | 2 | h 1.8
+Wall Art 03 | art3 | 2 | h 1.8
+Wall Art 05 | art5 | 2 | h 1.8
+Wall Art 06-1U5roiXQZAM | art6 | 2 | h 1.8
+Wall Art 06 | art7 | 2 | h 1.8
+Water Cooler | cooler | 0 | h 2.2 | 900
+Whiteboard | whiteboard | 0 | w 3.4 |  | F44336=#8d949c
+Window Blinds | blinds | 0 | w 2.4
+clipboard | clipboard | 3 | h .5

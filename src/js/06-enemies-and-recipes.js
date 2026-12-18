@@ -33,11 +33,11 @@ const ORDER = [
     "burster",
     "spitter",
   ],
-  ETINT = { phantom: [0xbfd8ff, 0.92], burster: [0xff8a50, 1] };
+  ETINT = { phantom: [0xbfd8ff, 1], burster: [0xff8a50, 1] };
 function phA(f, a) {
   if (f.mt)
     for (const m of f.mt) {
-      m.transparent = true;
+      if (m.transparent !== a < 1) (m.transparent = a < 1), (m.needsUpdate = true);
       m.opacity = a;
     }
 }
@@ -128,7 +128,7 @@ function boom(x, z, col, K) {
       if (flat) m.rotation.x = -Math.PI / 2;
       else m.rotation.set(R() * 6, R() * 6, R() * 6);
       m.position.set(x, y0 + yy, z);
-      m.scale.setScalar(s0);
+      m.scale.setScalar(s0 * K);
       scene.add(m);
       s0 *= K;
       s1 *= K;
@@ -223,7 +223,7 @@ function boomUpd(dt) {
 const WAVES = [];
 function slam(f, R) { // R: a burster's blast wave of that radius (only shown: its damage is dealt at once)
   const p = f.m.position,
-    it = inInt(p.x, p.z),
+    it = f.type ? false : inInt(p.x, p.z), // (the aliens are always on the surface)
     y = (it ? UG : H(p.x, p.z)) + 0.15,
     mk = (c, o, w) => {
       const m = new THREE.Mesh(
@@ -287,7 +287,7 @@ function waveUpd(dt) {
     w.b.material.opacity = 0.55 * fd;
     w.c.material.opacity = 0.55 * fd * (1 - k * 0.5);
     w.d.material.opacity = 0.4 * fd * (1 - k * 0.5);
-    if (!w.hit && inInt(pl.position.x, pl.position.z) == w.it) {
+    if (!w.hit && pIn(pl.position.x, pl.position.z) == w.it) {
       const d = Math.hypot(pl.position.x - w.x, pl.position.z - w.z);
       if (Math.abs(d - r) < 1.2 * SC || (d < r && k < 1 && w.t < 0.12)) {
         w.hit = true;
@@ -307,12 +307,12 @@ function deathBoom(f) {
   const p = f.m.position,
     t = f.type || "crawler",
     c = EBC[t] || 0xffa21c;
-  boom(p.x, p.z, c, 0.5);
+  boom(p.x, p.z, c, 0.25); // (0.5 hid the enemies next to it: a ball 4 m in radius)
   if (
     !INF &&
     !DRIVE &&
     Math.hypot(pl.position.x - p.x, pl.position.z - p.z) < 3.3 &&
-    inInt(p.x, p.z) == inInt(pl.position.x, pl.position.z)
+    heroOut()
   ) {
     DIEBY = t;
     DIET = T;
@@ -443,7 +443,7 @@ function thrUpd() {
         ez = f.m.position.z - pz,
         d = Math.hypot(ex, ez);
       if (d > 15 || d < 0.5) continue;
-      if (inInt(f.m.position.x, f.m.position.z) != inInt(px, pz)) continue;
+      if (!heroOut()) break;
       const fw = -ex * sn - ez * c,
         rt = ex * c - ez * sn,
         a = Math.atan2(rt, fw);
@@ -476,7 +476,7 @@ function shUI() {
       sv +
       " center/100% 100% no-repeat;mask:" +
       sv +
-      " center/100% 100% no-repeat;background:linear-gradient(#6cc4ff,#2f86e0)}#bar.sh #hp{display:none!important}#bar.blk{animation:shb .28s ease-out}@keyframes shb{0%{transform:scale(1)}40%{transform:scale(1.28)}100%{transform:scale(1)}}#shd{position:absolute;left:9px;top:8px;width:40px;height:34px;display:none;align-items:center;justify-content:center;pointer-events:none;font:800 16px sans-serif;color:#fff;text-shadow:0 0 3px #000,0 0 3px #000}";
+      " center/100% 100% no-repeat;background:linear-gradient(#6cc4ff,#2f86e0)}#bar.sh #hp{display:none!important}#bar.blk{animation:shb .28s ease-out}@keyframes shb{0%{transform:scale(1)}40%{transform:scale(1.28)}100%{transform:scale(1)}}#shd{position:absolute;left:9px;top:8px;width:40px;height:34px;display:none;align-items:center;justify-content:center;pointer-events:none;font:800 var(--tb) sans-serif;color:#fff;text-shadow:0 0 3px #000,0 0 3px #000}";
     document.head.appendChild(st);
   }
   const bar = document.getElementById("bar");
@@ -614,7 +614,7 @@ function behindUpd(dt) {
     pz = pl.position.z,
     fx = -Math.sin(yaw),
     fz = -Math.cos(yaw),
-    it = inInt(px, pz);
+    it = !heroOut();
   let n = 0,
     nd = 99;
   if (!FLYING)
@@ -623,7 +623,7 @@ function behindUpd(dt) {
       const dx = f.m.position.x - px,
         dz = f.m.position.z - pz,
         d = Math.hypot(dx, dz);
-      if (d > 40 || d < 0.01 || inInt(f.m.position.x, f.m.position.z) != it) continue; // warn about enemies behind within 40 m
+      if (d > 40 || d < 0.01 || it) continue; // warn about enemies behind within 40 m
       if ((dx * fx + dz * fz) / d < -0.5) {
         n++;
         if (d < nd) nd = d;
@@ -683,7 +683,7 @@ function combatUpd(dt) {
   }
   riverGuard();
   refTool();
-  if (GUN.cur == "rifle" && (keys.Space || HELD) && cd <= 0 && !dlgOpen && !DRIVE) shoot();
+  if (GUN.cur == "rifle" && (keys.Space || HELD) && HOLDF && cd <= 0 && !dlgOpen && !DRIVE) shoot();
   // no crosshair with the tools: chainsaw, rock harvester, axe, crystal collector
   const toolOut = GUN.cur == "saw" || GUN.cur == "harv" || GUN.cur == "magnet" || (GUN.cur == "melee" && TOOLX.axe && TOOLX.axe.visible);
   $("dot").style.display = DRIVE || FLYING || toolOut ? "none" : "block";
@@ -741,7 +741,7 @@ function combatUpd(dt) {
     const dx = px - f.m.position.x,
       dz = pz - f.m.position.z,
       d = Math.hypot(dx, dz);
-    if (f.cd <= 0 && d > 3 && d < (f.boss ? 90 : 18) && inInt(f.m.position.x, f.m.position.z) == inInt(px, pz)) {
+    if (f.cd <= 0 && d > 3 && d < (f.boss ? 90 : 18) && heroOut()) {
       f.cd = 2.6;
       f.n3 = (f.n3 || 0) + 1;
       for (const o of f.n3 % 3 == 0 ? [-0.35, 0, 0.35] : [0]) {
@@ -767,7 +767,7 @@ function combatUpd(dt) {
     }
     if (
       Math.hypot(p.m.position.x - px, p.m.position.z - pz) < (p.bs ? 4.5 : 0.9) &&
-      inInt(p.m.position.x, p.m.position.z) == inInt(px, pz)
+      heroOut()
     ) {
       DIEBY = "spitter";
       DIET = T;

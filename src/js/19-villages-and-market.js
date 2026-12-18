@@ -25,9 +25,15 @@ function buildVillage(g, i, j, ax) {
       (() => {
         const o = PF.lamp();
         o.position.set(ax == "z" ? z : x, 0, ax == "z" ? x : z);
+        o.rotation.y = (ax == "z" ? Math.PI / 2 : 0) + (z > 0 ? 0 : Math.PI); // the head is over the street
         g.add(o);
         ob(g, o.position.x, o.position.z, 0.35, g.userData.id); // cars and the hero bump into it
       })();
+}
+// a lattice park joins the places (vil: the road may come near it, see latCell)
+function parkPush(P) {
+  POIS.push({ id: P[0], x: P[1], z: P[2], r: 58, vil: 1, vg: 1, build: (g) => buildPark(g, P[0], P[3], P[4]) });
+  cleanArea(P[1], P[2], 84);
 }
 function villageEnsure2(px, pz) {
   const a0 = Math.round((px - 496) / 992),
@@ -42,6 +48,10 @@ function villageEnsure2(px, pz) {
       const x = 992 * a + 496,
         z = 992 * b + 496;
       if (Math.abs(x) < 400 && Math.abs(z) < 400) continue;
+      if (parkNode(x, z)) {
+        parkPush(parkNode(x, z));
+        continue;
+      }
       if (POIS.some((p) => !p.vg && Math.hypot(p.x - x, p.z - z) < 170)) continue;
       POIS.push({
         id: "vil2_" + (a < 0 ? "m" + -a : a) + "_" + (b < 0 ? "m" + -b : b),
@@ -70,6 +80,10 @@ function villageEnsure(px, pz) {
       const x = 992 * a,
         z = 992 * b;
       if (Math.abs(x) < 400 && Math.abs(z) < 400) continue;
+      if (parkNode(x, z)) {
+        parkPush(parkNode(x, z));
+        continue;
+      }
       if (POIS.some((p) => !p.vg && Math.hypot(p.x - x, p.z - z) < 170)) continue;
       POIS.push({
         id: "vil_" + (a < 0 ? "m" + -a : a) + "_" + (b < 0 ? "m" + -b : b),
@@ -131,10 +145,13 @@ function buildMarket(g0) {
   if (!shell) A(g, Bx(W, HT, D), 0xe9e4d6, 0, HT / 2, 0);
   A(g, Bx(W + 1, 0.8, D + 1), 0x2f6f4a, 0, HT + 0.4, 0);
   // walls on three sides; the whole front (entrance) wall is the entrance zone, so it has no obstacles
-  for (let x = -W / 2; x <= W / 2; x += 4) O(x, -D / 2, 2.4);
-  for (let z = -D / 2 + 4; z <= D / 2; z += 4) {
-    O(-W / 2, z, 2.4);
-    O(W / 2, z, 2.4);
+  // (the circles lie inside the walls: on their line they stopped a car 2.4-3.7 m before the building)
+  const WI = W / 2 - 2.6,
+    DI = D / 2 - 2.6;
+  for (let x = -WI; x <= WI + 0.1; x += WI / 4) O(x, -DI, 2.4);
+  for (let z = -DI + 3.5; z <= DI + 0.1; z += 3.2) {
+    O(-WI, z, 2.4);
+    O(WI, z, 2.4);
   }
   A(g, Bx(12, 0.5, 3), 0xd1292f, 0, 4.3, D / 2 + 1.4);
   const sg = new THREE.Mesh(
@@ -176,6 +193,7 @@ function buildMarket(g0) {
       (() => {
         const o = PF.lamp();
         o.position.set(x, 0, D / 2 + 6);
+        o.rotation.y = Math.PI; // over the car park
         g.add(o);
         O(x, D / 2 + 6, 0.35); // mirrored like the other market obstacles
       })();
@@ -185,34 +203,116 @@ function buildMarket(g0) {
   t.out.userData.oy = 0;
 }
 const MKIN = [18, 12];
+// the things of the supermarket: Kenney's Mini Shop (tools/shop_pack.py -> ic-shop). [thing, x, z, turn, size, hue of the goods];
+// each group is one mesh with vertex colours. MKOB: collisions [x, z, r], they fit the things
+const MKPUT = [],
+  MKOB = [],
+  MKGEO = [];
+{
+  const H = Math.PI / 2,
+    S = 2.6;
+  // four double shelves of 5 pieces along z, with a shelf across at each end
+  [-12, -4, 4, 12].forEach((x, r) => {
+    const L = [];
+    for (let k = 0; k < 5; k++)
+      L.push([(k + r) % 2 ? "shelf-bags" : "shelf-boxes", x, 1 + (k - 2) * 0.8 * S, H, S, ((r * 3 + k * 2) % 8) / 8]);
+    L.push(["shelf-end", x, 1 - 5.2 - 0.4 * S, Math.PI, S, r / 4], ["shelf-end", x, 1 + 5.2 + 0.4 * S, 0, S, r / 4 + 0.4]);
+    MKPUT.push(L);
+    for (let z = -4.7; z <= 6.8; z += 1.14) MKOB.push([x, z, 0.75]);
+  });
+  // the west wall: fridges; chest freezers between the shelves
+  const W = [];
+  for (let k = 0; k < 6; k++) {
+    const z = -5 + k * 2.7;
+    W.push(["freezers-standing", -16.45, z, H, 2.7]);
+    for (const t of [-0.9, 0, 0.9]) MKOB.push([-17.1, z + t, 0.55]);
+  }
+  for (const x of [-8, 8])
+    for (let k = 0; k < 3; k++) {
+      const z = -1.1 + k * 2.1;
+      W.push(["freezer", x, z, H, S]);
+      for (const t of [-0.6, 0.45]) MKOB.push([x, z + t, 0.62]);
+    }
+  MKPUT.push(W);
+  // the checkouts, the belt along the way out
+  const C = [];
+  for (const x of [-14.4, -11, -5, 5, 11]) {
+    const sf = x > 0;
+    C.push([sf ? "cash-register-self" : "cash-register", x, -8.6, sf ? Math.PI : H, 2.5]);
+    for (const t of [-0.55, 0.55]) MKOB.push(sf ? [x + t, -8.6, 0.6] : [x, -8.6 + t, 0.7]);
+  }
+  for (let k = 0; k < 5; k++) {
+    C.push(["shopping-cart", 16.6, -9.2 + k * 0.75, 0, 2.4]);
+    MKOB.push([16.6, -9.2 + k * 0.75, 0.42]);
+  }
+  for (let k = 0; k < 3; k++) C.push(["shopping-basket", 14.6 - k * 0.15, -8.6 + k * 0.1, k * 0.3, 2.4, 0, k * 0.16]);
+  MKOB.push([14.5, -8.5, 0.35]);
+  // the east wall: fruit, bread, flowers
+  for (let k = 0; k < 3; k++) {
+    C.push(["display-fruit", 16.6, -3.6 + k * 1.9, k, 2.5]);
+    MKOB.push([16.6, -3.6 + k * 1.9, 0.7]);
+    C.push(["display-bread", 16.7, 2.4 + k * 1.95, -H, S]);
+    for (const t of [-0.45, 0.45]) MKOB.push([16.8, 2.4 + k * 1.95 + t, 0.6]);
+  }
+  C.push(["display-flowers", 15.9, 9.9, -H, 2.2]);
+  MKOB.push([15.9, 9.9, 1.2]);
+  // the south wall: clothes, the bottle machine, cans, sweets
+  C.push(
+    ["clothing-rack", -14.4, 10.6, 0, S], ["clothing-rack", -11.8, 10.6, Math.PI, S], ["mannequin", -10, 10.7, Math.PI, 2.3],
+    ["clothing-table", -5.6, 10.6, Math.PI, S], ["bottle-return", -2.6, 11, Math.PI, 2.3], ["display-cans", 0, 10.5, 0, S],
+    ["gacha-machine", 2.4, 11, Math.PI, 2.2], ["gacha-machine", 3.6, 11, Math.PI, 2.2], ["hand-truck", 11, 10.6, 2.6, 2.4],
+  );
+  MKOB.push([-15, 10.6, 0.55], [-13.9, 10.6, 0.55], [-12.4, 10.6, 0.55], [-11.2, 10.6, 0.55], [-10, 10.7, 0.45], [-6.1, 10.6, 0.65],
+    [-5.1, 10.6, 0.65], [-2.6, 11, 0.5], [0, 10.5, 0.95], [2.4, 11, 0.45], [3.6, 11, 0.45], [11, 10.6, 0.6]);
+  MKPUT.push(C);
+}
+function shopFill(g) {
+  for (const o of MKOB) ob(g, o[0], o[1], o[2], "marketin");
+  if (!kmodels["ic-shop"]) return;
+  if (!MKGEO.length) {
+    const src = {};
+    kmodels["ic-shop"].traverse((o) => o.isMesh && (src[o.name] = o.geometry));
+    for (const L of MKPUT) MKGEO.push(shopGeo(src, L));
+  }
+  for (const q of MKGEO) g.add(new THREE.Mesh(q, RACKM)); // (flat shaded, vertex colours)
+}
+function shopGeo(src, L) {
+  const P = [],
+    C = [],
+    I = [],
+    c = new THREE.Color(),
+    hsl = {};
+  for (const [n, x, z, ry, S, hue, y] of L)
+    for (const gd of [0, 1]) {
+      const q = src[n + (gd ? "_g" : "")];
+      if (!q) continue;
+      const p = q.attributes.position,
+        k = q.attributes.color.array,
+        b = P.length / 3,
+        cs = Math.cos(ry) * S,
+        sn = Math.sin(ry) * S;
+      for (let i = 0; i < p.count; i++) {
+        const a = p.getX(i),
+          d = p.getZ(i);
+        P.push(x + a * cs + d * sn, 0.05 + (y || 0) + p.getY(i) * S, z - a * sn + d * cs);
+        c.setRGB(k[i * 4] / 255, k[i * 4 + 1] / 255, k[i * 4 + 2] / 255);
+        if (gd && hue) {
+          c.getHSL(hsl);
+          if (hsl.s > 0.3) c.setHSL((hsl.h + hue) % 1, hsl.s, hsl.l);
+        }
+        C.push(c.r, c.g, c.b);
+      }
+      for (const i of q.index.array) I.push(b + i);
+    }
+  const r = new THREE.BufferGeometry();
+  r.setAttribute("position", new THREE.Float32BufferAttribute(P, 3));
+  r.setAttribute("color", new THREE.Float32BufferAttribute(C, 3));
+  r.setIndex(I);
+  return r;
+}
 function buildMarketIn(g) {
   hallN(g, "marketin", MKIN[0], MKIN[1]);
-  const O = (x, z, r) => ob(g, x, z, r, "marketin"),
-    cols = [0xd1292f, 0x4a90d8, 0xf2c230, 0x4aa04a, 0xff8a3a];
-  for (const x of [-12, -4, 4, 12]) {
-    A(g, Bx(2.2, 3, 13), 0x8a909b, x, 1.6, 0);
-    for (let k = 0; k < 6; k++)
-      for (const y of [1, 2.2])
-        A(
-          g,
-          Bx(1.8, 0.9, 1.6),
-          cols[(k + (x > 0 ? 1 : 0) + (y > 1 ? 2 : 0)) % 5],
-          x,
-          y + 0.5,
-          -5.2 + k * 2.1,
-        );
-    for (let z = -6; z <= 6; z += 4) O(x, z, 1.7);
-  }
-  for (const x of [-14, 0, 14]) {
-    A(g, Bx(3, 1, 1.2), 0x4a4f58, x, 0.5, -9.2);
-    A(g, Bx(3.2, 0.1, 1.4), 0x2a2d33, x, 1.02, -9.2);
-  }
-  for (const z of [-8, -3, 2, 7]) {
-    A(g, Bx(1.2, 1.4, 2.6), 0xdfe9ff, -17.2, 0.7, z);
-    A(g, Bx(1.1, 0.1, 2.4), 0x8ad0ff, -17.2, 1.45, z, 0x205070);
-    O(-17.2, z, 1.5);
-  }
-  A(g, Bx(8, 1.6, 0.3), 0xd1292f, 0, 5.4, 11.6, 0x801010);
+  shopFill(g);
   [
     [-8, 9],
     [8, 9],
@@ -380,16 +480,14 @@ const POIS = [
   { id: "marketin", x: 2000, z: -300, r: 34, vil: 1, build: buildMarketIn },
   ...PARKS.map((p, i) => ({ id: p[0], x: p[1], z: p[2], r: 58, build: (g) => buildPark(g, p[0], p[3], i) })),
   { id: "plane", x: PLANE.x, z: PLANE.z, r: 14, build: buildPlane },
+  { id: "runway", x: STRIP.x, z: STRIP.z, r: 12, fr: 105, build: buildStrip },
   { id: "ship", x: SHIP.x, z: SHIP.z, r: 46, build: buildShip },
   { id: "lisne", x: LISNE.x, z: LISNE.z, r: 120, vil: 1, build: buildLisne },
   { id: "base", x: -400, z: -5040, r: 60, build: buildBase },
   { id: "hq", x: -385, z: -5070, r: 20, build: (g) => buildExt(g, "hq") },
   { id: "hqin", x: -400, z: -5200, r: 30, build: buildBaseIn },
   { id: "housein", x: 3000, z: 3000, r: 24, build: buildHouseIn },
-  { id: "farm1", x: -330, z: -300, r: 28, build: (g) => buildFarm(g, "farm1") },
-  { id: "farm2", x: 150, z: -260, r: 28, build: (g) => buildFarm(g, "farm2") },
-  { id: "farm3", x: -100, z: 300, r: 24, build: (g) => buildFarm(g, "farm3") },
-  { id: "farm4", x: 560, z: -250, r: 24, build: (g) => buildFarm(g, "farm4") },
+  ...WFP.map(([id, x, z]) => ({ id, x, z, r: 10, wt: 1, build: (g) => buildFarm(g, id) })),
   { id: "tower", x: -180, z: -210, r: 14, build: buildTower },
   { id: "cryo", x: -1000, z: 0, r: 26, build: (g) => buildExt(g, "cryo") },
   { id: "cryoin", x: -1000, z: -70, r: 30, build: buildCryoIn },
@@ -456,6 +554,7 @@ var NESTS = [
     NESTS.push({ id, x, z, alive: true, hatched: false, core: null, boss: null, bm: null, bt: 0 });
     POIS.push({ id, x, z, r: 60, build: (g) => buildNest(g, id) });
   }
+  PKR.on = 1; // all places are known: the parks can be laid out (parkNode, 17b)
 })();
 function buildNest(g, id) {
   const n = NESTS.find((q) => q.id == id);
@@ -529,6 +628,20 @@ function foeNear(r) {
   return false;
 }
 function cloakHide() {
+  // pressed while hidden: a pause, the seconds left wait in inv.clp (saved with the game); pressed again: on with them
+  if (CLK > 0) {
+    inv.clp = CLK;
+    CLK = 0;
+    say("Cloak paused: " + Math.ceil(inv.clp) + " s left");
+    ui();
+    return;
+  }
+  if (inv.clp > 0 && !INSIDE && !DRIVE && !FLYING) {
+    CLK = inv.clp;
+    inv.clp = 0;
+    ui();
+    return;
+  }
   if (gear.cloak > 0 && CLK <= 0 && !INSIDE && !DRIVE && !FLYING) {
     gear.cloak--;
     CLK = 45;
@@ -542,8 +655,8 @@ function cloakUpd(dt) {
   }
   const b = document.getElementById("hd");
   if (b) {
-    b.style.display = (gear.cloak > 0 || CLK > 0) && !INSIDE && !DRIVE && !FLYING ? "block" : "none";
-    const t = CLK > 0 ? "" + Math.ceil(CLK) : "Hide x" + (gear.cloak || 0);
+    b.style.display = (gear.cloak > 0 || CLK > 0 || inv.clp > 0) && !INSIDE && !DRIVE && !FLYING ? "block" : "none";
+    const t = CLK > 0 ? "Stop" : inv.clp > 0 ? "Hide" : "Hide x" + (gear.cloak || 0);
     if (b._t !== t) {
       b._t = t;
       b.textContent = t;
@@ -557,7 +670,7 @@ function crBanner(t) {
     e = document.createElement("div");
     e.id = "crt";
     e.style.cssText =
-      "position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 6px);transform:translateX(-50%);z-index:7;background:rgba(150,20,30,.88);color:#fff;font:700 20px sans-serif;padding:6px 16px;border-radius:12px;display:none;pointer-events:none;white-space:nowrap;text-align:center";
+      "position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 6px);transform:translateX(-50%);z-index:7;background:rgba(150,20,30,.88);color:#fff;font:700 var(--th) sans-serif;padding:6px 16px;border-radius:12px;display:none;pointer-events:none;white-space:nowrap;text-align:center";
     document.body.appendChild(e);
   }
   if (t) {
@@ -683,7 +796,10 @@ function nestUpd(dt) {
   for (const n of NESTS) {
     if (n.core) {
       n.core.visible = n.alive && !n.hatched;
-      if (n.core.visible) n.core.scale.setScalar(1 + 0.06 * Math.sin(T * 3));
+      if (n.core.visible) {
+        n.core.scale.setScalar(1 + 0.04 * Math.sin(T * 3));
+        eyeUpd(n.core, dt);
+      }
     }
     if (n.bm) {
       n.bt -= dt;
@@ -794,10 +910,9 @@ function zoneUpd(dt) {
       dz = Z - m.position.z,
       dd = Math.max(0.01, Math.hypot(dx, dz)),
       st = Math.min(dd, 30 * dt);
-    m.position.x += (dx / dd) * st;
-    m.position.z += (dz / dd) * st;
-    m.position.y = 7 + (30 - 7) * Math.min(1, dd / 300);
-    m.rotation.y = Math.atan2(dx, dz);
+    drGo(m, X, Z, st, dt);
+    m.position.y = Math.max(m.userData.over ? 18 : 0, 7 + (30 - 7) * Math.min(1, dd / 300));
+    drTurn(m, dt, 0);
     drBanner("DRONE INBOUND: " + Math.ceil(dd / 30) + " s");
     if (dd < 14) {
       ZN.ph = 1;
@@ -806,7 +921,7 @@ function zoneUpd(dt) {
     return;
   }
   ZN.t += dt;
-  drView(m, ZN.t, dt); // in front of the hero, always in view
+  drView(m, ZN.t, dt, ZN.fire < DRS || ZN.fire > 10 - DRS); // in front of the hero, always in view
   ZN.fire -= dt;
   drBanner("DRONE LASER IN " + Math.max(0, Math.ceil(ZN.fire)) + " s");
   if (ZN.fire <= LZ.CHARGE && ZN.fire > 0) lzAim(m, 1 - ZN.fire / LZ.CHARGE);
@@ -875,7 +990,7 @@ function rvUpd(dt) {
   }
   const m = RV.m;
   if (!hid && !FLYING) {
-    drView(m, RV.life, dt); // in front of the hero, always in view
+    drView(m, RV.life, dt, RV.f > 2 - DRS || RV.f < -8 + DRS); // in front of the hero, always in view
     RV.f += dt;
     if (RV.f >= 2 - LZ.CHARGE && RV.f < 2) lzAim(m, (RV.f - (2 - LZ.CHARGE)) / LZ.CHARGE);
     if (RV.f >= 2) {
@@ -895,6 +1010,7 @@ function rvUpd(dt) {
 }
 function nearPoi(x, z) {
   for (const p of POIS) if (Math.hypot(x - p.x, z - p.z) < p.r) return true;
+  if (onStrip(x, z, 3)) return true;
   if (onRoad(x, z) || riverDist(x, z) < RHW + 8) return true;
   return false;
 }

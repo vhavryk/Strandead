@@ -45,85 +45,138 @@ const PF = {
     A(o, new THREE.OctahedronGeometry(0.7, 0), 0x55e0f0, 0, 1.2, 0, 0x1a8a9a).scale.y = 1.9;
     return o;
   },
-  bush() {
+  bush: () => kitObj("ic-bush"),
+  // models (tools/park_pack.py): the bench looks to +z; the gazebo is open at the side -x +z
+  bench: () => kitObj("ic-bench"),
+  sandbox: () => kitObj("ic-sandbox"),
+  fountain: () => kitObj("ic-fountain"),
+  gazebo: () => kitObj("ic-gazebo"),
+  // a street lamp of Kenney's City Kit Roads, 6 m: one head over the road (it looks to -z), or two heads (two = 1)
+  lamp(two) {
     const o = G();
-    A(o, Ic(0.9), 0x3b9d5a, 0, 0.6, 0).scale.y = 0.8;
-    return o;
-  },
-  bench() {
-    const o = G();
-    A(o, Bx(2, 0.15, 0.7), 0x9a6b44, 0, 0.55, 0);
-    A(o, Bx(2, 0.7, 0.12), 0x9a6b44, 0, 0.95, -0.3);
-    for (const s of [-1, 1]) A(o, Bx(0.15, 0.5, 0.6), 0x44445a, s * 0.85, 0.25, 0);
-    return o;
-  },
-  lamp() {
-    const o = G();
+    o.userData.two = two;
     // street lamps are hidden in the plane
     LAMPS.push(o);
     o.visible = !FLYING;
-    A(o, Cy(0.2, 0.25, 0.3, 6), 0x44445a, 0, 0.15, 0);
-    A(o, Cy(0.08, 0.11, 5.6, 5), 0x44445a, 0, 2.8, 0); // a taller pole: 5.6 m
-    A(o, Bx(0.9, 0.08, 0.08), 0x44445a, 0.35, 5.55, 0);
-    A(o, Ic(0.32), 0xfff2a8, 0.75, 5.4, 0, 0xffd45a);
+    lampFill(o);
     return o;
   },
-  fountain() {
-    const o = G();
-    A(o, Cy(2.4, 2.6, 0.7, 8), 0xb8b8c8, 0, 0.35, 0);
-    A(o, Cy(2, 2, 0.3, 8), 0x5ec8ff, 0, 0.75, 0);
-    A(o, Cy(0.3, 0.4, 1.6, 6), 0xb8b8c8, 0, 1.2, 0);
-    A(o, Cy(1, 0.5, 0.35, 8), 0xb8b8c8, 0, 2, 0);
-    A(o, Cy(0.85, 0.85, 0.1, 8), 0x5ec8ff, 0, 2.2, 0);
-    return o;
-  },
-  flowers() {
-    const o = G();
-    A(o, Bx(2.4, 0.3, 2.4), 0x7a5238, 0, 0.15, 0);
-    const cs = [0xff5c8a, 0xffd23f, 0xffffff, 0xb06cff];
-    for (let i = 0; i < 8; i++) A(o, Ic(0.22), cs[i % 4], (R() - 0.5) * 1.8, 0.45, (R() - 0.5) * 1.8);
-    return o;
-  },
-  table() {
-    const o = G();
-    A(o, Bx(2.4, 0.12, 1.2), 0x9a6b44, 0, 1, 0);
-    for (const s of [-1, 1]) {
-      A(o, Bx(2.4, 0.1, 0.5), 0x9a6b44, 0, 0.55, s * 1);
-      for (const x of [-1, 1]) A(o, Bx(0.12, 1, 0.12), 0x6b4a3a, x * 1, 0.5, s * 0.4);
-    }
-    return o;
-  },
-  gazebo() {
-    const o = G();
-    A(o, Cy(3.2, 3.2, 0.2, 6), 0xe6d5b0, 0, 0.1, 0);
-    for (let i = 0; i < 6; i++) {
-      const a = (i * Math.PI) / 3;
-      A(o, Cy(0.12, 0.12, 2.6, 5), 0xf4efe2, Math.cos(a) * 2.8, 1.5, Math.sin(a) * 2.8);
-    }
-    A(o, Co(3.8, 1.6), 0xd1495b, 0, 3.6, 0);
-    return o;
-  },
-  pond() {
-    const o = G();
-    A(o, Cy(4, 4, 0.08, 10), 0x4fb9ee, 0, 0.04, 0);
-    for (let i = 0; i < 9; i++) {
-      const a = (i * Math.PI * 2) / 9;
-      A(o, Ic(0.5), 0x9a98ad, Math.cos(a) * 4.1, 0.25, Math.sin(a) * 4.1);
-    }
-    return o;
-  },
-  swing() {
-    const o = G();
-    for (const x of [-1.8, 1.8]) for (const z of [-0.6, 0.6]) A(o, Bx(0.12, 2.8, 0.12), 0xd1495b, x, 1.4, z);
-    A(o, Bx(3.8, 0.14, 0.14), 0xd1495b, 0, 2.8, 0);
-    for (const x of [-0.6, 0.6]) {
-      A(o, Bx(0.04, 1.9, 0.04), 0x44445a, x, 1.85, 0);
-      A(o, Bx(0.6, 0.08, 0.3), 0xffd23f, x, 0.9, 0);
-    }
-    return o;
-  },
+  flowers: () => kitObj("ic-flowerbed"),
+  table: () => kitObj("ic-table"),
+  pond: () => kitObj("ic-pond"),
+  swing: () => kitObj("ic-swing"),
 };
 var LAMPS = [];
+// a thing that is one model; those made before the models are loaded (the start park) are filled in later (KITW)
+const KITW = [];
+function kitObj(n) {
+  const o = G();
+  o.userData.kit = n;
+  if (!kitFill(o)) KITW.push(o);
+  return o;
+}
+let BUSHM = null;
+function bushMat() {
+  if (BUSHM) return BUSHM;
+  const t = new THREE.TextureLoader().load(BUSHTX); // (25o-bush-leaves.js)
+  t.flipY = false;
+  return (BUSHM = new THREE.MeshLambertMaterial({ map: t, alphaTest: 0.45, side: THREE.DoubleSide }));
+}
+function kitFill(o) {
+  if (!LMOK || !kmodels[o.userData.kit]) return false;
+  const c = kmodels[o.userData.kit].clone(true);
+  if (o.userData.kit == "ic-bush")
+    c.traverse((q) => {
+      if (q.isMesh) q.material = bushMat();
+    });
+  o.add(c);
+  return true;
+}
+// what stops the hero and cars at the bigger things of a park: circles [x, z, r] that follow the model
+const PKOB = {
+    bench: [[-0.8, 0, 0.45], [0, 0, 0.45], [0.8, 0, 0.45]],
+    table: [[0, 0, 1], [0.85, 0.85, 0.6], [0.85, -0.85, 0.6], [-0.85, 0.85, 0.6], [-0.85, -0.85, 0.6]],
+    // the legs at both ends and the two seats: one can walk between them
+    swing: [-1, 1].flatMap((s) => [...[-1.3, -0.65, 0, 0.65, 1.3].map((z) => [s * 2.2, z, 0.2]), [s * 0.8, 0, 0.3], [s * 1.35, 0, 0.3]]),
+    // the ring of stones: how far it reaches every 30 degrees
+    pond: [[0, 0, 2.9], ...[3.9, 4.4, 3.5, 3.3, 3.9, 4.6, 4.2, 3.4, 3, 3.4, 3.5, 3.4].map((d, i) => {
+      const a = ((i * 30 - 180) * Math.PI) / 180;
+      return [(d - 1.1) * Math.cos(a), (d - 1.1) * Math.sin(a), 1];
+    })],
+    fountain: [[0, 0, 2.4], [1.75, 0, 1.6], [-1.75, 0, 1.6], [0, 1.75, 1.6], [0, -1.75, 1.6]],
+    // the six posts and the railings between them; the opening has none, so the gazebo can be entered
+    gazebo: (() => {
+      const L = [],
+        c = [0, 1, 2, 3, 4, 5].map((i) => [2.68 * Math.cos((i * Math.PI) / 3), 2.68 * Math.sin((i * Math.PI) / 3)]);
+      c.forEach(([x, z], i) => {
+        const q = c[(i + 1) % 6];
+        L.push([x, z, 0.25]);
+        if (i != 2) for (const t of [0.2, 0.4, 0.6, 0.8]) L.push([x + (q[0] - x) * t, z + (q[1] - z) * t, 0.2]);
+      });
+      return L;
+    })(),
+  },
+  // the trees of the parks: the kinds that grow between the fields (17b-fields.js)
+  PKT = ["nat-g2", "nat-t84", "nat-y74", "nat-x1", "nat-y18", "nat-a0", "nat-t69", "nat-t48", "nat-t51", "nat-t85", "nat-y44", "nat-y34"];
+function parkObs(n, x, z, ry, r) {
+  const c = Math.cos(ry || 0),
+    s = Math.sin(ry || 0);
+  return (PKOB[n] || [[0, 0, r]]).map(([a, b, q]) => [x + a * c + b * s, z - a * s + b * c, q]);
+}
+// the turn of a gazebo at x, z with its opening to the middle of the park
+const parkFree = (x, z) =>
+  Math.abs(x) > 3 &&
+  Math.abs(z) > 3 &&
+  // pond, gazebo, sandbox, two tables, swing, four flower beds, benches
+  ![[-17, 15, 6], [17, 17, 6], [-9, -17, 3.5], [-17, -9, 3], [14, -17, 3], [19, -9, 3.6], [10, 10, 2.6], [-10, 10, 2.6], [10, -10, 2.6], [-10, -10, 2.6],
+    [9, 3.2, 2.3], [-9, -3.2, 2.3], [3.2, -10, 2.3], [-3.2, 10, 2.3], [16, -3.2, 2.3], [-16, 3.2, 2.3]].some(([a, b, r]) => Math.hypot(x - a, z - b) < r);
+const gazTurn = (x, z) => (Math.PI * 5) / 6 - Math.atan2(-z, -x);
+const LMG = {};
+var LMOK = 0; // the models are loaded (the start park is built before "kmodels" exists)
+// the model of a lamp: the pole with the kit's picture and the white glass under its head as a mesh of its own, which glows.
+// The start park is built before the models are there: lampFill is called again for its lamps after loading
+function lampFill(o) {
+  if (!LMOK || o.children.length) return;
+  const q = lampGeo(o.userData.two ? "rd-lamp2" : "rd-lamp");
+  if (q) o.add(new THREE.Mesh(q[0], q[1]), new THREE.Mesh(q[2], q[3]));
+}
+function lampGeo(n) {
+  const src = kmodels[n];
+  if (!src) return null;
+  if (!LMG[n]) {
+    const P = [[], []],
+      N = [[], []],
+      U = [];
+    let mt = null;
+    src.updateMatrixWorld(true);
+    src.traverse((q) => {
+      if (!q.isMesh) return;
+      mt = q.material;
+      const a = q.geometry.toNonIndexed().applyMatrix4(q.matrixWorld).attributes;
+      for (let i = 0; i < a.position.count; i += 3) {
+        // the glass: the faces that look down, high above the ground
+        const k = a.normal.getY(i) < -0.9 && a.position.getY(i) > 0.5 && Math.abs(a.position.getZ(i) + a.position.getZ(i + 1) + a.position.getZ(i + 2)) > 0.42 ? 1 : 0;
+        for (let e = i; e < i + 3; e++) {
+          P[k].push(a.position.getX(e), a.position.getY(e), a.position.getZ(e));
+          N[k].push(a.normal.getX(e), a.normal.getY(e), a.normal.getZ(e));
+          if (!k) U.push(a.uv.getX(e), a.uv.getY(e));
+        }
+      }
+    });
+    const mk = (k) => {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute("position", new THREE.Float32BufferAttribute(P[k], 3));
+      g.setAttribute("normal", new THREE.Float32BufferAttribute(N[k], 3));
+      if (!k) g.setAttribute("uv", new THREE.Float32BufferAttribute(U, 2));
+      g.scale(9, 9, 9);
+      return g;
+    };
+    mt = mt.clone();
+    mt.polygonOffset = false;
+    LMG[n] = [mk(0), mt, mk(1), LMG.b || (LMG.b = new THREE.MeshBasicMaterial({ color: 0xffe9a0 }))];
+  }
+  return LMG[n];
+}
 function lampsFly(fly) {
   for (let i = LAMPS.length - 1; i >= 0; i--) {
     const o = LAMPS[i];
@@ -137,18 +190,15 @@ function lampsFly(fly) {
 function mk2(t) {
   return t == "wood" ? PF[["pine", "oak", "birch"][Math.floor(R() * 3)]]() : PF[t]();
 }
-function put(n, x, z, ry, r) {
-  const o = PF[n]();
+function put(n, x, z, ry, r, v) {
+  const o = PF[n](v);
   o.position.set(x, 0, z);
   o.rotation.y = ry || 0;
   scene.add(o);
-  if (r) obstacles.push({ x, z, r, c: "p:" + n });
+  if (r) for (const [a, b, q] of parkObs(n, x, z, ry, r)) obstacles.push({ x: a, z: b, r: q, c: "p:" + n });
 }
 function park() {
-  const pad = (w, d, x, z, c) => A(scene, Bx(w, 0.06, d), c, x, 0.03, z);
-  pad(44, 4, 0, 0, 0xdccfa8);
-  pad(4, 44, 0, 0, 0xdccfa8);
-  A(scene, Cy(7, 7, 0.07, 16), 0xe8dcb8, 0, 0.035, 0);
+  A(scene, Cy(7, 7, 0.07, 16), 0xa49a80, 0, 0.035, 0);
   put("fountain", 0, 0, 0, 2.8);
   for (const [x, z] of [
     [9, 3.2],
@@ -169,15 +219,16 @@ function park() {
     [2.6, -18],
     [-2.6, 18],
   ])
-    put("lamp", x, z, 0, 0.4);
+    put("lamp", x, z, Math.abs(x) > Math.abs(z) ? 0 : Math.PI / 2, 0.4, 1);
   for (const [x, z] of [
     [10, 10],
     [-10, 10],
     [10, -10],
     [-10, -10],
   ])
-    put("flowers", x, z, 0, 0);
-  put("gazebo", 17, 17, 0, 3.2);
+    put("flowers", x, z, x + z, 1.35);
+  put("gazebo", 17, 17, gazTurn(17, 17), 3.2);
+  put("sandbox", -9, -17, 0.5, 2.2);
   put("pond", -17, 15, 0, 4.2);
   put("table", -17, -9, 0.4, 1.8);
   put("table", 14, -17, 0, 1.8);
@@ -186,6 +237,11 @@ function park() {
     const a = (i / 5) * 6.283 + 0.2,
       r = 24 + R() * 2;
     addNode("wood", Math.cos(a) * r, Math.sin(a) * r);
+    const nd = nodes[nodes.length - 1];
+    nd.kd = PKT[(i * 5) % 12];
+    nd.bs = 2;
+    nd.m.scale.setScalar(2);
+    obstacles[obstacles.length - 1].r = 0.84;
   }
   for (let i = 0; i < 14; i++) {
     const a = R() * 6.283,
@@ -193,12 +249,9 @@ function park() {
       x = Math.cos(a) * r,
       z = Math.sin(a) * r;
     if (
-      Math.abs(x) > 3 &&
-      Math.abs(z) > 3 &&
-      Math.hypot(x + 17, z - 15) > 6 &&
-      Math.hypot(x - 17, z - 17) > 5
+      parkFree(x, z)
     )
-      put("bush", x, z, 0, 0.7);
+      put("bush", x, z, a, 0.8);
   }
   addNode("stone", -22, 19);
   addNode("stone", -12, 19);
@@ -300,7 +353,7 @@ function obViz() {
         if (nl >= OBLB.length) {
           const e = document.createElement("div");
           e.style.cssText =
-            "position:fixed;z-index:7;pointer-events:none;font:600 16px system-ui;color:#fff;background:#000a;padding:1px 4px;border-radius:4px;transform:translate(-50%,-50%);white-space:nowrap";
+            "position:fixed;z-index:7;pointer-events:none;font:600 var(--tb) system-ui;color:#fff;background:#000a;padding:1px 4px;border-radius:4px;transform:translate(-50%,-50%);white-space:nowrap";
           document.body.appendChild(e);
           OBLB.push(e);
         }
@@ -347,6 +400,15 @@ function pIn(x, z) {
   return INSIDE === null ? inInt(x, z) : !!INSIDE;
 }
 // called ~1250 times a frame, nearly always for the hero's own spot (obI): the last answer is kept for the frame
+// the aliens live on the surface, never in a hall. A hall lies under the ground behind its building (the hospital's: 53-87 m
+// north of the road), so "in the hall" must be asked of the hero's INSIDE, not of the coordinates: aliens could not enter
+// that piece of ground, and whoever stood on it was neither chased nor hurt
+function heroOut() {
+  return !pIn(pl.position.x, pl.position.z);
+}
+function obHall(o) {
+  return o.I === undefined ? (o.I = inInt(o.x, o.z)) : o.I;
+}
 let IIX = NaN,
   IIZ = NaN,
   IIR = false,
@@ -419,6 +481,8 @@ function far(f) {
       d = 45 + R() * 35;
     x = pl.position.x + Math.cos(a) * d;
     z = pl.position.z + Math.sin(a) * d;
+    // not before the hero's eyes: ahead of him only from 68 m on, where the fog hides it
+    if (foes.length >= 5 && i < 10 && d < 68 && -Math.cos(a) * Math.sin(yaw) - Math.sin(a) * Math.cos(yaw) > 0.4) continue;
     if (!inWater(x, z) && !inInt(x, z) && !inCleared(x, z) && !inKZ(x, z)) {
       ok = true;
       break;
@@ -458,7 +522,8 @@ function segRect(ax, az, bx, bz, cx, cz, hx, hz) {
   return true;
 }
 // a way point round the first building in the way from (ax, az) to (bx, bz), or null if the way is free
-function fprWay(ax, az, bx, bz) {
+// m: how much further from the walls to stay (drones)
+function fprWay(ax, az, bx, bz, m = 0) {
   let best = null,
     bt = 1e9;
   for (const r of FPR) {
@@ -466,10 +531,10 @@ function fprWay(ax, az, bx, bz) {
     const cx = r.g.position.x + r.lx,
       cz = r.g.position.z + r.lz;
     if (Math.abs(cx - ax) > 60 || Math.abs(cz - az) > 60) continue;
-    if (!segRect(ax, az, bx, bz, cx, cz, r.hx, r.hz)) continue;
+    if (!segRect(ax, az, bx, bz, cx, cz, r.hx + m, r.hz + m)) continue;
     // corners, 2.5 m out
-    const ex = r.hx + 2.5,
-      ez = r.hz + 2.5;
+    const ex = r.hx + 2.5 + m,
+      ez = r.hz + 2.5 + m;
     for (const [sx, sz] of [
       [-1, -1],
       [1, -1],
@@ -478,7 +543,7 @@ function fprWay(ax, az, bx, bz) {
     ]) {
       const kx = cx + sx * ex,
         kz = cz + sz * ez;
-      if (segRect(ax, az, kx, kz, cx, cz, r.hx + 0.3, r.hz + 0.3)) continue; // can not reach this corner directly
+      if (segRect(ax, az, kx, kz, cx, cz, r.hx + 0.3 + m, r.hz + 0.3 + m)) continue; // can not reach this corner directly
       const c = Math.hypot(kx - ax, kz - az) + Math.hypot(bx - kx, bz - kz);
       if (c < bt) {
         bt = c;
@@ -510,6 +575,10 @@ park();
 const inv = { wood: 0, stone: 0, crystal: 0 },
   gear = { sword: 0, shield: 0 };
 const SHMAX = 20; // most shield hits you can carry
+// speeds, m/s: the hero on foot and with the energy drink; FOEK: how much faster all the aliens go than the spd in ET
+const HWALK = 9,
+  HRUN = 18,
+  FOEK = 1.5;
 const GUN = { pistol: 0, shotgun: 0, ammo: 0, rammo: 0, shells: 0, cur: "melee", key: 0, nt: -9 };
 const MAXHP = 200;
 let bleed = false,
@@ -607,6 +676,7 @@ function foeLod() {
       if ((dx * _fd.x + dz * _fd.z) / (d * fl) < cl) vis = false;
     }
     if (f.boss) vis = d2 < lim * lim * 4;
+    if (Math.abs(p.y - cam.position.y) > 100) vis = false; // the hero is in a room, 500 m below (not culled: skinned)
     f.sk.visible = vis;
     if (f.mx) {
       f.mx.hid = !vis;
@@ -945,6 +1015,7 @@ function wsShow() {
       kmix.length +
       "+" +
       kmixE.length,
+    "Auto fire: " + (AUTOF ? "on" : "OFF") + ", in hand " + GUN.cur + ", ammo rifle " + GUN.rammo + " shotgun " + GUN.shells + " pistol " + GUN.ammo + ", shots " + AFIRE.n + ", last held back: " + (AFIRE.why ? AFIRE.why + " " + (T - AFIRE.at).toFixed(1) + " s ago" : "never"),
     "Enemies: " +
       (() => {
         let vis = 0,
@@ -1443,7 +1514,7 @@ rec.forEach((r) => {
 (function () {
   const st = document.createElement("style");
   st.textContent =
-    ".cf{animation:cfp .45s}@keyframes cfp{0%{transform:scale(1)}30%{transform:scale(.92);filter:brightness(1.8)}100%{transform:scale(1);filter:none}}.cft{position:fixed;z-index:99999;width:280px;text-align:center;pointer-events:none;font:800 clamp(20px,3.6vh,28px) system-ui,sans-serif;color:#aaffb8;text-shadow:0 0 4px #000,0 0 2px #000;animation:cfu 1.4s ease-out forwards}@keyframes cfu{0%{opacity:0;transform:translateY(0)}15%{opacity:1}100%{opacity:0;transform:translateY(-42px)}}";
+    ".cf{animation:cfp .45s}@keyframes cfp{0%{transform:scale(1)}30%{transform:scale(.92);filter:brightness(1.8)}100%{transform:scale(1);filter:none}}.cft{position:fixed;z-index:99999;width:280px;text-align:center;pointer-events:none;font:800 var(--th) system-ui,sans-serif;color:#aaffb8;text-shadow:0 0 4px #000,0 0 2px #000;animation:cfu 1.4s ease-out forwards}@keyframes cfu{0%{opacity:0;transform:translateY(0)}15%{opacity:1}100%{opacity:0;transform:translateY(-42px)}}";
   document.head.appendChild(st);
 })();
 (function () {
@@ -1679,10 +1750,7 @@ rec.forEach((r) => {
       const bp = POIS.find((q) => q.id == "base"),
         bi = POIS.find((q) => q.id == "hqin");
       if (bp && bp.g) blkSync(bp.g);
-      if (bi && bi.g && bi.g.userData.crate) {
-        bi.g.remove(bi.g.userData.crate);
-        bi.g.userData.crate = null;
-      }
+      if (bi && bi.g) baseCrateOff(bi.g);
       // outside Bohdan's demolition shop in Diana, facing its door
       pl.position.set(-540, 0, 1928 + 18);
       INSIDE = false;
@@ -1827,7 +1895,8 @@ addEventListener("keydown", (e) => {
   if (e.code == "KeyC") $("cb").click();
 });
 addEventListener("keyup", (e) => (keys[e.code] = 0));
-let HELD = 0;
+let HELD = 0,
+  HOLDF = false; // this press began with a shot: the rifle goes on firing while it is held
 $("hit").addEventListener("pointerdown", (e) => {
   e.preventDefault();
   HELD = 1;
@@ -1840,7 +1909,6 @@ const st = $("stick"),
 // The finger's events only note where it is (stickAt); the stick itself is worked out once a frame (stickUpd), and the
 // knob moves only when it changes by a pixel. A finger needs no pointer capture: the browser keeps it on the stick.
 const SPT0 = { r: null, x: 0, y: 0, on: 0, new: 0, kx: 0, ky: 0 };
-kn.style.willChange = "transform";
 function stickAt(x, y, down) {
   const S = SPT0;
   if (down) {
@@ -1870,7 +1938,7 @@ function knobAt(x, y) {
   if (S.kx === x && S.ky === y) return;
   S.kx = x;
   S.ky = y;
-  kn.style.transform = `translate(${x}px,${y}px)`;
+  if (STKG.dom) kn.style.transform = `translate(${x}px,${y}px)`; // (drawn by stickDraw, 25q)
 }
 function rel() {
   SPT0.on = SPT0.new = 0;
@@ -1961,7 +2029,28 @@ function craftNow(id) {
     cwOpen("c");
   }
 }
+// whoever the hero can talk to now: [kind, person], or null. Beside a person the button is always Talk, whatever is in hand or
+// parked near; only a thing to take that lies right at the hero's feet, nearer than the person, comes first
+function talkTo() {
+  const px = pl.position.x,
+    pz = pl.position.z,
+    hn = nearHN(),
+    np = nearNpc(),
+    sv = hn || np ? null : nearSurv(),
+    w = hn ? ["h", hn] : np ? ["n", np] : sv ? ["s", sv] : null;
+  if (!w) return null;
+  const q = w[1],
+    o = q.x !== undefined ? q : q.m ? q.m.position : null,
+    d = o ? Math.hypot(o.x - px, o.z - pz) : 2,
+    mn = medNear(),
+    dp = dispNear(),
+    th = (mn && mn[0]) || dp || (rktNear() ? RKTB : null),
+    e = th ? Math.hypot(th.x - px, th.z - pz) : 99;
+  return e < 1.9 && e < d ? null : w;
+}
 function hit() {
+  // (the tap that closed a dialogue used to fire the rifle at the person in front: he died and Talk became Hit)
+  HOLDF = false;
   if (dlgOpen) {
     dlgNext();
     return;
@@ -1981,11 +2070,23 @@ function hit() {
     return;
   }
   if (DRIVE) return;
-  if (nearVanV && !nearNpcV) {
+  {
+    const w = talkTo();
+    if (w) {
+      if (cd > 0) return;
+      cd = 0.4;
+      w[0] == "h" ? talkHN(w[1]) : w[0] == "n" ? talk(w[1]) : talkSurv(w[1]);
+      return;
+    }
+  }
+  if (nearVanV) {
     enterVan();
     return;
   }
-  if (cd > 0) return;
+  if (cd > 0) {
+    HOLDF = true; // pressed between two shots
+    return;
+  }
   {
     const mn = medNear();
     if (mn) {
@@ -2023,26 +2124,6 @@ function hit() {
     startFlight();
     return;
   }
-  {
-    const hn = nearHN();
-    if (hn) {
-      cd = 0.4;
-      talkHN(hn);
-      return;
-    }
-  }
-  const npc = nearNpc();
-  if (npc) {
-    cd = 0.3;
-    talk(npc);
-    return;
-  }
-  const sv = nearSurv();
-  if (sv) {
-    cd = 0.5;
-    talkSurv(sv);
-    return;
-  }
   if (pIn(pl.position.x, pl.position.z)) {
     cd = 1.2;
     const L = SELFT[(R() * SELFT.length) | 0];
@@ -2067,6 +2148,7 @@ function hit() {
     return;
   }
   if (GUN.cur != "melee") {
+    HOLDF = true;
     shoot();
     return;
   }
@@ -2122,10 +2204,10 @@ function meleeDmg() {
     ui();
   } else {
     const f = best.f;
-    f.hp -= 1 + (gear.plasma ? 4 : gear.spear ? 3 : gear.sword ? 2 : gear.pipe ? 1 : 0);
+    const dm = 1 + (gear.plasma ? 4 : gear.spear ? 3 : gear.sword ? 2 : gear.pipe ? 1 : 0);
+    f.hp -= dm;
     hitFx(f, f.hp <= 0);
-    f.vx = -Math.sin(yaw) * 12;
-    f.vz = -Math.cos(yaw) * 12;
+    foePush(f, -Math.sin(yaw), -Math.cos(yaw), dm);
     if (f.hp <= 0) {
       f.dead = 10;
       f.m.visible = false;
@@ -2139,6 +2221,111 @@ function meleeDmg() {
 const clock = new THREE.Clock();
 let T = 0;
 const JTPX = new Uint8Array(4);
+// ---- the inner loops of the frame, as functions of their own ----
+// loop() is so long that the browser never optimises it: there every fractional number worked out in a loop became a piece
+// of garbage in memory (220 KB a frame), and the clean-ups made the frames uneven. Keep such loops out of it
+// the hero is kept out of everything solid
+function heroPush() {
+  const P = pl.position;
+  let px = P.x,
+    pz = P.z;
+  const F = NEARF,
+    n = NEARO.length;
+  for (let i = 0; i < n; i++) {
+    const ex = F[i * 3],
+      ez = F[i * 3 + 1],
+      mm = F[i * 3 + 2] + 0.5,
+      ox = px - ex,
+      oz = pz - ez,
+      d2 = ox * ox + oz * oz;
+    if (d2 >= mm * mm || d2 <= 0) continue;
+    const o = NEARO[i];
+    if ((o.v && (!o.v.visible || o.v.position.y < -5)) || (o.n && o.n.t > 0) || (DRIVE && VAN && o === VAN.ob) || obP(o)) continue;
+    const od = Math.sqrt(d2);
+    P.x = px = ex + (ox / od) * mm;
+    P.z = pz = ez + (oz / od) * mm;
+  }
+}
+// the first big obstacle in the way (ux, uz) of enemy f within 9 m, or null; FAH.l: how far it lies to the side
+const FAH = { l: 0 };
+function foeAhead(f, p, ux, uz) {
+  let bo = null,
+    bt = 9;
+  FAH.l = 0;
+  const F = NEARF,
+    n = NEARO.length,
+    px = p.x,
+    pz = p.z;
+  for (let i = 0; i < n; i++) {
+    const qx = F[i * 3] - px,
+      qz = F[i * 3 + 1] - pz,
+      or = F[i * 3 + 2];
+    if (qx > 14 || qx < -14 || qz > 14 || qz < -14 || or < 1.4) continue;
+    const o = NEARO[i];
+    if ( o.n || (o.v && (!o.v.visible || o.v.position.y < -5)) || obHall(o)) continue;
+    if (f.boss && o.c && (o.c == "poi:ship" || o.c.indexOf("poi:nest") == 0)) continue; // the boss walks through its own nest
+    const t = qx * ux + qz * uz;
+    if (t < -or || t > 9) continue;
+    const lat = qx * uz - qz * ux;
+    if (Math.abs(lat) < or + 1.2 && t < bt) {
+      bt = t;
+      bo = o;
+      FAH.l = lat;
+    }
+  }
+  return bo;
+}
+// enemy f is kept out of everything solid
+function foeWalls(f, p) {
+  let px = p.x,
+    pz = p.z;
+  const F = NEARF,
+    n = NEARO.length;
+  for (let i = 0; i < n; i++) {
+    const ex = F[i * 3],
+      ez = F[i * 3 + 1],
+      mm = F[i * 3 + 2] + 0.5,
+      qx = px - ex,
+      qz = pz - ez,
+      d2 = qx * qx + qz * qz;
+    if (d2 >= mm * mm || d2 <= 1e-6) continue;
+    const o = NEARO[i];
+    if ((o.v && (!o.v.visible || o.v.position.y < -5)) || (o.n && o.n.t > 0) || obHall(o)) continue;
+    if (f.boss && o.c && (o.c == "poi:ship" || o.c.indexOf("poi:nest") == 0)) continue;
+    const od = Math.sqrt(d2);
+    p.x = px = ex + (qx / od) * mm;
+    p.z = pz = ez + (qz / od) * mm;
+  }
+}
+// inside a building model (slipped between its collision circles or spawned there): out to the nearest side
+function foeInB(f, p) {
+  for (let i = 0; i < FPR.length; i++) {
+    const r = FPR[i];
+    if (!r.g.parent) continue;
+    const cx = r.g.position.x + r.lx,
+      cz = r.g.position.z + r.lz,
+      qx = p.x - cx,
+      qz = p.z - cz;
+    if (Math.abs(qx) > r.hx - 0.6 || Math.abs(qz) > r.hz - 0.6) continue;
+    if (r.hx - Math.abs(qx) < r.hz - Math.abs(qz)) p.x = cx + Math.sign(qx || 1) * (r.hx + 1);
+    else p.z = cz + Math.sign(qz || 1) * (r.hz + 1);
+    f.wpT = 0;
+    break;
+  }
+}
+// trees, stones and crystals that were taken grow back
+function nodesUpd(dt) {
+  for (let i = 0; i < nodes.length; i++) {
+    const n = nodes[i];
+    if (!(n.t > 0)) continue;
+    n.t -= dt;
+    if (n.t <= 0) {
+      n.hp = n.max;
+      n.m.scale.setScalar(n.bs || 1);
+      n.m.visible = !FLYING && !(DRIVE && n.type != "wood");
+    }
+  }
+}
 function loop(ts) {
   requestAnimationFrame(loop);
   if (MENUON) {
@@ -2165,9 +2352,16 @@ function loop(ts) {
       w.getWorldPosition(_wv);
       const dx = _wv.x - pl.position.x,
         dz = _wv.z - pl.position.z;
-      if (dx * dx + dz * dz > (FLYING ? 360000 : 10000)) continue;
+      if (dx * dx + dz * dz > (FLYING ? 5290000 : 70000)) continue;
     }
-    w.userData.rot.rotation[w.userData.ax || "z"] += w.userData.sp * dt;
+    const u = w.userData;
+    if (u.ph === undefined) {
+      w.getWorldPosition(_wv);
+      const r = rng((Math.round(_wv.x) * 7 + Math.round(_wv.z) * 29) | 0);
+      u.sp = 0.45 + r() * 0.3;
+      u.ph = r() * 6.283;
+    }
+    u.rot.rotation[u.ax] = (u.ph + T * u.sp) % 6.2832;
   }
   let ix = jx + (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0),
     iz = jz + (keys.KeyS || keys.ArrowDown ? 1 : 0) - (keys.KeyW || keys.ArrowUp ? 1 : 0);
@@ -2184,28 +2378,12 @@ function loop(ts) {
   if (l > 0.1) {
     const c = Math.cos(yaw),
       s = Math.sin(yaw);
-    const SPD = EN > 0 ? 18 : 6;
+    const SPD = EN > 0 ? HRUN : HWALK;
     pl.position.x += (c * ix + s * iz) * SPD * dtM;
     pl.position.z += (-s * ix + c * iz) * SPD * dtM;
   }
   nearObs(); // obstacles within 150 m: the hero and the enemies below test only these
-  for (const o of NEARO) {
-    if (
-      (o.v && (!o.v.visible || o.v.position.y < -5)) ||
-      (o.n && o.n.t > 0) ||
-      (DRIVE && VAN && o === VAN.ob) ||
-      obP(o)
-    )
-      continue;
-    const ox = pl.position.x - o.x,
-      oz = pl.position.z - o.z,
-      od = Math.hypot(ox, oz),
-      mm = o.r + 0.5;
-    if (od < mm && od > 0) {
-      pl.position.x = o.x + (ox / od) * mm;
-      pl.position.z = o.z + (oz / od) * mm;
-    }
-  }
+  heroPush();
 
   // standing inside a building model: out through the door (pad) if it has one, else to the nearest outside edge
   if (!DRIVE && !FLYING && !INSIDE && typeof FPR != "undefined" && !(HOUSE && HOUSE.cur) && !inInt(pl.position.x, pl.position.z)) {
@@ -2344,7 +2522,7 @@ function loop(ts) {
         continue;
       }
       if (mx.hid) continue; // enemy hidden (far away or outside the view): no skeleton animation
-      if (animNear(mx)) {
+      if (animNear(mx, 9500)) {
         // 45 m and further: animate every 3rd frame with the accumulated time
         if (mx.far) {
           mx.acc = (mx.acc || 0) + dt;
@@ -2358,15 +2536,7 @@ function loop(ts) {
   cmpUpd();
   storyUpd(dt);
   combatUpd(dt);
-  for (const n of nodes)
-    if (n.t > 0) {
-      n.t -= dt;
-      if (n.t <= 0) {
-        n.hp = n.max;
-        n.m.scale.setScalar(n.bs || 1);
-        n.m.visible = !FLYING && !(DRIVE && n.type != "wood");
-      }
-    }
+  nodesUpd(dt);
   for (let i = KZ.length - 1; i >= 0; i--) if ((KZ[i].t -= dt) <= 0) KZ.splice(i, 1);
   for (const f of FLYING ? [] : foes) {
     if (f.dead > 0) {
@@ -2385,7 +2555,9 @@ function loop(ts) {
         retype(f);
         f.hp = f.maxhp || 3;
         f.dead = 0;
+        f.kx = f.kz = f.sx = f.sz = 0;
         f.m.visible = !FLYING;
+        if (f.type == "phantom") phA(f, 1); // (killed while it faded: it came back as a ghost)
         if (f.bsc) f.m.scale.setScalar(f.bsc);
         f.fz = 0;
         f.wd = 0;
@@ -2407,7 +2579,7 @@ function loop(ts) {
       f.m.visible = false;
       continue;
     }
-    if (d > 85 && !f.boss) {
+    if (d > 95 && !f.boss) {
       if (f.gn || f.ship || f.ns) {
         if (d > 110) continue;
       } else {
@@ -2432,15 +2604,17 @@ function loop(ts) {
       d < 70 &&
       !(f.ship && !SHIPACT) &&
       !(f.gn && !f.gn.act) &&
-      inInt(p.x, p.z) == inInt(pl.position.x, pl.position.z)
+      heroOut()
     )
       f.m.visible = true;
     if (f.type == "crawler") {
       f.pc = (f.pc || 0) - dt;
-      if (f.pc <= 0 && d > 3 && d < 7.5 && !INF && !DRIVE && !cloakOn()) {
+      if (f.pc <= 0 && !(f.hr > 0) && d > 3 && d < 7.5 && !INF && !DRIVE && !cloakOn()) {
         f.pc = 3.2 + R();
-        f.vx = (dx / d) * 34;
-        f.vz = (dz / d) * 34;
+        const lp = f.boss ? 34 : 22; // ~5.5 m; an ordinary one flies it in 0.7 s instead of jerking forward
+        f.vx = (dx / d) * lp;
+        f.vz = (dz / d) * lp;
+        if (!f.boss && bossPlay(f, "jump", 1, 1)) f.jp = 0.7;
       }
     } else if (f.type == "phantom") {
       f.bk = (f.bk == null ? 3 + R() * 3 : f.bk) - dt;
@@ -2451,12 +2625,12 @@ function loop(ts) {
             rr = 3 + R() * 1.5,
             nx = pl.position.x + Math.cos(a) * rr,
             nz = pl.position.z + Math.sin(a) * rr;
-          if (!inWater(nx, nz) && inInt(nx, nz) == inInt(pl.position.x, pl.position.z)) {
+          if (!inWater(nx, nz) && heroOut()) {
             p.x = nx;
             p.z = nz;
           }
           f.m.visible = !FLYING;
-          phA(f, 0.92);
+          phA(f, 1);
           sparks(p.x, 1, p.z, 0xa0f0ff, 12);
         }
         continue;
@@ -2468,12 +2642,12 @@ function loop(ts) {
         !INF &&
         !DRIVE &&
         !cloakOn() &&
-        inInt(p.x, p.z) == inInt(pl.position.x, pl.position.z)
+        heroOut()
       ) {
         f.bk = 5 + R() * 3;
         f.bs = 0.6;
         sparks(p.x, 1, p.z, 0xa0f0ff, 12);
-        phA(f, 0.14);
+        phA(f, 0.35);
         continue;
       }
     } else if (f.type == "burster") {
@@ -2495,7 +2669,7 @@ function loop(ts) {
             sparks(p.x + Math.cos(a) * (f.boss ? 15 : 10), 1, p.z + Math.sin(a) * (f.boss ? 15 : 10), f.boss ? (i % 2 ? BCOL.m : BCOL.l) : i % 2 ? 0xff9a1a : 0xffe04a, 2);
           }
           // blast wave: 50 m and 10 damage (boss: 100 m and 40 damage)
-          if (d < (f.boss ? 100 : 50) && inInt(p.x, p.z) == inInt(pl.position.x, pl.position.z)) {
+          if (d < (f.boss ? 100 : 50) && heroOut()) {
             DIEBY = "burster";
             DIET = T;
             hurt(f.boss ? 40 : 10);
@@ -2541,10 +2715,11 @@ function loop(ts) {
       CH = 0;
     // they notice the hero from 50 m (all kinds), bosses from 100 m
     // no chase when the hero is in another world (inside a building hall / outside) or when it got stuck on something
-    const sameW = f.boss || inInt(p.x, p.z) == inInt(pl.position.x, pl.position.z);
+    const sameW = f.boss || heroOut();
     if (f.stk > 0) f.stk -= dt;
-    if (sameW && !(f.stk > 0) && d < (cloakOn() ? 0 : f.boss ? 100 : 50)) {
-      CH = 1;
+    if (sameW && !(f.stk > 0) && d < (cloakOn() ? 0 : f.boss ? 100 : f.ch1 ? 65 : 50)) {
+      // (noticed from 50 m, given up at 65 m: at one and the same distance it started and stopped all the time)
+      CH = f.ch1 = 1;
       if (f.boss && T - (f.rt || -99) > 25) {
         f.rt = T; // a boss roars when it goes for you (at most every 25 s)
         sfx("roar");
@@ -2563,6 +2738,7 @@ function loop(ts) {
       wx = (dx / d) * sp;
       wz = (dz / d) * sp;
     } else {
+      f.ch1 = 0;
       if (d > 45) f.seen = 0; // lost the hero: it may "spot" him again later
       f.wt -= dt;
       if (f.wt <= 0) {
@@ -2573,12 +2749,21 @@ function loop(ts) {
       }
       wx = f.wx || 0;
       wz = f.wz || 0;
+      if (f.hT === T) {
+        // a person nearby (24-lisne-village.js): not faster than it chases the hero (a brute ran at 3 m/s)
+        const hs = Math.min(3, f.spd || 3);
+        wx = f.hx * hs;
+        wz = f.hz * hs;
+      }
     }
+    wx *= FOEK;
+    wz *= FOEK;
     if (Q.s >= 7) {
       // after the vaccine is sprayed the aliens are 50% faster
       wx *= 1.5;
       wz *= 1.5;
     }
+    if (CH && !f.boss && !f.hold && d < (f.reach || 1.4) - 0.05) wx = wz = 0; // got there: it stands and bites
     if (f.hr > 0) wx = wz = 0; // stands for a moment after the first hit
     if (CH && (wx || wz) && !f.boss && typeof FPR != "undefined" && d > 2) {
       // a building between the alien and the hero: run to the corner of the building that leads round it
@@ -2603,24 +2788,8 @@ function loop(ts) {
       const L = Math.hypot(wx, wz),
         ux = wx / L,
         uz = wz / L;
-      let bo = null,
-        bt = 9,
-        bl = 0;
-      for (const o of NEARO) {
-        if (o.r < 1.4 || o.n || (o.v && (!o.v.visible || o.v.position.y < -5)) || obI(o, p.x, p.z)) continue;
-        if (f.boss && o.c && (o.c == "poi:ship" || o.c.indexOf("poi:nest") == 0)) continue; // the boss walks through its own nest
-        const qx = o.x - p.x,
-          qz = o.z - p.z;
-        if (qx > 14 || qx < -14 || qz > 14 || qz < -14) continue;
-        const t = qx * ux + qz * uz;
-        if (t < -o.r || t > 9) continue;
-        const lat = qx * uz - qz * ux;
-        if (Math.abs(lat) < o.r + 1.2 && t < bt) {
-          bt = t;
-          bo = o;
-          bl = lat;
-        }
-      }
+      const bo = foeAhead(f, p, ux, uz),
+        bl = FAH.l;
       if (bo) {
         if (!f.sd) f.sd = bl > 0 ? -1 : 1;
         f.sdT = 0.8;
@@ -2635,52 +2804,43 @@ function loop(ts) {
         if (f.sdT <= 0) f.sd = 0;
       }
     }
+    if (!f.boss) {
+      // it speeds up, slows down and turns over ~0.2 s instead of at once (stops for a wind-up or a hit: quicker)
+      const k = 1 - Math.exp(-dt * (wx || wz ? 5 : 12));
+      f.sx = (f.sx || 0) + (wx - (f.sx || 0)) * k;
+      f.sz = (f.sz || 0) + (wz - (f.sz || 0)) * k;
+      wx = f.sx;
+      wz = f.sz;
+      // the gait follows the way it really makes: held up by the hero or a wall it stands (it ran on the spot)
+      foeAnim(f, Math.min(Math.hypot(wx, wz), Math.hypot(f.mvx || 0, f.mvz || 0) * 1.15), dt);
+    }
     {
       const ox = p.x,
         oz = p.z;
+      if (f.kx || f.kz) {
+        // pushed back by a hit (foePush): what is left of the way, fast at first. It does not walk meanwhile (a boss does)
+        const q = Math.hypot(f.kx, f.kz) < 0.05 ? 1 : 1 - Math.exp(-dt * 12),
+          mx = f.kx * q,
+          mz = f.kz * q;
+        p.x += mx;
+        p.z += mz;
+        f.kx -= mx;
+        f.kz -= mz;
+        if (!f.boss) wx = wz = f.sx = f.sz = 0;
+      }
       p.x += (wx + f.vx) * dt;
       p.z += (wz + f.vz) * dt;
       if (inWater(p.x, p.z) && !f.boss) {
         p.x = ox;
         p.z = oz;
       } else {
-        for (const o of NEARO) {
-          if ((o.v && (!o.v.visible || o.v.position.y < -5)) || (o.n && o.n.t > 0) || obI(o, p.x, p.z))
-            continue;
-          if (f.boss && o.c && (o.c == "poi:ship" || o.c.indexOf("poi:nest") == 0)) continue;
-          const qx = p.x - o.x,
-            qz = p.z - o.z;
-          const lim = Math.max(3.5, o.r + 0.6); // big obstacles (houses, nest walls) reach further than 3.5 m
-          if (qx > lim || qx < -lim || qz > lim || qz < -lim) continue;
-          const od = Math.hypot(qx, qz),
-            mm = o.r + 0.5;
-          if (od < mm && od > 0.001) {
-            p.x = o.x + (qx / od) * mm;
-            p.z = o.z + (qz / od) * mm;
-          }
-        }
-        if (inInt(p.x, p.z) && !inInt(ox, oz)) {
-          p.x = ox;
-          p.z = oz;
-        }
+        foeWalls(f, p);
       }
     }
-    if (!f.boss && typeof FPR != "undefined" && !inInt(p.x, p.z))
-      // inside a building model (slipped between its collision circles or spawned there): out to the nearest side
-      for (const r of FPR) {
-        if (!r.g.parent) continue;
-        const cx = r.g.position.x + r.lx,
-          cz = r.g.position.z + r.lz,
-          qx = p.x - cx,
-          qz = p.z - cz;
-        if (Math.abs(qx) > r.hx - 0.6 || Math.abs(qz) > r.hz - 0.6) continue;
-        if (r.hx - Math.abs(qx) < r.hz - Math.abs(qz)) p.x = cx + Math.sign(qx || 1) * (r.hx + 1);
-        else p.z = cz + Math.sign(qz || 1) * (r.hz + 1);
-        f.wpT = 0;
-        break;
-      }
-    f.vx *= 0.9;
-    f.vz *= 0.9;
+    if (!f.boss && typeof FPR != "undefined") foeInB(f, p);
+    const lv = Math.pow(f.boss ? 0.9 : 0.935, dt * 60); // the leap dies away (the same at any frame rate)
+    f.vx *= lv;
+    f.vz *= lv;
     p.y = H(p.x, p.z) + (f.ch ? 0 : 0.8 + Math.abs(Math.sin(T * 6 + f.x)) * 0.3);
     if (CH && d > 3 && !f.boss && !(f.wd > 0) && !f.hold) {
       // chasing but hardly moving for 1.5 s (blocked by a wall or a house): wander off for 3 s, then try again
@@ -2702,8 +2862,18 @@ function loop(ts) {
         idt = dt > 0 ? 1 / dt : 0;
       f.mvx = (f.mvx || 0) + ((p.x - fx0) * idt - (f.mvx || 0)) * ik;
       f.mvz = (f.mvz || 0) + ((p.z - fz0) * idt - (f.mvz || 0)) * ik;
-      const mv = f.mvx * f.mvx + f.mvz * f.mvz > 0.25 && d > 4,
-        ty = mv ? Math.atan2(f.mvx, f.mvz) : Math.atan2(dx, dz);
+      // it faces the way it wants to go, not the way a shot pushes it: hit, it used to turn its back on the hero, always
+      // round the same side. One that keeps its distance looks at the hero while it backs off
+      f.fcx = (f.fcx || 0) + (wx - (f.fcx || 0)) * ik;
+      f.fcz = (f.fcz || 0) + (wz - (f.fcz || 0)) * ik;
+      const mv = f.fcx * f.fcx + f.fcz * f.fcz > 0.25 && d > 4 && !(f.hr > 0) && !(CH && f.hold && d < f.hold + 2),
+        ty = mv ? Math.atan2(f.fcx, f.fcz) : Math.atan2(dx, dz);
+      if (f.tw) {
+        // a hit jerks it round to the left or to the right (foePush), then it turns back
+        f.m.rotation.y += f.tw * dt;
+        f.tw *= Math.exp(-dt * 9);
+        if (Math.abs(f.tw) < 0.05) f.tw = 0;
+      }
       let da = ty - f.m.rotation.y;
       da = Math.atan2(Math.sin(da), Math.cos(da));
       const st = Math.min(Math.abs(da) * Math.min(1, dt * 4), (f.boss ? 2 : 3.5) * dt);
@@ -2714,11 +2884,12 @@ function loop(ts) {
       !DRIVE &&
       d < (f.reach || 1.4) &&
       inv_t <= 0 &&
-      inInt(p.x, p.z) == inInt(pl.position.x, pl.position.z)
+      heroOut()
     ) {
       DIEBY = f.type;
       DIET = T;
       inv_t = 1;
+      if (!f.boss && !(f.hr > 0) && bossPlay(f, "attack-melee-right", 1, 1)) f.jp = 0.45;
       if (!shBlock()) {
         hp -= f.dmg || 1;
         if (!bleed) {
@@ -2739,6 +2910,7 @@ function loop(ts) {
   }
   hpBar();
   setCl($("bar"), "low", hp > 0 && hp / MAXHP < 0.25);
+  lowEdge(hp > 0 && hp < MAXHP * 0.15 && !DYING && !MENUON); // (25s)
   if (FLYING) flyCam();
   else flyFxOff();
   if (FLYING);
@@ -2794,7 +2966,9 @@ function loop(ts) {
   } finally {
     UMWS = false;
   }
+  roomWarm(); // (25g)
   ren.render(scene, cam);
+  if (ROOMW.l.length) roomWarmEnd();
   if (JT.on && JT.step) ren.getContext().readPixels(0, 0, 1, 1, 6408, 5121, JTPX); // jerk test: wait until the GPU is done
   if (tool.visible && !INSIDE) {
     ren.clearDepth();
@@ -2813,6 +2987,7 @@ function loop(ts) {
     ren.render(WSC, WCAM);
     ren.autoClear = true;
   }
+  stickDraw(); // (25q)
   WS.r = performance.now() - _r;
   pageProbe();
   if (WS.on && WS.box && WS.box.style.display !== "none") wsShow(); // (the report is hidden: built only on copy)

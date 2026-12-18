@@ -172,3 +172,76 @@ function rainFx(dt, r) {
     say("Debug: rain " + (ENV.rainOn ? "on" : "off"));
   });
 })();
+// ---- the sun: one soft picture on the sky, drawn right after the dome and before the clouds, so clouds, houses and trees
+// cover it and only its own pixels cost anything (one draw call, none when it is off the screen) ----
+// It goes from the east over the south to the west round the side the light comes from (sun.position), so the lit
+// sides of houses and trees always look towards it. No sun in the dusk and in a full shower
+const SUN = {
+  m: null,
+  UP: 0.8, // rises and sets at these points of the day (p of ENVK)
+  DN: 0.72,
+  EL: 40, // degrees it climbs (34 at noon: seen without looking up)
+  AZ: 55, // degrees to each side of the light
+  GLOW: 44, // degrees across, with the glow; the disc is an eighth of it
+  keys: [
+    [6, new THREE.Color(0xe8641c)], // by its height: deep orange at the horizon, dark gold from 22 degrees up
+    [22, new THREE.Color(0xf2a91e)],
+  ],
+};
+function sunMesh() {
+  if (SUN.m) return SUN.m;
+  // the disc covers the sky (alpha); the glow covers it by 3/4 of its strength and adds the rest as light: all of it added
+  // made a white rim, all of it covering made the blue sky green
+  const n = 256,
+    D = new Uint8Array(n * n * 4);
+  for (let j = 0; j < n; j++)
+    for (let i = 0; i < n; i++) {
+      const r = Math.hypot(i + 0.5 - n / 2, j + 0.5 - n / 2) / (n / 2),
+        u = Math.max(0, 1 - r),
+        // a soft edge and no light rim round the disc: with them it looked like the yolk of an egg
+        e = Math.min(1, Math.max(0, (0.15 - r) / 0.06)),
+        disc = e * e * (3 - 2 * e),
+        v = disc + (1 - disc) * (0.22 * u * u * u + 0.45 * Math.pow(u, 7)),
+        k = (j * n + i) * 4;
+      D[k] = D[k + 1] = D[k + 2] = Math.max(0, Math.min(255, v * 255 + (u ? Math.random() - 0.5 : 0))); // (a little noise: no rings)
+      D[k + 3] = (disc + (v - disc) * 0.75) * 255;
+    }
+  const tx = new THREE.DataTexture(D, n, n, THREE.RGBAFormat);
+  tx.magFilter = tx.minFilter = THREE.LinearFilter;
+  tx.needsUpdate = true;
+  // not "transparent": then it would be drawn after the houses. The blending is switched on by hand
+  SUN.m = new THREE.Mesh(
+    new THREE.PlaneGeometry(1, 1),
+    new THREE.MeshBasicMaterial({
+      map: tx,
+      fog: false,
+      depthTest: false,
+      depthWrite: false,
+      blending: THREE.CustomBlending,
+      blendSrc: THREE.OneFactor,
+      blendDst: THREE.OneMinusSrcAlphaFactor,
+    }),
+  );
+  SUN.m.renderOrder = -999.5; // the dome is -1000, the clouds on foot -999
+  SUN.m.visible = false;
+  scene.add(SUN.m);
+  return SUN.m;
+}
+function sunPut() {
+  const m = sunMesh(),
+    p = ENV.t / ENV.CYCLE,
+    s = ((p - SUN.UP + 1) % 1) / (1 - SUN.UP + SUN.DN),
+    el = s < 1 ? -6 + SUN.EL * Math.pow(Math.sin(Math.PI * s), 0.6) : -6,
+    o = Math.min(1, (el + 5) / 5) * (1 - Math.min(1, ENV.rain * 1.3));
+  m.visible = !INSIDE && o > 0.01;
+  if (!m.visible) return;
+  const az = Math.atan2(sun.position.z, sun.position.x) + ((s - 0.5) * 2 * SUN.AZ * Math.PI) / 180,
+    e = (el * Math.PI) / 180,
+    d = cam.far * 0.5,
+    [a, b] = SUN.keys;
+  m.position.set(Math.cos(az) * Math.cos(e) * d, Math.sin(e) * d, Math.sin(az) * Math.cos(e) * d).add(cam.position);
+  m.lookAt(cam.position);
+  m.scale.setScalar(2 * d * Math.tan((SUN.GLOW * Math.PI) / 360));
+  m.material.color.copy(a[1]).lerp(b[1], Math.min(1, Math.max(0, (el - a[0]) / (b[0] - a[0])))).multiplyScalar(o);
+  m.material.opacity = o;
+}

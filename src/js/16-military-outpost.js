@@ -1,37 +1,60 @@
-// ---- military outpost ----
-function buildMilitary(g) {
-  const sb = (x, z, w, d) => {
-    A(g, Bx(w, 1.1, d), 0xb9a77a, x, 0.55, z);
-    ob(g, x, z, Math.max(w, d) / 2 + 0.3, "military");
-  };
-  sb(-8, -9, 10, 1.2);
-  sb(8, -9, 10, 1.2);
-  sb(-13, 0, 1.2, 16);
-  sb(13, 0, 1.2, 16);
-  sb(-8, 8, 10, 1.2);
-  sb(8, 8, 10, 1.2);
-  A(g, Co(3.2, 3.4, 6), 0x5a6e3a, -7, 1.7, -3);
-  ob(g, -7, -3, 3, "military");
-  for (const [x, z] of [
-    [-1, -1],
-    [1, -1],
-    [-1, 1],
-    [1, 1],
-  ])
-    A(g, Bx(0.25, 5, 0.25), 0x6b4a3a, 8 + x * 1.2, 2.5, -4 + z * 1.2);
-  A(g, Bx(3.2, 0.3, 3.2), 0x6b4a3a, 8, 5.1, -4);
-  A(g, Bx(3.4, 0.9, 0.2), 0x5a6e3a, 8, 5.8, -5.6);
-  ob(g, 8, -4, 2, "military");
-  for (const [x, z] of [
-    [-3, -6],
-    [-1.8, -6.4],
-  ]) {
-    A(g, Bx(1.2, 1.2, 1.2), 0x4a5a3a, x, 0.6, z);
-    ob(g, x, z, 0.9, "military");
+// ---- things of the military base ----
+// several models in one mesh: [model, x, z, turn, size or [sx, sy, sz], tint, y]. Null while the models are loading
+function kitMesh(L) {
+  const P = [],
+    N = [],
+    C = [],
+    I = [],
+    v = new THREE.Vector3(),
+    q = new THREE.Vector3();
+  let mat = null;
+  for (const [n, x, z, ry, S, tint, y] of L) {
+    if (!LMOK || !kmodels[n]) return null;
+    let m = null;
+    kmodels[n].traverse((o) => o.isMesh && (m = o));
+    mat = mat || m.material;
+    const [sx, sy, sz] = S.length ? S : [S, S, S],
+      a = m.geometry.attributes,
+      k = a.color.normalized ? 1 / 255 : 1,
+      t = new THREE.Color(tint === undefined ? 0xffffff : tint),
+      cs = Math.cos(ry),
+      sn = Math.sin(ry),
+      b = P.length / 3;
+    for (let i = 0; i < a.position.count; i++) {
+      v.fromBufferAttribute(a.position, i);
+      q.fromBufferAttribute(a.normal, i);
+      v.set(v.x * sx, v.y * sy, v.z * sz);
+      q.set(q.x / sx, q.y / sy, q.z / sz).normalize();
+      P.push(x + v.x * cs + v.z * sn, (y || 0) + v.y, z - v.x * sn + v.z * cs);
+      N.push(q.x * cs + q.z * sn, q.y, q.z * cs - q.x * sn);
+      C.push(a.color.getX(i) * k * t.r, a.color.getY(i) * k * t.g, a.color.getZ(i) * k * t.b);
+    }
+    for (const i of m.geometry.index.array) I.push(b + i);
   }
-  carAt(g, "police", 5, 3, -0.5);
-  A(g, Cy(0.1, 0.1, 6, 5), 0x44445a, -3, 3, 10.5);
-  A(g, Bx(1.8, 1.1, 0.1), 0x4a6a3a, -2.1, 5.2, 10.5);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3));
+  g.setAttribute("normal", new THREE.Float32BufferAttribute(N, 3));
+  g.setAttribute("color", new THREE.Float32BufferAttribute(C, 3));
+  g.setIndex(I);
+  return new THREE.Mesh(g, mat);
+}
+// the things of the bases, put into L for kitMesh, with their collisions (tools/mil_pack.py)
+// sandbags, 3.2 m long and 1.1 m high; they bulge to the side ry looks at
+function milBags(g, L, x, z, ry, id) {
+  L.push(["ic-sandbags", x, z, ry - Math.PI / 2, 1]);
+  const c = Math.cos(ry),
+    s = Math.sin(ry);
+  for (const [t, d] of [[-1.15, -0.15], [-0.4, 0.12], [0.4, 0.12], [1.15, -0.15]]) ob(g, x + c * t + s * d, z - s * t + c * d, 0.45, id);
+}
+// a watchtower, 3.9 m wide and 10 m high at size 1; only its legs stop the hero, he can walk under it
+function milTower(g, L, x, z, ry, S, id) {
+  L.push(["ic-tower", x, z, ry, S]);
+  for (const a of [-1, 1]) for (const b of [-1, 1]) ob(g, x + a * 1.6 * S, z + b * 1.6 * S, 0.3 * S, id);
+}
+// the flag on its pole, 8.1 m at size 1; the pole stands at x, z
+function milFlag(g, L, x, z, ry, S, id) {
+  L.push(["ic-flag", x + 1.87 * S * Math.cos(ry), z - 1.87 * S * Math.sin(ry), ry, S]);
+  if (id) ob(g, x, z, 0.3, id);
 }
 let REX = 0;
 function talkSapper(n) {
@@ -135,11 +158,21 @@ const BWH = 55, // half size of the walled square
   BGATE = 6, // half width of the gate opening
   BDRV = [-93, -55.5, 10], // driveway: from x, to x, width (local, along z = 0)
   BASEPLAN = [
-    // [w, h, d, x, z, colour]
-    [26, 5, 9, 25, 18, 0x7a7f5c], // barracks
-    [26, 5, 9, 25, 36, 0x7a7f5c], // barracks
-    [22, 9, 18, -25, -30, 0x5d6650], // hangar
-    [12, 4, 8, -30, 30, 0x8a7a5a], // depot
+    // [w, h, d, x, z, colour, model of the City Kit Industrial (w: its width)]
+    [24, 9.5, 10.4, 25, 18, 0x7a7f5c, "ind-barracks"], // barracks
+    [24, 9.5, 10.4, 25, 36, 0x7a7f5c, "ind-barracks"], // barracks
+    [22, 9, 18.2, -25, -30, 0x5d6650, "ind-hangar"], // hangar
+    [12, 5.1, 7.1, -30, 30, 0x8a7a5a, "ind-depot"], // depot
+  ],
+  // shipping containers, 6.1 x 2.7 x 2.6 m: [x, z, turn, kind, stands on another one]
+  BCONT = [
+    [-45, 22, 0, "a"],
+    [-41.4, 22.4, 0.06, "b"],
+    [-45, 22.2, 0, "c", 1],
+    [-45, 30, 0, "c"],
+    [-6, -44, Math.PI / 2, "b"],
+    [-6, -40.4, Math.PI / 2 + 0.05, "a"],
+    [-6, -44, Math.PI / 2, "a", 1],
   ],
   BTOWERS = [
     [-49, -49],
@@ -169,15 +202,33 @@ function obRect(g, x, z, w, d, id) {
     ob(g, ax ? x + t : x, ax ? z : z + t, r, id);
   }
 }
+const BCONTS = 7.4; // the size of the containers
+// a military crate (the same model as Captain John's), 1.3 m, with its collision
+function milCrate(g, x, z, ry, id, y) {
+  const o = boxMesh(CRG) || A(G(), Bx(1.3, 1.2, 1.3), 0x647885, 0, 0, 0),
+    h = CRG.g ? CRG.g.boundingBox.max.y - CRG.g.boundingBox.min.y : 1.2;
+  o.position.set(x, (y || 0) * h + h / 2, z);
+  o.rotation.y = ry || 0;
+  g.add(o);
+  if (!y) ob(g, x, z, 0.72, id);
+}
 function buildBase(g) {
   const id = g.userData.id;
-  // high concrete wall with a dark wire strip on top
+  // high concrete wall: panels (0.4 m thick) between posts, with a dark wire strip on top
+  const KL = [];
   for (const [x0, z0, x1, z1] of BWALLS) {
     const L = Math.hypot(x1 - x0, z1 - z0),
       cx = (x0 + x1) / 2,
       cz = (z0 + z1) / 2,
       hor = z0 == z1;
-    A(g, hor ? Bx(L + 0.6, BWALLH, 0.6) : Bx(0.6, BWALLH, L + 0.6), 0x8e8f86, cx, BWALLH / 2, cz);
+    const np = Math.round(L / 4.2);
+    for (let i = 0; i <= np; i++) {
+      const t = i / np,
+        u = (i + 0.5) / np,
+        r = hor ? Math.PI / 2 : 0;
+      KL.push(["ic-wallpanel", x0 + (x1 - x0) * t, z0 + (z1 - z0) * t, r, [0.7, BWALLH + 0.15, 0.7], 0x7c7d76]);
+      if (i < np) KL.push(["ic-wallpanel", x0 + (x1 - x0) * u, z0 + (z1 - z0) * u, r, [0.4, BWALLH, L / np], i % 2 ? 0x9c9d94 : 0x969789]);
+    }
     A(g, hor ? Bx(L + 0.6, 0.35, 0.3) : Bx(0.3, 0.35, L + 0.6), 0x3a3a3a, cx, BWALLH + 0.17, cz);
     const n = Math.ceil(L / 1.5);
     for (let i = 0; i <= n; i++) ob(g, x0 + ((x1 - x0) * i) / n, z0 + ((z1 - z0) * i) / n, 1, id);
@@ -187,8 +238,7 @@ function buildBase(g) {
   for (const s of [-1, 1]) {
     A(g, Bx(1.4, 6.6, 1.4), 0x6f705f, -BWH, 3.3, s * (BGATE + 0.7));
     ob(g, -BWH, s * (BGATE + 0.7), 1.1, id);
-    A(g, Bx(1.2, 1.1, 3.2), 0xb9a77a, -BWH + 5, 0.55, s * (BGATE + 3));
-    ob(g, -BWH + 5, s * (BGATE + 3), 1.7, id);
+    for (const x of [-BWH + 5, -BWH - 4]) milBags(g, KL, x, s * (BGATE + 3), -Math.PI / 2, id);
   }
   A(g, Bx(0.5, 1.4, BGATE * 2 + 2.8), 0x4a5a3a, -BWH, 6.9, 0);
   {
@@ -209,7 +259,15 @@ function buildBase(g) {
     g.add(b);
   }
   // buildings with flat dark roofs and doors
-  for (const [w, h, d, x, z, c] of BASEPLAN) {
+  for (const [w, h, d, x, z, c, nm] of BASEPLAN) {
+    if (nm && kmodels[nm]) {
+      const o = kc(nm, w);
+      o.position.set(x, 0, z);
+      g.add(o);
+      obRect(g, x, z, w, d, id);
+      if (typeof FPR != "undefined") FPR.push({ g, lx: x, lz: z, hx: w / 2, hz: d / 2, id });
+      continue;
+    }
     A(g, Bx(w, h, d), c, x, h / 2, z);
     A(g, Bx(w + 0.6, 0.4, d + 0.6), 0x4a4d3e, x, h + 0.2, z);
     A(g, Bx(2.2, 2.6, 0.12), 0x3a3227, x, 1.3, z + d / 2 + 0.06);
@@ -217,32 +275,30 @@ function buildBase(g) {
     obRect(g, x, z, w, d, id);
     if (typeof FPR != "undefined") FPR.push({ g, lx: x, lz: z, hx: w / 2, hz: d / 2, id });
   }
-  // watchtowers in the corners
-  for (const [x, z] of BTOWERS) {
-    for (const [a, b] of [
-      [-1, -1],
-      [1, -1],
-      [1, 1],
-      [-1, 1],
-    ])
-      A(g, Bx(0.3, 7, 0.3), 0x5a4a3a, x + a * 1.4, 3.5, z + b * 1.4);
-    A(g, Bx(3.6, 0.3, 3.6), 0x5a4a3a, x, 7.1, z);
-    A(g, Bx(3.6, 1, 0.15), 0x6b7350, x, 7.75, z - 1.75);
-    A(g, Bx(3.6, 1, 0.15), 0x6b7350, x, 7.75, z + 1.75);
-    A(g, Co(2.8, 1.2, 4), 0x4a4d3e, x, 8.9, z).rotation.y = Math.PI / 4;
-    ob(g, x, z, 2.2, id);
+  for (const [x, z, ry, k, up] of BCONT) {
+    const km = kmodels["ind-box-" + k];
+    if (!km) continue;
+    const o = km.clone(true);
+    o.scale.setScalar(BCONTS);
+    o.position.set(x, up ? 0.35 * BCONTS : 0, z);
+    o.rotation.y = ry;
+    g.add(o);
+    if (!up) for (const t of [-2.2, -1.1, 0, 1.1, 2.2]) ob(g, x + Math.sin(ry) * t, z + Math.cos(ry) * t, 1.15, id);
   }
+  // watchtowers in the corners
+  for (const [x, z] of BTOWERS) milTower(g, KL, x, z, 0, 1, id);
   // flag, trucks, ammo boxes
-  A(g, Cy(0.1, 0.1, 9, 5), 0x9a9a9a, 2, 4.5, -26);
-  A(g, Bx(0.05, 1.3, 2.2), 0x4a6a3a, 2, 8.2, -25);
-  ob(g, 2, -26, 0.4, id);
+  milFlag(g, KL, 2, -26, Math.PI, 1.15, id); // (the cloth flies away from the headquarters)
+  {
+    const m = kitMesh(KL);
+    if (m) g.add(m);
+  }
   for (const [x, z] of [
     [-12, 40],
     [-8, 40],
     [-30, 42],
   ]) {
-    A(g, Bx(1.4, 1, 1), 0x4a5a3a, x, 0.5, z);
-    ob(g, x, z, 0.9, id);
+    milCrate(g, x, z, x * 0.7, id);
   }
   if (kmodels.truck) {
     carAt(g, "truck", -8, -6, 0.2);
@@ -271,6 +327,14 @@ function buildBase(g) {
   carAt(g, "suv", -72, -8.5, Math.PI / 2);
   carAt(g, "truck", -80, 8.5, -Math.PI / 2);
 }
+// the crate is taken away together with its obstacle (it used to leave an invisible wall)
+function baseCrateOff(g) {
+  const o = g.userData.crate;
+  if (!o) return;
+  g.remove(o);
+  g.userData.crate = null;
+  arrDrop(obstacles, (q) => o.userData.obs.includes(q));
+}
 function baseCrate(g) {
   const id = g.userData.id;
   {
@@ -279,31 +343,29 @@ function baseCrate(g) {
     bm.material.transparent = true;
     bm.material.opacity = 0.3;
     beamify(bm); // fades out upwards, with a ring of light on the ground
-    A(o, Bx(1.4, 0.9, 0.9), 0x5a6b3a, 0, 0.45, 0);
-    A(o, Bx(1.42, 0.2, 0.92), 0xffd24a, 0, 0.45, 0, 0x806010);
+    const bx = boxMesh(CRG);
+    if (bx) {
+      bx.position.y = (CRG.g.boundingBox.max.y - CRG.g.boundingBox.min.y) / 2;
+      bx.rotation.y = Math.PI / 2 - 0.3; // the yellow stripes look at the door
+      o.add(bx);
+    } else A(o, Bx(1.3, 1.2, 1.3), 0x647885, 0, 0.6, 0); // (the models are still loading)
     o.position.set(JOHNP[0] + 4, 0, JOHNP[1]);
     g.add(o);
-    ob(g, JOHNP[0] + 4, JOHNP[1], 1.2, "hqin");
+    const n = obstacles.length;
+    ob(g, JOHNP[0] + 4, JOHNP[1], 0.75, "hqin");
+    o.userData.obs = obstacles.slice(n);
     g.userData.crate = o;
   }
 }
 // the headquarters hall: map table, lockers, the flag, John and Bohdan's crate
 function buildBaseIn(g) {
   hallN(g, "hqin", 14, 10);
-  const O = (x, z, r) => ob(g, x, z, r, "hqin");
-  A(g, Bx(5, 1, 3), 0x5a4a3a, 0, 0.5, 7);
-  A(g, Bx(4.6, 0.05, 2.6), 0x8fae7a, 0, 1.03, 7); // map on the table
-  O(-1.5, 7, 1.6);
-  O(1.5, 7, 1.6);
-  for (const x of [-12, -10.5, -9, 9, 10.5, 12]) {
-    A(g, Bx(1.3, 2.4, 0.8), 0x56604a, x, 1.2, 9.4);
-    O(x, 9.4, 0.8);
+  {
+    const L = [];
+    milFlag(g, L, 13.45, -0.9, Math.PI / 2, 0.6); // by the wall, 4.9 m
+    const m = kitMesh(L);
+    if (m) g.add(m);
   }
-  for (const z of [-4, 0, 4]) {
-    A(g, Bx(1.4, 1, 1), 0x4a5a3a, -12.6, 0.5, z);
-    O(-12.6, z, 0.9);
-  }
-  A(g, Bx(0.08, 1.6, 2.6), 0x4a6a3a, 13.9, 2.6, 0); // flag on the wall
   A(g, Bx(3.6, 3, 0.3), 0x4a5a3a, 0, 5.9, -10.4, 0x203010);
   doorGlass(g, "hqin", "z", -10);
   (TP.hq = TP.hq || {}).in = rectPad(mkPad(g, 0, -7.4), "z", 0, -9.7, 28, 1.6);
@@ -344,10 +406,7 @@ function talkJohn(n) {
           JOHN.s = 2;
           inv.mag = 1;
           MAGTAKEN = 1;
-          if (BP && BP.g && BP.g.userData.crate) {
-            BP.g.remove(BP.g.userData.crate);
-            BP.g.userData.crate = null;
-          }
+          if (BP && BP.g) baseCrateOff(BP.g);
           Q.s = 10;
           ui();
           say("Detonation magazine received. Take it to Bohdan in Diana");
@@ -818,8 +877,7 @@ function sawCut() {
     if (Math.abs(dx * fz - dz * fx) > 1.5 * Math.max(1, f.m.scale.x)) continue;
     f.hp -= 8;
     hitFx(f, f.hp <= 0);
-    f.vx = fx * 10;
-    f.vz = fz * 10;
+    foePush(f, fx, fz, 8);
     sparks(f.m.position.x, 1.2, f.m.position.z, 0xff5040, 8);
     if (f.hp <= 0) {
       f.dead = 10;
@@ -899,16 +957,37 @@ function sawFell(dt) {
     }
   }
 }
-// ---- the invisibility cloak: a folded violet cloak turning above the table next to Tess (once she is vaccinated).
+// ---- the invisibility cloak: turning above the floor next to Tess (once she is vaccinated).
 // Take it for 10 crystals, 10 spores, 10 glands and 10 tissue samples: 3 cloaks and the recipe ----
 const CLKP = [-75.5, -108]; // world x/z in the workshop hall: open floor in front of the entrance, clear of the machines
+// the violet cloak on an almost invisible man: the statue by Zsky (assets/models/ic-cloak.glb), its cloth cut off
+// from the body (two materials: cloth, body)
+function cloakFig(h) {
+  if (!kmodels["ic-cloak"]) return null;
+  const f = kmodels["ic-cloak"].clone(true);
+  f.traverse((q) => {
+    if (!q.isMesh) return;
+    const body = q.material.name == "body";
+    q.material = new THREE.MeshLambertMaterial(
+      body
+        ? { color: 0xc8b0ff, emissive: 0x6a4ad0, transparent: true, opacity: 0.28, side: THREE.DoubleSide }
+        : { color: 0x7a4ad8, emissive: 0x2a1060, side: THREE.DoubleSide },
+    );
+  });
+  const b = new THREE.Box3().setFromObject(f),
+    k = h / (b.max.y - b.min.y),
+    c = b.getCenter(new THREE.Vector3()),
+    w = G();
+  f.position.sub(c);
+  w.add(f);
+  w.scale.setScalar(k);
+  return w;
+}
 function cloakProc() {
   const o = G(),
-    m = A(o, Bx(1.1, 0.08, 0.8), 0x7a4ad8, 0, 0, 0, 0x2a1060);
-  A(o, Bx(1.1, 0.5, 0.08), 0x6a3ac8, 0, -0.25, 0.4, 0x2a1060).rotation.x = 0.25;
-  A(o, Bx(0.5, 0.1, 0.3), 0xc8a8ff, 0, 0.08, -0.25, 0x4a2a90);
-  A(o, Cy(0.08, 0.08, 0.1, 8), 0xffd24a, 0.4, 0.06, -0.3, 0x806010);
-  const bm = A(o, Cy(0.7, 0.7, 3, 12), 0x9a7aff, 0, 1.2, 0, 0x5a3ac0);
+    m = cloakFig(1.7) || A(o, Bx(0.8, 1.4, 0.4), 0x7a4ad8, 0, 0, 0, 0x2a1060);
+  o.add(m);
+  const bm = A(o, Cy(1, 1, 4.2, 14), 0x9a7aff, 0, 0.95, 0, 0x5a3ac0);
   bm.material.transparent = true;
   bm.material.opacity = 0.18;
   beamify(bm);
@@ -928,7 +1007,7 @@ function cloakObj() {
   return g.userData.clk;
 }
 function cloakNear() {
-  if (!VAC.tess || window.UNL.cloak || !inInt(pl.position.x, pl.position.z)) return false;
+  if (!VAC.tess || window.UNL.clkT || !inInt(pl.position.x, pl.position.z)) return false;
   const o = cloakObj();
   return !!(o && o.visible && Math.hypot(CLKP[0] - pl.position.x, CLKP[1] - pl.position.z) < 3);
 }
@@ -946,6 +1025,7 @@ function cloakTake() {
     return;
   }
   // paid (cloakWait took the material and gave 3 cloaks)
+  window.UNL.clkT = 1;
   unlock("cloak", "Invisibility cloak");
   showRecipe("cloak");
   const o = cloakObj();
@@ -955,7 +1035,7 @@ function cloakTake() {
 function cloakTableUpd(dt) {
   const o = VAC.tess ? cloakObj() : null;
   if (!o) return;
-  o.visible = !window.UNL.cloak;
+  o.visible = !window.UNL.clkT;
   if (o.visible) {
     o.rotation.y += dt * 1.4;
     o.position.y = 1.3 + Math.sin(T * 2) * 0.08;
@@ -982,7 +1062,7 @@ function autoTool() {
   // enemies around: the weapon comes back (unless you changed the tool yourself meanwhile)
   if (ATW) {
     if (GUN.cur != ATT) ATW = null;
-    else if (foeWithin(AUTOR)) {
+    else if (foeWithin(AUTOR) && !toolKeep()) {
       const w = ATW;
       ATW = null;
       setW(w);
@@ -1013,7 +1093,7 @@ function autoTool() {
     return;
   }
   if (best === ATK) return; // already chosen for this one: a manual Swap is not overridden
-  if (foeWithin(AUTOR)) return;
+  if (foeWithin(AUTOR) || T - AIMW.seen < 3) return;
   // only after about 0.5 s by the same resource without running past it (speed under 1.5 m/s)
   const now = performance.now(),
     sp = ATP && now > ATP.t ? Math.hypot(px - ATP.x, pz - ATP.z) / ((now - ATP.t) / 1000) : 0;

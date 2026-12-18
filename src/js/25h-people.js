@@ -113,7 +113,7 @@ function podsDie(n) {
     if (p.ni == i && p.hp > 0) {
       p.hp = 0;
       const pm = NPODM.get(p.key);
-      if (pm) pm.gl.visible = pm.hm.visible = pm.rod.visible = false;
+      if (pm) podOpen(pm);
       k++;
     }
   if (!k) return;

@@ -12,7 +12,7 @@ function riverDist(x, z) {
 }
 function onBridge(x, z) {
   const zb = Math.round(z / 992) * 992;
-  return Math.abs(z - zb) < 9 && Math.abs(x - RX(zb)) < 24;
+  return Math.abs(z - zb) < 7.7 && Math.abs(x - RX(zb)) < 24;
 }
 function inWater(x, z) {
   return RIVOK && riverDist(x, z) < RHW + 1 && !onBridge(x, z);
@@ -67,6 +67,9 @@ const WATERF = new THREE.MeshLambertMaterial({
   polygonOffset: true,
   polygonOffsetFactor: -2,
   polygonOffsetUnits: -2,
+  // drawn after the ground (GORD) and before the bridges (brFly), without marking its depth: its offset pulled it over
+  // the bridges when seen from afar at a low angle
+  depthWrite: false,
 });
 function buildRiver(ch) {
   const x0 = ch.cx * CS,
@@ -114,19 +117,13 @@ function buildRiver(ch) {
   g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(v), 3));
   g.computeVertexNormals();
   ch.wm = new THREE.Mesh(g, FLYING ? WATERF : WATERM);
-  if (FLYING) ch.wm.position.y = 0.6;
+  if (FLYING) {
+    ch.wm.position.y = 0.6;
+    ch.wm.renderOrder = 0.6;
+  }
   ch.grp.add(ch.wm);
   ch.wg = g;
 }
-(function () {
-  const b = G();
-  A(b, Bx(48, 1.2, 15), 0x9aa0ab, 0, -0.55, 0);
-  A(b, Bx(48, 0.5, 0.6), 0x6a7280, 0, 0.45, 7.4);
-  A(b, Bx(48, 0.5, 0.6), 0x6a7280, 0, 0.45, -7.4);
-  for (const x of [-18, -6, 6, 18]) A(b, Cy(0.9, 0.9, 3, 8), 0x8a909b, x, -1.4, 0);
-  b.position.set(288, 0, 0);
-  scene.add(b);
-})();
 const RL = { x: -1009, z: -1.5 };
 function riverGuard() {
   if (!RIVOK) return;
@@ -208,37 +205,48 @@ function tintObj(o, x, z) {
     m.material = one ? out[0] : out;
   });
 }
-const WFP = {
-  farm1: [
-    [0, 0],
-    [14, -8],
-    [-6, 15],
-  ],
-  farm2: [
-    [0, 0],
-    [-13, 9],
-    [11, 13],
-  ],
-  farm3: [
-    [0, 0],
-    [15, -6],
-  ],
-  farm4: [
-    [0, 0],
-    [-12, -10],
-  ],
-};
+// wind farms: 6 round the city, 3 to 4 km from its middle. Every turbine is a place of its own (r 10) and stands in the
+// middle of a field (17b-fields.js), ~240 m from the next one; no park is nearer than 900 m (parkNode, 18)
+const WFP = [
+  ["farm1a", -3580, -1097],
+  ["farm1b", -3580, -861],
+  ["farm1c", -3367, -1097],
+  ["farm1d", -3367, -861],
+  ["farm2a", -1114, -3591],
+  ["farm2b", -1114, -3330],
+  ["farm2c", -862, -3591],
+  ["farm2d", -862, -3330],
+  ["farm3a", 2835, -1606],
+  ["farm3b", 2835, -1356],
+  ["farm3c", 3115, -1606],
+  ["farm3d", 3115, -1356],
+  ["farm4a", 2346, 1877],
+  ["farm4b", 2346, 2101],
+  ["farm4c", 2590, 1877],
+  ["farm4d", 2590, 2101],
+  ["farm5a", -1114, 3367],
+  ["farm5b", -1114, 3589],
+  ["farm5c", -862, 3367],
+  ["farm5d", -862, 3589],
+  ["farm6a", -3580, 868],
+  ["farm6b", -3580, 1115],
+  ["farm6c", -3367, 868],
+  ["farm6d", -3367, 1115],
+];
+const turbYaw = (x, z) => -0.6 + rng((x * 13 + z * 7) | 0)() * 0.3;
 function buildFarm(g, id) {
-  const L = WFP[id];
-  L.forEach((p, i) => {
-    const o = mkTurbine(1 + i * 0.06);
-    o.position.set(p[0], 0, p[1]);
-    o.rotation.y = -0.6 + i * 0.15;
-    g.add(o);
-    obstacles.push({ x: g.position.x + p[0], z: g.position.z + p[1], r: 1.6, c: "poi:" + id });
-  });
+  const x = g.position.x,
+    z = g.position.z,
+    o = mkTurbine(1, turbKind(x, z));
+  o.rotation.y = turbYaw(x, z);
+  g.add(o);
+  A(g, Cy(6.5, 6.8, 0.3, 20), 0xa9a9a4, 0, 0.15, 0); // concrete base
+  obstacles.push({ x, z, r: 4.8, c: "poi:" + id });
 }
 function buildTower(g) {
-  g.add(mkWaterTower());
-  obstacles.push({ x: g.position.x, z: g.position.z, r: 3.8, c: "poi:tower" });
+  const t = mkWaterTower();
+  if (!t) return;
+  g.add(t);
+  // only the four legs stand in the way: one can walk and drive under the tank
+  for (const x of [-3.4, 3.4]) for (const z of [-3, 3]) ob(g, x, z, 0.9, "tower");
 }

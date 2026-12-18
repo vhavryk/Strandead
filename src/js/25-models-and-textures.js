@@ -234,9 +234,9 @@ function stdToPhong(m) {
   return p;
 }
 // the models come gzipped (4x smaller file): base64 -> bytes -> the browser's own gunzip (DecompressionStream)
-function kunpack(cb) {
+function kunpack(cb, z = KD.z) {
   try {
-    const b = atob(KD.z),
+    const b = atob(z),
       n = b.length,
       u = new Uint8Array(n);
     for (let i = 0; i < n; i++) u[i] = b.charCodeAt(i);
@@ -423,6 +423,11 @@ function farRoads(step) {
     K.add("0," + n);
     K.add("0," + -n);
   }
+  // the square of road round each lattice park
+  for (const P of parksNear(px, pz, 2450))
+    if (P[4] !== undefined)
+      for (let q = -3; q <= 3; q++)
+        for (const [u, w] of [[q, -3], [q, 3], [-3, q], [3, q]]) K.add(P[1] / RC + u + "," + (P[2] / RC + w));
   const quad = (x0, z0, x1, z1, y) => a.push(x0, y, z0, x0, y, z1, x1, y, z0, x1, y, z0, x0, y, z1, x1, y, z1);
   for (const k of K) {
     if (!mine()) continue;
@@ -600,6 +605,7 @@ function farRiver() {
       if (!FARR.rv) {
         FARR.rv = new THREE.Mesh(new THREE.BufferGeometry(), WATERF);
         FARR.rv.frustumCulled = false;
+        FARR.rv.renderOrder = 0.6;
         FARR.add(FARR.rv);
       }
       farPut(FARR.rv, RV);
@@ -790,25 +796,15 @@ function poiFar0(p, L) {
     );
     bt.position.y = 1.8;
     g.add(bt);
-  } else if (/^park\d$/.test(id)) {
-    const P = PARKS.find((q) => q[0] == id);
+  } else if (/^park/.test(id)) {
+    const P = PARKS.find((q) => q[0] == id) || parkNode(p.x, p.z);
     if (!P) return null;
-    const k = PARKS.indexOf(P),
-      dz = P[3];
+    const k = parkNo(P);
     for (const m of ["sub-a", "sub-c", "sub-g", "sub-h", "sub-k"]) if (!kmodels[m]) return undefined;
-    const fl = (w, d, x, z, c, y) => {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.1, d), new THREE.MeshBasicMaterial({ color: c }));
-      m.position.set(x, y || 0.6, z);
-      g.add(m);
-    };
-    fl(44, 4, 0, 0, 0xdccfa8);
-    fl(4, 44, 0, 0, 0xdccfa8);
-    fl(4, 26, 0, dz * 35, 0xdccfa8);
-    fl(14, 14, 0, 0, 0xe8dcb8, 0.65);
-    const pp = k % 2 == 0 ? [-17, 15] : [17, 17],
-      gz2 = k % 2 == 0 ? [17, 17] : [-17, 15];
-    fl(8.4, 8.4, pp[0], pp[1], 0x3f8fb0, 0.7);
-    box(6, 3.6, 6, gz2[0], gz2[1], 0xb8946a);
+    // the round place under the fountain; trees, fountain, gazebo, pond: 25p-park-flight.js
+    const pz = new THREE.Mesh(new THREE.CylinderGeometry(7, 7, 0.1, 16), new THREE.MeshBasicMaterial({ color: 0xe8dcb8 }));
+    pz.position.y = 0.6;
+    g.add(pz);
     const hr = rng(k * 131 + 7),
       HM = ["sub-a", "sub-c", "sub-g", "sub-h", "sub-k"];
     for (const [sx, sz] of [
@@ -862,53 +858,39 @@ function poiFar0(p, L) {
       const L = Math.hypot(x1 - x0, z1 - z0);
       z0 == z1 ? box(L + 0.6, BWALLH, 0.6, (x0 + x1) / 2, (z0 + z1) / 2, 0x8e8f86) : box(0.6, BWALLH, L + 0.6, (x0 + x1) / 2, (z0 + z1) / 2, 0x8e8f86);
     }
-    for (const [w, h, d, x, z, c] of BASEPLAN) box(w + 0.6, h + 0.4, d + 0.6, x, z, c);
-    for (const [x, z] of BTOWERS) box(3.6, 9.5, 3.6, x, z, 0x5a4a3a);
+    for (const [w, h, d, x, z, c, nm] of BASEPLAN)
+      if (!nm || !impAdd(L, nm, x, z, 0, w, 0)) box(w + 0.6, h + 0.4, d + 0.6, x, z, c);
+    for (const [x, z, ry, k, up] of BCONT) box(ry < 1 ? 2.7 : 6.1, up ? 5.2 : 2.6, ry < 1 ? 6.1 : 2.7, x, z, { a: 0xd9603c, b: 0x5d6fc4, c: 0x3fa874 }[k]);
+    const tw = kitMesh(BTOWERS.map(([x, z]) => ["ic-tower", x, z, 0, 1]));
+    if (tw) g.add(tw);
     box(BDRV[1] - BDRV[0], 0.06, BDRV[2], (BDRV[0] + BDRV[1]) / 2, 0, 0x737991); // driveway, flight road colour
   } else if (id == "market") {
     marketFar();
     if (!kmodels["market-far"] || !impAdd(L, "market-far", 0, 0, 0, 37, 0)) box(37, 17.5, 23, 0, 0, 0xb8a090);
     box(52, 0.06, 20, -2, -24, 0x3b3b42); // the car park
   } else if (id == "tower") {
-    // same size and colours as mkWaterTower: 4 legs 13 m, red tank r 3.5 (13.4-17.6 m), grey cone roof to ~20 m
-    const Mt = (c) => new THREE.MeshPhongMaterial({ color: c, flatShading: true });
-    for (const [x, z] of [
-      [-2.2, -2.2],
-      [2.2, -2.2],
-      [2.2, 2.2],
-      [-2.2, 2.2],
-    ]) {
-      const l = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.3, 13, 5), Mt(0x8a8f96));
-      l.position.set(x, 6.5, z);
-      g.add(l);
-    }
-    const t = new THREE.Mesh(new THREE.CylinderGeometry(3.5, 3.5, 4.2, 12), Mt(0xc9573f));
-    t.position.y = 15.5;
+    const t = mkWaterTower();
+    if (!t) return undefined;
     g.add(t);
-    const r = new THREE.Mesh(new THREE.ConeGeometry(3.7, 2.2, 12), Mt(0x5b6068));
-    r.position.y = 18.7;
-    g.add(r);
   } else if (/^farm/.test(id)) {
-    const L = WFP[id],
-      km = kmodels["ind-windmill"];
-    if (!L) return null;
+    const km = kmodels[turbKind(p.x, p.z)];
     if (!km) return undefined;
-    L.forEach((q, i) => {
-      const sc = 1 + i * 0.06,
-        c = km.clone(true);
-      c.updateMatrixWorld(true);
-      const b = new THREE.Box3().setFromObject(c),
-        w = G();
-      c.position.y = -b.min.y;
-      w.add(c);
-      w.scale.setScalar((20 * sc) / 2.17);
-      w.rotation.y = Math.PI / 2;
-      const o = G();
-      o.add(w);
-      o.position.set(q[0], 0, q[1]);
-      o.rotation.y = -0.6 + i * 0.15;
-      g.add(o);
-    });
+    const c = km.clone(true);
+    c.updateMatrixWorld(true);
+    const b = new THREE.Box3().setFromObject(c),
+      w = G();
+    c.position.y = -b.min.y;
+    w.add(c);
+    w.scale.setScalar((20 * WTS) / 2.17);
+    w.rotation.y = Math.PI / 2;
+    const o = G();
+    o.add(w);
+    o.rotation.y = turbYaw(p.x, p.z);
+    g.add(o);
+    const bl = c.getObjectByName("blades");
+    if (bl) turbTurn(o, bl, "x"); // turns like the real one
+  } else if (id == "runway") {
+    stripPut(g, 1);
   } else if (id == "ship" || /^nest/.test(id)) {
     const nn = NESTS.find((q) => q.id == id),
       S0 = id == "ship" ? 1 : 1.6; // the ship's nest is built at scale 1, the other nests at 1.6
@@ -1145,7 +1127,8 @@ function kenney() {
         Math.abs(z) < 3.5 ||
         Math.hypot(x + 17, z - 15) < 6 ||
         Math.hypot(x - 17, z - 17) < 5 ||
-        Math.hypot(x - 19, z + 9) < 4
+        Math.hypot(x - 19, z + 9) < 4 ||
+        Math.hypot(x + 9, z + 17) < 3.5
       )
         continue;
       kput(pl2[i & 3], x, z, R() * 6, 1.3);
@@ -1163,6 +1146,9 @@ function kenney() {
     kerr = "swap: " + e.message;
     console.error(e);
   }
+  LMOK = 1;
+  KITW.splice(0).forEach(kitFill);
+  LAMPS.forEach(lampFill); // the start park
   for (const c of chunks.values()) {
     deco(c);
     addHearts(c);

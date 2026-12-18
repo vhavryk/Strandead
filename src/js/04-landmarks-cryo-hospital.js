@@ -9,7 +9,7 @@ const ROADG = new THREE.BoxGeometry(40, 0.08, 5),
     return q;
   })();
 function wall(g, x1, z1, x2, z2, id) {
-  const h = 4,
+  const h = INTH,
     L = Math.hypot(x2 - x1, z2 - z1),
     a = Math.atan2(z2 - z1, x2 - x1);
   const m = A(g, Bx(L, h, 0.5), intLook(id).w, (x1 + x2) / 2, h / 2, (z1 + z2) / 2);
@@ -73,15 +73,6 @@ function mkPad(g, x, z) {
 }
 function buildCryoIn(g) {
   hall(g, "cryoin", 12, 8, 1);
-  for (const x of [-9, -6, -3, 0]) {
-    mkPod(g, x, -4.5, x == -9);
-    mkPod(g, x, 4.5, false);
-  }
-  for (const z of [-6, 6]) {
-    A(g, Bx(1.2, 1.2, 0.6), 0x2a2e3a, 8, 0.6, z);
-    A(g, Bx(1, 0.6, 0.05), 0x6aff9a, 8, 1.1, z + (z < 0 ? 0.31 : -0.31), 0x2aff6a);
-    ob(g, 8, z, 0.9, "cryoin");
-  }
   A(g, Bx(0.3, 1.2, 6), 0x2a6fd1, 12.4, 5.2, 0, 0x1a4a9a);
   solidDoor(g, "x", 12, "cryoin");
   for (const z of [-2.4, -1.2, 0, 1.2, 2.4]) ob(g, 12, z, 0.9, "cryoin");
@@ -134,19 +125,18 @@ function solidDoor(g, axis, pos, id) {
     axis == "x" ? A(g, Bx(d, h, w), c, pos + s, y, t) : A(g, Bx(w, h, d), c, t, y, pos + s);
   const LK = intLook(id || "cryoin"),
     W = LK.w,
-    D = 0x7a4a2a,
-    F = 0x3a3f46;
-  // single door, a bit taller; the wall above it reaches the ceiling so no sky shows through
-  P(1.8, 4.2, 0.3, W, -2.1, 2.1, 0);
-  P(1.8, 4.2, 0.3, W, 2.1, 2.1, 0);
-  P(2.4, 1.4, 0.3, W, 0, 3.5, 0);
+    hw = id == "housein" ? 0.77 : 1.54, // half of the door: one wooden leaf in the flats, two with glass elsewhere (doorPut)
+    op = hw - 0.06, // half of the opening: the frame covers the wall's edges
+    ot = 3.24, // its height
+    top = INTH + 0.2; // the wall above the door reaches the ceiling so no sky shows through
+  for (const s of [-1, 1]) P(3 - op, top, 0.3, W, (s * (3 + op)) / 2, top / 2, 0);
+  P(op * 2, top - ot, 0.3, W, 0, (top + ot) / 2, 0);
   // the surround in the hall's wall colour (lit like the walls), with the lower panel and skirting either side
-  // (depths spread 6-11 cm apart: 1-3 cm apart they flickered against each other on phones, little depth precision)
-  // the lower panel and skirting stop at the door frame (from 1.34 m out): they used to run under the frame with the
-  // same front face, and that strip flickered as the hero moved
-  for (const s of [-2.17, 2.17]) {
-    P(1.66, 1.1, 0.42, LK.p, s, 0.55, 0);
-    P(1.66, 0.16, 0.52, 0x2c2a30, s, 0.08, 0);
+  // (depths spread 6-11 cm apart: 1-3 cm apart they flickered against each other on phones, little depth precision).
+  // The panel and the skirting stop at the door frame
+  for (const s of [-1, 1]) {
+    P(3 - hw, 1.1, 0.42, LK.p, (s * (3 + hw)) / 2, 0.55, 0);
+    P(3 - hw, 0.16, 0.52, 0x2c2a30, (s * (3 + hw)) / 2, 0.08, 0);
   }
   g.children.slice(-7).forEach((m) => {
     if (m.material && m.material.emissive && m.material.color.getHex() == W) {
@@ -154,14 +144,26 @@ function solidDoor(g, axis, pos, id) {
       m.material.emissive.setHex(W).multiplyScalar(0.3);
     }
   });
-  P(2.44, 2.76, 0.18, D, 0, 1.38, 0); // its edges go into the frame: no light gap at the sides
-  // the frame stands 6-8 cm out of the wall and the panels (thicker than both), so no face of it shares a plane
-  // and 5-6 cm into the opening, past the wall's edges (1.2 m aside, 2.8 m up): level with them, the inside of the
-  // frame flickered white
-  P(0.2, 2.8, 0.6, F, -1.25, 1.4, 0);
-  P(0.2, 2.8, 0.6, F, 1.25, 1.4, 0);
-  P(2.7, 0.22, 0.6, F, 0, 2.85, 0);
-  P(0.12, 0.12, 0.34, 0xd8c27a, 0.8, 1.2, 0);
+  g.userData.door = [axis, pos];
+  doorPut(g, id || "cryoin");
+}
+// the door itself: the doors of the Office Pack, with the furniture (if that is not unpacked yet, intVis asks again)
+function doorPut(g, id) {
+  const D = g.userData.door;
+  if (!D || g.userData.dp || !STU.L) return;
+  g.userData.dp = 1;
+  const ho = id == "housein",
+    ix = FURN.i.findIndex((e) => e[0] == (ho ? "door2" : "door1")),
+    K = ho ? HOUSE.col || stCol(HOUSE.cur) : Object.assign({ a: 0x3f7fc4, k: 0x555555, o: 0xb88850 }, HALLC[id]),
+    Q = { s: stPile(), g: stPile(), l: stPile() },
+    r = D[0] == "x" ? (D[1] > 0 ? 3 : 1) : D[1] > 0 ? 2 : 0;
+  if (ix < 0) return;
+  // (the second leaf is turned round, so that the two handles meet in the middle)
+  for (const [t, q] of ho ? [[0, 0]] : [[0.77, 0], [-0.77, 2]]) {
+    const u = r == 0 || r == 3 ? t : -t; // to the right of who looks at the door from the room... (see the turns in stPiece)
+    stPiece(Q, D[0] == "x" ? [ix, D[1], u, (r + q) % 4, -0.06] : [ix, u, D[1], (r + q) % 4, -0.06], K);
+  }
+  stMesh(g, Q);
 }
 function doorGlass(g, id, axis, pos) {
   solidDoor(g, axis, pos, id);
@@ -239,14 +241,15 @@ function buildExt(g, key) {
       [13.3, -10.8],
       [12.2, -12],
     ]) {
-      A(g, Cy(0.5, 0.5, 1, 8), 0xf2c230, x, 0.5, z);
+      barrel(g, BRY, x, z);
       ob(g, x, z, 0.7, "biolab");
     }
   if (key == "workshop" && kmodels["tractor-shovel"]) carAt(g, "tractor-shovel", 14, 14, 2.4);
   if (key == "military") {
     carAt(g, "police", -13, 15, Math.PI - 0.3);
     carAt(g, "police", 13, 14, Math.PI + 0.3);
-    for (const x of [-5, 5]) A(g, Bx(1.2, 1.2, 1.2), 0x4a5a3a, x, 0.6, 14.5);
+    for (const x of [-5, 5]) milCrate(g, x, 14.5, x * 0.3, "military");
+    milCrate(g, 5, 14.5, 0.9, "military", 1);
   }
   if (key == "demo") {
     const sg = new THREE.Mesh(
@@ -263,7 +266,7 @@ function buildExt(g, key) {
       [-5.6, 11.6],
       [7, 11],
     ]) {
-      A(g, Cy(0.5, 0.5, 1, 8), 0xd1292f, x, 0.5, z);
+      barrel(g, BRR, x, z);
       ob(g, x, z, 0.7, "demo");
     }
   }
@@ -396,17 +399,6 @@ function dressExt(g) {
 }
 function buildHospital(g) {
   hall(g, "hospitalin", 14, 10, -1);
-  for (let i = 0; i < 6; i++) {
-    const x = -10 + i * 3.6;
-    ph(g, A(g, Bx(1, 0.5, 2), 0xf4f4f4, x, 0.45, -8));
-    ph(g, A(g, Bx(0.8, 0.18, 0.5), 0xdfe9ff, x, 0.8, -8.7));
-    ob(g, x, -8, 1, "hospitalin");
-  }
-  A(g, Bx(4, 1, 1.2), 0x9a6b44, 6, 0.5, 5);
-  ob(g, 5, 5, 1.2, "hospitalin");
-  ob(g, 7, 5, 1.2, "hospitalin");
-  ph(g, A(g, Bx(0.8, 2.2, 2.5), 0xdfe9ff, 13, 1.1, -3));
-  ob(g, 13, -3, 1.4, "hospitalin");
   A(g, Bx(0.3, 3, 1), 0xd1292f, -14.4, 5.8, 0, 0x801010);
   A(g, Bx(0.3, 1, 3), 0xd1292f, -14.4, 5.8, 0, 0x801010);
   doorGlass(g, "hospitalin", "x", -14);

@@ -833,24 +833,82 @@ function buildRoads(ch, noSigns) {
     }
   try {
     for (let m = Math.ceil(z0 / 992); m * 992 < z0 + CS; m++) {
-      if (!m) continue;
       const zb = m * 992,
         bx = RX(zb);
       if (bx >= x0 && bx < x0 + CS) {
         const b = mkBridge();
         b.userData.br = 1;
-        b.position.set(bx, FLYING ? 1.5 : 0, zb); // in flight the water is raised 0.6 (+ depth precision): lift the bridge well above it
+        b.position.set(bx, 0, zb);
+        b.visible = !FLYING; // (from the plane: brFly, 25p)
         ch.grp.add(b);
         ch.rd.push(b);
+        // the parapets stop people and cars (br: on a road, but not a forgotten tree)
+        arrDrop(obstacles, (o) => o.br && o.c == ch.key);
+        if (BRP.g) for (let x = -19.5; x < 20; x += 1.3) for (const s of [-1, 1]) obstacles.push({ x: bx + x, z: zb + s * 7.75, r: 0.4, c: ch.key, br: 1 });
       }
     }
   } catch (e) {}
 }
+// a bridge (the road runs along x): parts of Kenney's City Kit Roads, merged once into one mesh for all bridges
+const BRP = { g: null, m: null },
+  BRL = [[-10.7, 1], [0, -1], [10.7, 1]]; // its lamps: x, side
 function mkBridge() {
   const b = G();
-  A(b, Bx(48, 1.2, 15), 0x9aa0ab, 0, -0.68, 0); // deck top below the road tiles, no z-fighting with them
-  A(b, Bx(48, 0.5, 0.6), 0x6a7280, 0, 0.45, 7.4);
-  A(b, Bx(48, 0.5, 0.6), 0x6a7280, 0, 0.45, -7.4);
-  for (const x of [-18, -6, 6, 18]) A(b, Cy(0.9, 0.9, 3, 8), 0x8a909b, x, -1.4, 0);
+  if (!kmodels["rd-slab"] || !kmodels["rd-lamp"]) {
+    A(b, Bx(48, 1.2, 15), 0x9aa0ab, 0, -0.68, 0); // (the models are still loading: the roads are built again after it)
+    return b;
+  }
+  if (!BRP.g) {
+    const P = [],
+      N = [],
+      U = [],
+      v = new THREE.Vector3(),
+      n3 = new THREE.Matrix3(),
+      put = (n, x, y, z, ry, sx, sy, sz) => {
+        const w = new THREE.Matrix4().compose(
+          new THREE.Vector3(x, y, z),
+          new THREE.Quaternion().setFromEuler(new THREE.Euler(0, ry, 0)),
+          new THREE.Vector3(sx, sy, sz),
+        );
+        kmodels[n].updateMatrixWorld(true);
+        kmodels[n].traverse((o) => {
+          if (!o.isMesh) return;
+          BRP.m = BRP.m || o.material;
+          const e = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry,
+            a = e.attributes,
+            m = w.clone().multiply(o.matrixWorld);
+          n3.getNormalMatrix(m);
+          for (let i = 0; i < a.position.count; i++) {
+            v.fromBufferAttribute(a.position, i).applyMatrix4(m);
+            P.push(v.x, v.y, v.z);
+            v.fromBufferAttribute(a.normal, i).applyMatrix3(n3).normalize();
+            N.push(v.x, v.y, v.z);
+            U.push(a.uv.getX(i), a.uv.getY(i));
+          }
+        });
+      },
+      q = Math.PI / 2;
+    put("rd-slab", 0, -1.28, 0, 0, 48, 60, 15.6); // the deck: its top lies below the road tiles, no z-fighting with them
+    for (const x of [-8, 8]) put("rd-barrier", x, 0, 0, q, RC, RC, RC); // parapets 1.3 m high over the water
+    put("rd-barrier-end", 20, 0, 0, q, RC, RC, RC / 2); // and lower and lower towards the banks
+    put("rd-barrier-end", -20, 0, 0, -q, RC, RC, RC / 2);
+    for (const x of [-16, -5.4, 5.4, 16]) for (const s of [-1, 1]) put("rd-pillar", x, -2.2, s * 8.3, 0, 8, 8.2, 8); // they stand in the river bed, outside the parapets
+    for (const [x, s] of BRL) put("rd-lamp", x, -0.1, s * 8.15, s > 0 ? 0 : Math.PI, 11, 11, 11);
+    const g = (BRP.g = new THREE.BufferGeometry());
+    g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3));
+    g.setAttribute("normal", new THREE.Float32BufferAttribute(N, 3));
+    g.setAttribute("uv", new THREE.Float32BufferAttribute(U, 2));
+    BRP.m = BRP.m.clone();
+    BRP.m.polygonOffset = false;
+  }
+  b.add(new THREE.Mesh(BRP.g, BRP.m));
+  const lg = lampGeo("rd-lamp"); // the glowing glass of the lamps
+  for (const [x, s] of BRL) {
+    const w = new THREE.Mesh(lg[2], lg[3]);
+    w.position.set(x, -0.11, s * 8.15);
+    w.rotation.y = s > 0 ? 0 : Math.PI;
+    w.scale.setScalar(11 / 9);
+    b.add(w);
+  }
   return b;
 }

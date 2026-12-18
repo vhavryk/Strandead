@@ -58,15 +58,24 @@ function kskin(n) {
   }
   n.m.add(mo);
 }
-const WT = [];
-function mkTurbine(s) {
-  const nm = Math.random() < 0.35 ? "ind-windmill-low" : "ind-windmill";
+const WT = [],
+  WTS = 3; // how many times bigger than at first: the tall kind is 64 m to the tip of a blade
+// which kind stands at x, z (the far mockup shows the same one)
+const turbKind = (x, z) => (rng((x * 31 + z * 17) | 0)() < 0.35 ? "ind-windmill-low" : "ind-windmill");
+// the blades: how far they are turned follows from the time and the place (01-prefabs.js), so the far mockup and the real
+// turbine always show the same turn
+function turbTurn(g, bl, ax) {
+  g.userData.rot = bl;
+  g.userData.ax = ax;
+  WT.push(g);
+}
+function mkTurbine(s, nm) {
   if (kmodels[nm]) {
     const g = G(),
       c = kmodels[nm].clone(true);
     c.updateMatrixWorld(true);
     const b = new THREE.Box3().setFromObject(c),
-      k = (20 * s) / 2.17,
+      k = (20 * s * WTS) / 2.17,
       w = G();
     w.add(c);
     c.position.y = -b.min.y;
@@ -75,13 +84,11 @@ function mkTurbine(s) {
     g.add(w);
     const bl = c.getObjectByName("blades");
     if (bl) {
-      g.userData.rot = bl;
-      g.userData.ax = "x";
-      g.userData.sp = 0.9 + Math.random() * 0.6;
-      WT.push(g);
+      turbTurn(g, bl, "x");
     }
     return g;
   }
+  s *= WTS;
   const g = G(),
     H = 20 * s;
   A(g, Cy(0.45 * s, 0.8 * s, H, 8), 0xe8e8ea, 0, H / 2, 0);
@@ -99,47 +106,18 @@ function mkTurbine(s) {
     A(b, Bx(0.56 * s, 1.2 * s, 0.2 * s), 0xd1493a, 0, 8.6 * s, 0);
     rot.add(b);
   }
-  g.userData.rot = rot;
-  g.userData.sp = 0.9 + Math.random() * 0.6;
-  WT.push(g);
+  turbTurn(g, rot, "z");
   return g;
 }
+const WTWS = 10; // its scale
+// the water tower of Kenney's City Kit Industrial, 22 m high; null while the models are loading
 function mkWaterTower() {
+  const k = kmodels["ind-water-tower"];
+  if (!k) return null;
   const g = G(),
-    m = 0x8a8f96;
-  for (const [x, z] of [
-    [-2.2, -2.2],
-    [2.2, -2.2],
-    [2.2, 2.2],
-    [-2.2, 2.2],
-  ]) {
-    A(g, Cy(0.22, 0.28, 13, 6), m, x, 6.5, z);
-  }
-  for (const y of [4, 8.5])
-    for (const [x, z, l, ry] of [
-      [0, -2.2, 4.6, 0],
-      [0, 2.2, 4.6, 0],
-      [-2.2, 0, 4.6, 1],
-      [2.2, 0, 4.6, 1],
-    ]) {
-      const b = A(g, Bx(l, 0.2, 0.2), m, x, y, z);
-      if (ry) b.rotation.y = Math.PI / 2;
-    }
-  for (const y of [2.2, 6.3, 10.7])
-    for (const sg of [1, -1]) {
-      const b = A(g, Bx(6.2, 0.14, 0.14), m, 0, y, 0);
-      b.rotation.y = sg * 0.785;
-      b.position.y = y;
-      b.rotation.z = sg * 0.0;
-    }
-  A(g, Cy(3.4, 3.4, 0.4, 16), 0x5b6068, 0, 13.2, 0);
-  A(g, Cy(3.5, 3.5, 4.2, 16), 0xc9573f, 0, 15.5, 0);
-  A(g, Cy(3.55, 3.55, 0.3, 16), 0x5b6068, 0, 15.5, 0);
-  A(g, Co(3.7, 2.2, 16), 0x5b6068, 0, 18.7, 0);
-  A(g, Cy(0.12, 0.12, 1.6, 6), m, 0, 20.5, 0);
-  A(g, Bx(0.15, 12, 0.15), 0xcfcfd4, 2.55, 6.5, 2.9);
-  A(g, Bx(0.15, 12, 0.15), 0xcfcfd4, 2.95, 6.5, 2.9);
-  for (let y = 1; y < 12; y += 1.2) A(g, Bx(0.5, 0.08, 0.08), 0xcfcfd4, 2.75, y, 2.9);
+    c = k.clone(true);
+  c.scale.setScalar(WTWS);
+  g.add(c);
   return g;
 }
 function nearRoad(x, z, m) {
@@ -487,7 +465,7 @@ function hideSmall(on) {
     else n.m.visible = !on && !(n.t > 0);
   }
   for (const p of POIS)
-    if (p.g) for (const o of p.g.children) if (o.userData && o.userData.small) o.visible = !on;
+    if (p.g) for (const o of p.g.children) if (o.userData && (o.userData.small || o.userData.pkb)) o.visible = !on;
 }
 function dropChunk(ch) {
   ch.fill = null; // a half-built chunk that is dropped never gets its trees
@@ -517,12 +495,12 @@ function dropChunk(ch) {
   chunks.delete(ch.key);
 }
 const _av = new THREE.Vector3();
-function animNear(mx) {
+function animNear(mx, l = 4900) {
   const r = mx.getRoot();
   r.getWorldPosition(_av);
   const dx = _av.x - pl.position.x,
     dz = _av.z - pl.position.z;
-  return mx._boss || dx * dx + dz * dz < 4900; // the boss is always animated
+  return mx._boss || dx * dx + dz * dz < l; // the boss is always animated
 }
 let DCT = 0,
   FOGM = 0,
@@ -585,7 +563,7 @@ function decoCull() {
     }
   };
   for (const f of foes)
-    cull(f, f.m, f.dead > 0 || (f.ship && !SHIPACT) || (f.gn && !f.gn.act), undefined, undefined, f.boss ? 250000 : undefined);
+    cull(f, f.m, f.dead > 0 || (f.ship && !SHIPACT) || (f.gn && !f.gn.act), undefined, undefined, f.boss ? 250000 : DRIVE ? undefined : 9025); // on foot to 95 m: at 70 they popped out of half-thick fog
   for (const s of SURV) if (s.m) cull(s, s.m, REC, undefined, undefined, DRIVE ? 24025 : 9500, 1); // people fade out inside the fog, no pop-in
   for (const q of HN) if (q.m) cull(q, q.m, false, q.x, q.z);
   // in the car stones and crystals stay hidden until the sweep after the ship is done (only bosses left)
@@ -854,12 +832,12 @@ function streamIn() {
       if (ch.wm) {
         ch.wm.material = fv ? WATERF : WATERM;
         ch.wm.position.y = fv ? 0.6 : 0;
+        ch.wm.renderOrder = fv ? 0.6 : 0;
       }
       if (ch.rd)
         for (const o of ch.rd)
           if (o.userData && o.userData.br) {
-            o.position.y = fv ? 1.5 : 0;
-            o.updateMatrix();
+            o.visible = !fv; // the plane shows its own (brFly, 25p)
           }
     }
     if (!fv) farShow();

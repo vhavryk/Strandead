@@ -41,9 +41,16 @@ if shutil.which('node'):
     os.unlink(t.name)
     if r.returncode:
         sys.exit('build stopped: syntax error\n' + r.stderr[-1500:])
+# the furniture of the studio flats and the halls with their plans (25m-studios.js, 25n-halls.js): one more gzipped blob
+fj = json.load(open(P('assets', 'furniture.json')))
+fb = open(P('assets', 'furniture.bin'), 'rb').read()
+furn = json.dumps({'z': base64.b64encode(gzip.compress(fb + b'{"s":' + open(P('assets', 'studios.json'), 'rb').read() + b',"h":' + open(P('assets', 'halls.json'), 'rb').read() + b'}', 9, mtime=0)).decode(),
+                   'n': len(fb), 'mats': fj['mats'], 'i': fj['i']}, separators=(',', ':'))
+assert game.count('"@@FURN@@"') == 1
+game = game.replace('"@@FURN@@"', furn)
 # the build's own short code (from the sources), shown in the stats dump
 assert game.count('@@BUILD@@') == 1
-game = game.replace('@@BUILD@@', hashlib.sha256(game.encode()).hexdigest()[:6])
+game = game.replace('@@BUILD@@', hashlib.sha256((game + open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'src', 'index.template.html')).read()).encode()).hexdigest()[:6])
 assert game.count('"@@MODELS@@"') == 1
 game = game.replace('"@@MODELS@@"', models)
 html = open(P('src', 'index.template.html'), encoding='utf-8').read().replace('/*@GAME@*/', game)

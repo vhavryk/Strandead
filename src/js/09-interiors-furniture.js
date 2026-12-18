@@ -17,7 +17,12 @@ function intVis() {
       s = HSZ[key],
       near = Math.abs(pl.position.x - c[0]) < s[0] && Math.abs(pl.position.z - c[1]) < s[1],
       ig = t.in && t.in.parent;
-    if (ig && ig.parent === scene) ig.visible = near;
+    if (ig && ig.parent === scene) {
+      ig.visible = near;
+      if (near && !ig.userData.dp) doorPut(ig, ig.userData.id);
+      if (near && !ig.userData.fu) hallEnter(ig); // furniture (25n-halls.js)
+      if (near && ig.userData.id == "cryoin" && !ig.userData.sl) cryoSleepers(ig);
+    }
     const nn = NPCIN[key];
     if (nn) {
       const n = NPCS.find((q) => q.id == nn);
@@ -65,168 +70,13 @@ function cryoUpd(dt, px, pz) {
     }
   }
 }
-function ph(g, m) {
-  (g.userData.ph = g.userData.ph || []).push(m);
-  return m;
-}
-function furn(g, n, lx, lz, face, o) {
-  o = o || {};
-  const k = "fu-" + n;
-  if (!kmodels[k]) return null;
-  const m = kmodels[k].clone(true);
-  m.updateMatrixWorld(true);
-  const b = new THREE.Box3().setFromObject(m),
-    c = b.getCenter(new THREE.Vector3());
-  m.position.set(-c.x, -b.min.y, -c.z);
-  const w = new THREE.Group();
-  w.add(m);
-  w.scale.setScalar(o.s || 2.1);
-  const p = new THREE.Group();
-  p.add(w);
-  p.position.set(lx, o.y || 0, lz);
-  p.rotation.y = Math.atan2(face[0], face[1]);
-  g.add(p);
-  if (o.r) ob(g, lx, lz, o.r, g.userData.id);
-  return p;
-}
 function furnish(g) {
-  if (g.userData.fu || !kmodels["fu-bedSingle"]) return;
-  g.userData.fu = 1;
-  const id = g.userData.id,
-    F = (n, x, z, f, o) => furn(g, n, x, z, f, o);
-  for (const m of g.userData.ph || []) g.remove(m);
-  g.userData.ph = [];
-  const N = [0, 1],
-    S = [0, -1],
-    E = [1, 0],
-    W = [-1, 0];
-  if (id == "hospitalin") {
-    for (let i = 0; i < 6; i++) {
-      const x = -10 + i * 3.6;
-      F("bedSingle", x, -8.4, N, { r: 0 });
-      F("cabinetBedDrawerTable", x + 1.2, -9.3, N);
-    }
-    F("lampRoundFloor", -12.8, -9, N);
-    F("lampRoundFloor", 12.8, -9, N);
-    F("bench", -12.8, 5.5, E, { r: 0.8 });
-    F("bench", -12.8, 8, E);
-    F("computerScreen", 5, 5, S, { y: 1.0, s: 1.6 });
-    F("laptop", 7, 5, S, { y: 1.0, s: 1.6 });
-    F("chairDesk", 6, 6.4, S);
-    F("bookcaseClosedDoors", 13.2, -3, W, { r: 1.2 });
-    F("kitchenFridge", 13.2, -5.4, W, { r: 0.9 });
-    F("kitchenFridge", 13.2, -0.6, W, { r: 0.9 });
-    F("pottedPlant", 13, 8.5, N);
-    F("pottedPlant", -13, -5.5, N);
-    F("trashcan", 12.5, -9, N);
-  } else if (id == "biolabin") {
-    for (const x of [-9, -3, 3, 9]) {
-      F(x < 0 ? "laptop" : "computerScreen", x + 0.9, 8, S, { y: 1.0, s: 1.6 });
-      F("chairDesk", x + 0.9, 6.6, N);
-    }
-    F("kitchenFridge", 13.2, -3, W, { r: 0.9 });
-    F("kitchenFridge", 13.2, -0.8, W, { r: 0.9 });
-    F("kitchenFridge", 13.2, 1.4, W, { r: 0.9 });
-    for (const z of [-5, -2, 1]) F("bookcaseClosed", -13.2, z, E, { r: 1 });
-    F("pottedPlant", -13, 9, N);
-    F("pottedPlant", 13, 9, N);
-    F("trashcan", -12.3, 8.7, N);
-  } else if (id == "workshopin") {
-    const FA = (n, x, z, yaw, sc, r, y) => {
-      const k = "fa-" + n;
-      if (!kmodels[k]) return null;
-      const m = kmodels[k].clone(true),
-        w = G();
-      w.add(m);
-      w.scale.setScalar(sc);
-      w.position.set(x, y || 0, z);
-      w.rotation.y = yaw || 0;
-      g.add(w);
-      if (r) ob(g, x, z, r, id);
-      return w;
-    };
-    for (const x of [-9.9, -5.5, -1.1, 3.3]) {
-      FA("conveyor-long", x, -6, 0, 2.2, 0);
-      ob(g, x - 1.1, -6, 1.2, id);
-      ob(g, x + 1.1, -6, 1.2, id);
-    }
-    FA("box-large", -9.9, -6, 0.2, 1.5, 0, 0.88);
-    FA("box-small", -5.8, -6, -0.3, 1.5, 0, 0.88);
-    FA("box-wide", -1.4, -6, 0.1, 1.5, 0, 0.88);
-    FA("box-long", 3.2, -6, 0, 1.5, 0, 0.88);
-    FA("robot-arm-a", -3.3, -3.4, 0, 2.4, 1.3, 0.48);
-    FA("robot-arm-b", 1.1, -3.4, 3.14, 2.4, 1.3, 0.48);
-    [
-      ["machine", -11],
-      ["machine-window", -8],
-      ["machine-fortified", -5],
-      ["machine-bed", -1.5],
-    ].forEach(([n, x]) => FA(n, x, 7.2, Math.PI, 2.2, 1.7));
-    FA("hopper-square", -12.4, -1.8, 0, 2.2, 1.3);
-    FA("hopper-round", -12.4, 2.2, 0, 2.2, 1.3);
-    FA("crane", 8, 5.5, 0, 1.2, 2.2);
-    FA("piston-round", 12.6, -6.4, 0, 2.2, 1.1);
-    FA("piston-round", 12.6, 6.8, 0, 2.2, 1.1);
-    FA("warning-traffic", 11, -3, 0, 1.6, 0.5);
-    FA("warning-traffic", 11, 3, 0, 1.6, 0.5);
-    FA("warning-orange", -13.2, 8, 0, 1.6, 0);
-    FA("screen-wide", 9.5, -7.4, Math.PI, 1.1, 0, 1.02);
-    FA("lever-double", 8.3, -7.2, 0, 1.4, 0, 1.0);
-    FA("cog-a", 10.6, -7.6, 0, 1.1, 0, 1.02);
-    FA("scanner-high", 5.5, 0.5, Math.PI / 2, 1.8, 0.9);
-    for (const x of [3.5, 5.5]) F("bookcaseOpen", x, 8.3, S, { r: 0.9 });
-    F("table", -2, 2, N, { r: 1 });
-    F("chair", -2, 0.8, N);
-    F("lampSquareFloor", -13, -8, N);
-    F("trashcan", 13, 8, N);
-  } else if (id == "militaryin") {
-    F("desk", -6, 3.6, N, { r: 1.2 });
-    F("chairDesk", -6, 4.8, S);
-    F("radio", -8, 2, N, { y: 1.1, s: 1.7 });
-    for (const z of [-6, -2.5, 1]) F("bookcaseClosedDoors", -15.4, z, E, { r: 1 });
-    F("bench", -6, -8, N);
-    F("lampSquareFloor", -14, -9.2, N);
-    F("lampSquareFloor", 14, 9.2, N);
-    F("trashcan", -14.8, 9.2, N);
-  } else if (id == "armoryin") {
-    F("chairDesk", 3, -2.6, N);
-    F("radio", -11, -3, N, { y: 1.1, s: 1.7 });
-    for (const z of [-6, -2.5, 1, 4.5]) F("bookcaseClosedDoors", -15.4, z, E, { r: 1 });
-    for (const z of [-5, -1.5, 2, 5.5]) F("bookcaseClosedDoors", 15.4, z, W, { r: 1 });
-    F("bench", 9, -8, N);
-    F("lampSquareFloor", -14, -9.2, N);
-    F("lampSquareFloor", 14, -9.2, N);
-    F("trashcan", 14.8, 9.2, N);
-  } else if (id == "housein") {
-    const [hx, hz] = HOUSE.hb,
-      r = rng((HOUSE.cur ? HOUSE.cur.seed : 7) ^ 0x77);
-    F("bedSingle", -hx + 2.2, -hz + 2.6, N, { r: 1.4 });
-    F("cabinetBedDrawerTable", -hx + 3.9, -hz + 1.4, N);
-    F("kitchenFridge", -hx + 1.3, hz - 1.3, S, { r: 0.9 });
-    F("kitchenCabinet", -hx + 3, hz - 1.2, S, { r: 0.8 });
-    F("kitchenCabinet", -hx + 4.7, hz - 1.2, S, { r: 0.8 });
-    if (r() < 0.6) {
-      F("table", -1, 0, N, { r: 1 });
-      F("chair", -1, -1.5, N);
-      F("chair", -1, 1.5, S);
-    }
-    if (hx >= 10) F("bookcaseClosedDoors", hx - 4, hz - 1.2, S, { r: 1 });
-    F("bookcaseOpen", 2, -hz + 1.2, N, { r: 0.9 });
-    F("lampSquareFloor", hx - 1.5, hz - 1.5, S);
-    F("trashcan", hx - 1.5, -hz + 1.5, N);
-  } else if (id == "cryoin") {
-    F("desk", -10.8, 0, E, { r: 1 });
-    F("computerScreen", -10.8, 0, E, { y: 0.75, s: 1.8 });
-    F("chairDesk", -9.3, 0, W);
-    F("kitchenFridge", -11.3, -6.9, E, { r: 0.9 });
-    F("lampRoundFloor", -11.3, 6.8, N);
-    F("lampRoundFloor", 11.3, -6.8, N);
-    F("bench", 5, 7.2, S);
-    F("pottedPlant", 6.5, -7.2, N);
-    F("trashcan", 10.5, 7, N);
-    F("bookcaseClosed", 3.2, -7.6, N, { r: 1 });
-    F("bookcaseClosed", 5.2, -7.6, N, { r: 1 });
-  }
+  const id = g.userData.id;
+  if (g.userData.fu) return;
+  if (id == "housein") {
+    if (STU.L) (g.userData.fu = 1), studioPut(g);
+  } else if (id == "cryoin" && INSIDE) hallEnter(g);
+  else if (/in$/.test(id) && STU.L && !hallPlan(id)) g.userData.fu = 1; // (the other halls when the hero comes in: intVis)
 }
 const DISP = [];
 var RKTB = null;
@@ -367,7 +217,7 @@ function crowdUpd() {
         (o.v && (!o.v.visible || o.v.position.y < -5)) ||
         (o.n && o.n.t > 0) ||
         (DRIVE && VAN && o === VAN.ob) ||
-        obI(o, p.x, p.z)
+        obHall(o)
       )
         continue;
       const ox = p.x - o.x;
@@ -391,7 +241,7 @@ function crowdUpd() {
         d = Math.hypot(dx, dz),
         m = 0.5 * ((near[i].m.scale.x || 1) + (near[j].m.scale.x || 1)) + 0.2;
       if (d < m && d > 0.001) {
-        const k = (m - d) / 2 / d;
+        const k = ((m - d) / 2 / d) * 0.3; // apart over a few frames, not with a jerk
         a.x -= dx * k;
         a.z -= dz * k;
         b.x += dx * k;
@@ -517,9 +367,11 @@ function swapW() {
   if (gear.launcher) l.push("rocket");
   if (gear.rh) l.push("harv");
   if (gear.saw) l.push("saw");
+  AIMW.hold = AIMW.KEEP; // (25r: not changed by the crosshair for a while)
   setW(l[(l.indexOf(GUN.cur) + 1) % l.length]);
 }
 addEventListener("keydown", (e) => {
+  if (/^Digit[1-5]$/.test(e.code)) AIMW.hold = AIMW.KEEP;
   if (e.code == "Digit1") setW("melee");
   if (e.code == "Digit2") setW("pistol");
   if (e.code == "Digit3") setW("shotgun");
@@ -531,7 +383,7 @@ swb.id = "sw";
 swb.className = "p";
 swb.textContent = "Swap";
 swb.style.cssText =
-  "display:none;position:fixed;right:300px;bottom:calc(env(safe-area-inset-bottom,0px) + 40px);width:62px;height:62px;border-radius:50%;background:var(--ac);color:#2a1b45;font-size:17.5px;border:0;z-index:5";
+  "display:none;position:fixed;right:300px;bottom:calc(env(safe-area-inset-bottom,0px) + 40px);width:62px;height:62px;border-radius:50%;background:var(--ac);color:#2a1b45;font-size:var(--tb);border:0;z-index:5";
 swb.addEventListener("pointerdown", (e) => {
   e.preventDefault();
   swapW();
@@ -552,7 +404,15 @@ document.body.appendChild(hdb);
 {
   const st = document.createElement("style");
   st.textContent =
-    "#bt{position:fixed;right:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 10px);display:flex;flex-direction:row-reverse;align-items:flex-end;gap:6px;z-index:5;pointer-events:none}#bt button{position:static!important;width:clamp(56px,max(14vh,9vw),130px)!important;height:clamp(56px,max(14vh,9vw),130px)!important;min-height:0!important;border-radius:50%!important;font-size:clamp(14px,max(2.4vh,1.5vw),23px)!important;line-height:1.1!important;padding:0!important;pointer-events:auto;right:auto!important;bottom:auto!important}#bt #hit{width:clamp(84px,max(21vh,13vw),190px)!important;height:clamp(84px,max(21vh,13vw),190px)!important;font-size:clamp(20px,max(3.5vh,2.4vw),38px)!important}#bt button{opacity:.78}";  // a little see-through: the held tool shows under the buttons
+    "#bt{position:fixed;right:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 10px);display:flex;flex-direction:row-reverse;align-items:flex-end;gap:6px;z-index:5;pointer-events:none}#bt button{position:static!important;width:clamp(56px,max(14vh,9vw),130px)!important;height:clamp(56px,max(14vh,9vw),130px)!important;min-height:0!important;border-radius:50%!important;font-size:var(--tb)!important;line-height:1.1!important;padding:0!important;pointer-events:auto;right:auto!important;bottom:auto!important}#bt #hit{width:clamp(84px,max(21vh,13vw),190px)!important;height:clamp(84px,max(21vh,13vw),190px)!important;font-size:var(--th)!important}#bt button{opacity:.78}" + // a little see-through: the held tool shows under the buttons
+    // a wide screen: the places of the user's picture (Call of Duty Mobile, 2000 x 1200): the middle of each button in % of the screen
+    // Run stands above the stick, their left edges in one line (--d: the stick's size, as in the template)
+    "#run{--d:clamp(100px,max(25vh,15.6vw),228px);--s:clamp(50px,7.3vw,110px);width:var(--s)!important;height:var(--s)!important;min-height:0;left:10px!important;bottom:calc(env(safe-area-inset-bottom,0px) + 22px + var(--d))!important}" +
+    "@media (min-aspect-ratio:1/1){#run{left:max(10px,calc(12.4vw - var(--d)/2))!important;bottom:calc(max(10px,calc(18.1vh - var(--d)/2)) + var(--d) + 12px)!important}}" +
+    "@media (min-aspect-ratio:1/1){#bt{display:contents}#bt button{--s:clamp(50px,7.3vw,110px);--x:77.25vw;--y:88vh;position:fixed!important;width:var(--s)!important;height:var(--s)!important;" +
+    "left:min(calc(var(--x) - var(--s)/2),calc(100vw - var(--s) - 6px))!important;top:min(calc(var(--y) - var(--s)/2),calc(100vh - var(--s) - 6px))!important;z-index:5}" +
+    "#bt #hit{--x:88.15vw;--y:58.5vh;width:var(--s)!important;height:var(--s)!important;font-size:var(--tb)!important}#bt #hit.sp b,#bt #hit.sp i{font-size:var(--tb);letter-spacing:-.02em}" +
+    "#bt #med{--x:69.25vw}#bt #land,#bt #hd{--x:85.25vw}}";
   document.head.appendChild(st);
   const bt = document.createElement("div");
   bt.id = "bt";
@@ -810,8 +670,7 @@ function shoot() {
     const dm = sh ? (al < 15 ? 8 : al < 24 ? 5 : al < 35 ? 3 : 1) : rf ? (al < 40 ? 2 : 1) : al < 25 ? 2 : 1;
     f.hp -= dm;
     hitFx(f, f.hp <= 0);
-    f.vx = fx * (sh ? 10 : rf ? 5 : 3);
-    f.vz = fz * (sh ? 10 : rf ? 5 : 3);
+    foePush(f, fx, fz, dm);
     if (!sh) reach = al;
     if (f.hp <= 0) {
       f.dead = 10;
@@ -851,7 +710,7 @@ const SICK = [
 ];
 function nearSurv() {
   let b = null,
-    bd = 2.6;
+    bd = 3.2;
   for (const s of SURV)
     if (!s.eat && s.m.visible) {
       const d = Math.hypot(s.m.position.x - pl.position.x, s.m.position.z - pl.position.z);

@@ -50,7 +50,7 @@ function drBanner(t) {
     e.id = "drt";
     e.id = "drt";
     e.style.cssText =
-      "position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 10px);transform:translateX(-50%);z-index:7;background:rgba(160,20,20,.85);color:#fff;font:700 22.5px/50px sans-serif;height:50px;box-sizing:border-box;padding:0 16px;border-radius:14px;display:none;pointer-events:none;white-space:nowrap";
+      "position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 10px);transform:translateX(-50%);z-index:7;background:rgba(160,20,20,.85);color:#fff;font:700 var(--th)/50px sans-serif;height:50px;box-sizing:border-box;padding:0 16px;border-radius:14px;display:none;pointer-events:none;white-space:nowrap";
     document.body.appendChild(e);
   }
   if (t) {
@@ -76,44 +76,135 @@ function droneKill() {
   KILLS = 0;
   DR.leave = 0;
 }
-function droneAvoid(p) {
-  // buildings: out of every footprint with 3 m to spare (it flies round them, never into them)
-  if (typeof FPR != "undefined")
-    for (const r of FPR) {
-      if (!r.g.parent) continue;
-      const cx = r.g.position.x + r.lx,
-        cz = r.g.position.z + r.lz,
-        ex = r.hx + 3,
-        ez = r.hz + 3,
-        qx = p.x - cx,
-        qz = p.z - cz;
-      if (Math.abs(qx) >= ex || Math.abs(qz) >= ez) continue;
-      if (ex - Math.abs(qx) < ez - Math.abs(qz)) p.x = cx + Math.sign(qx || 1) * ex;
-      else p.z = cz + Math.sign(qz || 1) * ez;
-    }
-  for (let it = 0; it < 2; it++)
-    for (const o of obstacles) {
-      if (o.n || o.v || o.r < 1.4 || obI(o, p.x, p.z)) continue;
-      const qx = p.x - o.x,
-        qz = p.z - o.z,
-        mm = o.r + 3.2;
-      if (qx > mm || qx < -mm || qz > mm || qz < -mm) continue;
-      const od = Math.hypot(qx, qz);
-      if (od < mm && od > 0.001) {
-        p.x = o.x + (qx / od) * mm;
-        p.z = o.z + (qz / od) * mm;
-      }
-    }
+const DRM = 3; // m a drone keeps from walls and trunks
+// the obstacles a drone flies round: trees, and everything big but buildings (those: FPR)
+function drOb(o, x, z) {
+  if (o.v || obI(o, x, z)) return false;
+  return o.n ? o.n.type == "wood" && !(o.n.t > 0) : o.r >= 1.4;
 }
+// out of every building's footprint and off every tree
+function droneAvoid(p) {
+  for (const r of FPR) {
+    if (!r.g.parent) continue;
+    const cx = r.g.position.x + r.lx,
+      cz = r.g.position.z + r.lz,
+      ex = r.hx + DRM,
+      ez = r.hz + DRM,
+      qx = p.x - cx,
+      qz = p.z - cz;
+    if (Math.abs(qx) >= ex || Math.abs(qz) >= ez) continue;
+    if (ex - Math.abs(qx) < ez - Math.abs(qz)) p.x = cx + Math.sign(qx || 1) * ex;
+    else p.z = cz + Math.sign(qz || 1) * ez;
+  }
+  for (const o of obstacles) {
+    const mm = o.r + DRM,
+      qx = p.x - o.x,
+      qz = p.z - o.z;
+    if (qx > mm || qx < -mm || qz > mm || qz < -mm || !drOb(o, p.x, p.z)) continue;
+    const od = Math.hypot(qx, qz);
+    if (od < mm && od > 0.001) {
+      p.x = o.x + (qx / od) * mm;
+      p.z = o.z + (qz / od) * mm;
+    }
+  }
+}
+const _drt = { x: 0, z: 0 };
+// one step of at most st metres towards (tx, tz), round the buildings (by their corners) and the trees in the way
+function drGo(m, tx, tz, st, dt) {
+  const p = m.position,
+    u = m.userData;
+  _drt.x = tx;
+  _drt.z = tz;
+  droneAvoid(_drt); // a goal inside a house: the spot beside it
+  {
+    // hardly any nearer for 1.5 s (a row of houses without a gap): up and over the roofs, straight to the goal
+    const gx = _drt.x - p.x,
+      gz = _drt.z - p.z,
+      g = Math.hypot(gx, gz);
+    if (u.over) {
+      if (g < 2) u.over = 0;
+      else if (p.y > 15) {
+        const s = Math.min(g, Math.max(st, 14 * dt));
+        p.x += (gx / g) * s;
+        p.z += (gz / g) * s;
+      }
+      if (u.over) return;
+    }
+    u.pt = (u.pt || 0) + dt;
+    if (u.pt > 1.5) {
+      if (g > 5 && u.px !== undefined && Math.hypot(p.x - u.px, p.z - u.pz) < 1.5) u.over = 1;
+      u.pt = 0;
+      u.px = p.x;
+      u.pz = p.z;
+    }
+  }
+  u.wt = (u.wt || 0) - dt;
+  if (u.wt <= 0) {
+    u.wt = 0.15;
+    u.wp = fprWay(p.x, p.z, _drt.x, _drt.z, DRM - 0.2);
+  }
+  let dx = (u.wp ? u.wp[0] : _drt.x) - p.x,
+    dz = (u.wp ? u.wp[1] : _drt.z) - p.z,
+    d = Math.hypot(dx, dz);
+  if (d < 0.01) return;
+  if (u.wp) {
+    st = Math.max(st, 16 * dt); // (round a house: no slowing down at its corner)
+    if (d < 1.5) u.wt = 0;
+  }
+  dx /= d;
+  dz /= d;
+  // the nearest tree on the way: past it on the side that is closer, keeping to that side
+  let bo = null,
+    bt = Math.min(10, d),
+    bl = 0;
+  for (const o of obstacles) {
+    const qx = o.x - p.x,
+      qz = o.z - p.z;
+    if (qx > 16 || qx < -16 || qz > 16 || qz < -16) continue;
+    const t = qx * dx + qz * dz,
+      lat = qx * dz - qz * dx;
+    if (t < 0 || t > bt || Math.abs(lat) > o.r + DRM + 0.3 || !drOb(o, p.x, p.z)) continue;
+    bo = o;
+    bt = t;
+    bl = lat;
+  }
+  if (bo) {
+    if (!u.sd) u.sd = bl > 0 ? -1 : 1;
+    u.sdT = 0.4;
+    const k = 1.4 * Math.max(0.2, 1 - Math.max(0, bt - bo.r - DRM) / 7),
+      nx = dx + dz * u.sd * k,
+      nz = dz - dx * u.sd * k,
+      l = Math.hypot(nx, nz);
+    dx = nx / l;
+    dz = nz / l;
+  } else if ((u.sdT = (u.sdT || 0) - dt) <= 0) u.sd = 0;
+  const s = Math.min(d, st);
+  p.x += dx * s;
+  p.z += dz * s;
+  droneAvoid(p);
+}
+// near a shot (DRS seconds before and after it) the drone turns slowly on the spot, one turn in 9 s; else it faces the hero
+const DRS = 3;
+function drTurn(m, dt, slow) {
+  const u = m.userData,
+    a = Math.atan2(pl.position.x - m.position.x, pl.position.z - m.position.z) - m.rotation.y,
+    w = slow ? 0.7 : Math.max(-2, Math.min(2, Math.atan2(Math.sin(a), Math.cos(a)) * 3));
+  u.w = (u.w || 0) + (w - (u.w || 0)) * Math.min(1, dt * 3); // speeds up and slows down smoothly
+  m.rotation.y += u.w * dt;
+}
+// no drone for the kills: in the plane, while the ship's bomb counts down (13) and after the win (18). It used to be off
+// for good from stage 13 on, so in the sweep, the boss fights and the rescue ten kills never called it
 function droneUpd(dt) {
-  if (FLYING || Q.s >= 13) {
+  if (FLYING || Q.s == 13 || Q.s >= 18) {
     if (DR.m) droneKill();
     return;
   }
   const px = pl.position.x,
     pz = pl.position.z,
-    hid = inInt(px, pz) || cloakOn(),
-    nearShip = Math.hypot(px - SHIP.x, pz - SHIP.z) < 170;
+    hid = pIn(px, pz) || cloakOn(),
+    sn = NESTS.find((n) => n.id == "ship"),
+    // the ship has its own drone within 1 km (ZN), a destroyed nest too (RV); a living monster nearby is enough
+    nearShip = (sn && sn.alive && Math.hypot(px - sn.x, pz - sn.z) < 1000) || RV.on || bossNear();
   KILLS = 0;
   for (const k of KILLP) if (Math.hypot(k[0] - px, k[1] - pz) <= 1000) KILLS++;
   if (!DR.m) {
@@ -148,7 +239,7 @@ function droneUpd(dt) {
   }
   // hiding loses the drone at once. Inside a building (the interior hall lies elsewhere on the map) it is simply
   // gone: it used to keep flying to 18 m ahead of the hero, i.e. into the room. Under the cloak it flies away
-  const indoor = inInt(px, pz) || pIn(px, pz);
+  const indoor = pIn(px, pz);
   if ((indoor || hid) && !D.leave) {
     // indoors (the room lies elsewhere on the map) or under the cloak: it stops following and flies away
     // from where it is, up and to the side (~5 s); seen by a hero who comes straight back out
@@ -168,34 +259,12 @@ function droneUpd(dt) {
     else if (D.beam) D.beam.visible = false;
     return;
   }
-  // it stays in view: 16 m along where the camera looks (its tilt too), a little above the centre of the screen,
-  // swaying +-4 m; it catches up fast, and very fast once it is more than ~35 deg off the view
-  cam.getWorldDirection(_drv);
-  const hl = Math.hypot(_drv.x, _drv.z) || 1,
-    fx = _drv.x / hl,
-    fz = _drv.z / hl,
-    rx = -fz,
-    rz = fx,
-    lt = Math.sin(D.t * 0.6) * 4,
-    tx = cam.position.x + fx * 16 + rx * lt,
-    tz = cam.position.z + fz * 16 + rz * lt,
-    ty = Math.max(H(tx, tz) + 3, cam.position.y + (_drv.y / hl) * 16 + 2 + Math.sin(D.t) * 0.3),
-    vx = m.position.x - cam.position.x,
-    vy = m.position.y - cam.position.y,
-    vz = m.position.z - cam.position.z,
-    vl = Math.hypot(vx, vy, vz) || 1,
-    off = (vx * _drv.x + vy * _drv.y + vz * _drv.z) / vl < 0.82, // cos 35 deg
-    k = Math.min(1, dt * (off ? 7 : 3));
   if (!D.ph) {
-    const dx = tx - m.position.x,
-      dz = tz - m.position.z,
-      dd = Math.max(0.01, Math.hypot(dx, dz)),
-      st = Math.min(dd, 30 * dt);
-    m.position.x += (dx / dd) * st;
-    m.position.z += (dz / dd) * st;
-    m.position.y = ty + (30 - ty) * Math.min(1, dd / 300);
-    droneAvoid(m.position);
-    m.rotation.y = Math.atan2(dx, dz);
+    const [tx, ty, tz] = drGoal(D.t),
+      dd = Math.max(0.01, Math.hypot(tx - m.position.x, tz - m.position.z));
+    drGo(m, tx, tz, 30 * dt, dt);
+    m.position.y = Math.max(m.userData.over ? 18 : 0, ty + (30 - ty) * Math.min(1, dd / 300));
+    drTurn(m, dt, 0);
     drBanner("DRONE INBOUND: " + Math.ceil(dd / 30) + " s");
     if (dd < 14) {
       D.ph = 1;
@@ -203,11 +272,7 @@ function droneUpd(dt) {
     }
     return;
   }
-  m.position.x += (tx - m.position.x) * k;
-  m.position.z += (tz - m.position.z) * k;
-  m.position.y += (ty - m.position.y) * k;
-  droneAvoid(m.position);
-  m.rotation.y = Math.atan2(px - m.position.x, pz - m.position.z);
+  drView(m, D.t, dt, D.fire < DRS || D.fire > 10 - DRS);
   D.fire -= dt;
   drBanner(
     hid ? "Hidden: the drone is losing you" : "DRONE LASER IN " + Math.max(0, Math.ceil(D.fire)) + " s",
@@ -232,29 +297,34 @@ function droneUpd(dt) {
 // ---- shared by the three drones (this one, the nest revenge drone RV and the ship guard ZN) ----
 // is the hero hidden in a building (the rooms lie elsewhere on the map)
 function drIndoor() {
-  return inInt(pl.position.x, pl.position.z) || pIn(pl.position.x, pl.position.z);
+  return pIn(pl.position.x, pl.position.z);
 }
-// keeps drone m in view: 16 m along the camera's look (tilt included), a bit above the centre, swaying +-4 m
-function drView(m, t, dt) {
+// where a drone wants to be: 16 m along the camera's look (tilt included), a bit above the centre, swaying +-4 m
+function drGoal(t) {
   cam.getWorldDirection(_drv);
   const hl = Math.hypot(_drv.x, _drv.z) || 1,
     fx = _drv.x / hl,
     fz = _drv.z / hl,
     lt = Math.sin(t * 0.6) * 4,
     tx = cam.position.x + fx * 16 - fz * lt,
-    tz = cam.position.z + fz * 16 + fx * lt,
-    ty = Math.max(H(tx, tz) + 3, cam.position.y + (_drv.y / hl) * 16 + 2 + Math.sin(t) * 0.3),
+    tz = cam.position.z + fz * 16 + fx * lt;
+  return [tx, Math.max(H(tx, tz) + 3, cam.position.y + (_drv.y / hl) * 16 + 2 + Math.sin(t) * 0.3), tz];
+}
+// keeps drone m in view; it catches up fast, and very fast once it is more than ~35 deg off the view, but flies round
+// trees and buildings on the way. slow: the slow turn around a shot
+function drView(m, t, dt, slow) {
+  const [tx, ty, tz] = drGoal(t),
     vx = m.position.x - cam.position.x,
     vy = m.position.y - cam.position.y,
     vz = m.position.z - cam.position.z,
     vl = Math.hypot(vx, vy, vz) || 1,
-    off = (vx * _drv.x + vy * _drv.y + vz * _drv.z) / vl < 0.82,
-    k = Math.min(1, dt * (off ? 7 : 3));
-  m.position.x += (tx - m.position.x) * k;
-  m.position.z += (tz - m.position.z) * k;
-  m.position.y += (ty - m.position.y) * k;
-  droneAvoid(m.position);
-  m.rotation.y = Math.atan2(pl.position.x - m.position.x, pl.position.z - m.position.z);
+    off = (vx * _drv.x + vy * _drv.y + vz * _drv.z) / vl < 0.82, // cos 35 deg
+    k = Math.min(1, dt * (off ? 7 : 3)),
+    yy = m.userData.over ? Math.max(ty, 18) : ty,
+    top = 40 + (DRIVE && VAN ? Math.abs(VAN.v) * 1.2 : 0); // m/s
+  drGo(m, tx, tz, Math.min(top * dt, Math.hypot(tx - m.position.x, tz - m.position.z) * k), dt);
+  m.position.y += (yy - m.position.y) * k;
+  drTurn(m, dt, slow);
 }
 // flies up and to the side; true once it is gone (~5 s)
 function drAway(m, dt) {

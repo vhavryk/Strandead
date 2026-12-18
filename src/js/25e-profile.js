@@ -182,7 +182,7 @@ function jerkUpd(dt, dtRaw) {
         ? 120 * dt + 28 * Math.abs(dh)
         : mode == "car"
           ? Math.abs(VAN.v) * dt + VAN.len * (0.52 * Math.abs(dh) + 6 * dt)
-          : (EN > 0 ? 18 : 6) * Math.min(0.1, dtRaw),
+          : (EN > 0 ? HRUN : HWALK) * Math.min(0.1, dtRaw),
     over = step - ok,
     tele = step > (mode == "foot" ? 8 : 60);
   J.mode = mode;
@@ -276,11 +276,10 @@ const JTP = [
 ];
 const JTF = [
   ["1 finger on the stick", {}],
-  ["2 finger, browser gestures off", { pd: 1 }],
+  ["2 finger, old stick of the page", { dom: 1 }],
   ["3 finger, HUD invisible", { inv: 1 }],
-  ["4 finger, each frame waits for the GPU", { step: 1 }],
-  ["5 NO finger, runs by himself", { auto: 1 }],
-  ["6 finger again, as part 1", {}],
+  ["4 NO finger, runs by himself", { auto: 1 }],
+  ["5 finger again, as part 1", {}],
 ];
 // long press, tap and the like are not recognised by the browser while the touch is taken by the page
 const jtNoGest = (e) => {
@@ -319,6 +318,7 @@ function jtPart(i) {
   if (JT.hud || JT.auto) jx = jz = 0; // the stick is hidden too
   JT.auto = o.auto || 0;
   JT.knob = o.knob || 0;
+  if (STKG.dom !== (o.dom || 0)) stickDom(o.dom || 0); // (25q)
   if (JT.tev !== (o.tev || 0)) {
     JT.tev = o.tev || 0;
     stickTouch(JT.tev);

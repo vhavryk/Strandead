@@ -103,6 +103,11 @@ function latCell(i, j) {
   const k = i + "," + j,
     c = LATC.get(k);
   if (c !== undefined) return c;
+  const pr = PKR.on ? parkRoad(i, j) : undefined;
+  if (pr !== undefined) {
+    LATC.set(k, pr);
+    return pr;
+  }
   const v = (((i - 31) % 62) + 62) % 62 == 0,
     hz = j % 62 == 0;
   if (!v && !hz) {
@@ -135,6 +140,10 @@ function rcFill(i, j) {
   const k = i + "," + j,
     c = FILLC.get(k);
   if (c !== undefined) return c;
+  if (PKR.on && parkRoad(i, j) !== undefined) {
+    FILLC.set(k, false);
+    return false;
+  }
   let r = rcBase(i, j - 1) + rcBase(i + 1, j) + rcBase(i, j + 1) + rcBase(i - 1, j) >= 3;
   if (r) {
     try {

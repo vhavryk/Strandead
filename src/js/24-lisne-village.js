@@ -133,7 +133,20 @@ function survGoal(s) {
     return;
   }
 }
+// a place with nothing built and too far away to be built: nothing to do for it this frame (nearly all of the ~460 places)
+function poiIdle(p, px, pz) {
+  if (p.g || p.fp || p.pair === undefined) return false;
+  const R = FLYING ? 5760000 : 90000,
+    dx = p.x - px,
+    dz = p.z - pz;
+  if (dx * dx + dz * dz < R) return false;
+  if (!p.pair) return true;
+  const ex = p.pair.x - px,
+    ez = p.pair.z - pz;
+  return ex * ex + ez * ez >= R;
+}
 function storyUpd(dt) {
+  planeObs();
   if (PLANE.g && PLANE.g.userData.fb && kmodels["ap-plane"]) {
     PLANE.g.remove(PLANE.g.userData.fb);
     const p = mkPlane();
@@ -151,6 +164,8 @@ function storyUpd(dt) {
   // recipe cubes that appear during the story: the bomb next to Bohdan (stage 11+), the cloak next to Tess (once vaccinated).
   // Made whenever the hall stands and the recipe is still closed, so a hall built earlier gets its cube too
   storyCube("demoin", 4.5, 1, "bomb", 0xff7a30, Q.s >= 11);
+  // clkT: the cloak at Tess is taken. From stage 12 on its recipe is open anyway, but the cloak waits there until it is taken
+  if (Q.s < 12 && window.UNL.cloak) window.UNL.clkT = 1; // (saves made before the flag)
   if (Q.s >= 12 && !window.UNL.cloak) window.UNL.cloak = 1;
   const px = pl.position.x,
     pz = pl.position.z;
@@ -190,9 +205,12 @@ function storyUpd(dt) {
   questMarkUpd();
   WS.fxA = (WS.fxA || 0) + performance.now() - _fx0;
   autoTool();
+  aimUpd(dt); // the weapon for the enemy under the crosshair (25r)
+  autoFire(dt);
   dispUpd();
   let pb1 = 0;
   for (const p of POIS) {
+    if (poiIdle(p, px, pz)) continue;
     let d = Math.hypot(p.x - px, p.z - pz);
     // a building and its interior hall are built together: the entrance pad and the exit pad both have to exist
     // (the hall can lie a few hundred metres away, e.g. the supermarket's)
@@ -211,8 +229,9 @@ function storyUpd(dt) {
       p.fp = undefined;
     }
     if (p.g && p.id != "plane" && !/in$/.test(p.id)) {
-      const lim = FLYING ? (/^park/.test(p.id) ? 320 : 500) : 118;
-      p._nr = p._nr ? d - p.r < lim + 160 : d - p.r < lim;
+      const lim = FLYING ? (/^park/.test(p.id) ? 320 : 500) : p.wt ? 160 : 118, // (turbines are tall: from further)
+        pr = p.fr || p.r;
+      p._nr = p._nr ? d - pr < lim + 160 : d - pr < lim;
       p.g.visible = p._nr;
     }
     // real group first, mockup removed after it has been on screen for ~20 frames (no gap in between)
@@ -256,7 +275,7 @@ function storyUpd(dt) {
       }
     }
     if (
-      d < (FLYING ? 640 : /^park/.test(p.id) ? 230 : 150) && // (a park is built in pieces: start earlier)
+      d < (FLYING ? 640 : /^park/.test(p.id) || p.wt ? 230 : p.fr ? 260 : 150) && // (a park is built in pieces: start earlier)
       !p.g &&
       !p.dead &&
       !(JT.on && JT.still) && // jerk test: nothing is loaded
@@ -267,7 +286,7 @@ function storyUpd(dt) {
     ) {
       pb1 = 1;
       poiBuild(p, d);
-    } else if (d > (FLYING ? 840 : /^park/.test(p.id) ? 270 : 190) && p.g && !(JT.on && JT.still)) {
+    } else if (d > (FLYING ? 840 : /^park/.test(p.id) || p.wt ? 270 : p.fr ? 300 : 190) && p.g && !(JT.on && JT.still)) {
       poiUnload(p);
     }
   }
@@ -351,10 +370,14 @@ function storyUpd(dt) {
     let L = FLYING
         ? sprayEmpty()
           ? "Empty"
-          : "Spray"
+          : FLY.sp
+            ? "Stop"
+            : "Spray"
         : DRIVE
           ? "Hit"
-          : nearVanV
+          : talkTo()
+            ? "Talk"
+            : nearVanV
             ? "Drive"
             : nearPlane()
               ? "Board"
@@ -367,15 +390,11 @@ function storyUpd(dt) {
                   ? "Break"
                   : nearNestBomb()
                   ? "Plant"
-                  : nearHN()
-                    ? "Talk"
-                    : medNear()
+                  : medNear()
                       ? "Take"
                       : dispNear() || rktNear() || sawNear() || cloakNear() || rhNear()
                         ? "Take"
-                        : near || nearSurv()
-                          ? "Talk"
-                          : GUN.cur == "magnet"
+                        : GUN.cur == "magnet"
                             ? magLabel()
                             : GUN.cur == "mine"
                               ? mineLabel()
@@ -400,7 +419,7 @@ function storyUpd(dt) {
         h = L + pc;
       if (hb._h !== h) {
         hb._h = h;
-        hb.innerHTML = "<b>" + L + "</b><i>" + pc + "%</i>";
+        setTx(hb, L);
         hb.style.setProperty("--p", pc);
       }
       setCl(hb, "sp", 1);
@@ -417,9 +436,6 @@ function storyUpd(dt) {
         else if (L == "Use" && GUN.cur == "magnet") sx = " x" + (inv.magc || 0);
         else if (L == "Use" && GUN.cur == "harv" && !(HVT > 0)) sx = " x" + (inv.batt || 0);
         else if (L == "Use" && GUN.cur == "saw" && !(SAWT > 0)) sx = " x" + (inv.fuel || 0);
-        else if (L == "Hit" && GUN.cur == "pistol") sx = " x" + GUN.ammo;
-        else if (L == "Hit" && GUN.cur == "shotgun") sx = " x" + GUN.shells;
-        else if (L == "Hit" && GUN.cur == "rifle") sx = " x" + GUN.rammo;
       }
       hbT = L + sx;
     }
@@ -439,7 +455,8 @@ function storyUpd(dt) {
     }
     setCl(hb, "mg", mg);
     setCl(hb, "mo", mo);
-    if (hbT !== null) setTx(hb, hbT);
+    if (hbT !== null) setTx(hb, btnWord(hbT));
+    btnRings(); // (25s)
   }
   for (const s of SURV) {
     if (REC) {
@@ -506,9 +523,13 @@ function storyUpd(dt) {
             s.m.visible = false;
             break;
           }
-          if (fd < 30 && Math.hypot(f.m.position.x - px, f.m.position.z - pz) > 14) {
-            f.vx = (-fx / fd) * 3;
-            f.vz = (-fz / fd) * 3;
+          // an alien that is not after the hero goes for the nearest person (enemy loop, 01-prefabs). It used to be pushed
+          // at 3 m/s towards every person within 30 m, in the chase too: it slid sideways and kept changing its way
+          if (fd < 30 && !f.ch1 && (f.hT !== T || fd < f.hd)) {
+            f.hT = T;
+            f.hd = fd;
+            f.hx = -fx / fd;
+            f.hz = -fz / fd;
           }
         }
   }
@@ -561,8 +582,8 @@ function poiBuild(p, d) {
   intVis();
   if (!/in$/.test(p.id) && p.id != "plane") {
     // a new group starts visible: hide it at once if it is still beyond the show distance (else it flashes for a frame)
-    const lim0 = FLYING ? (/^park/.test(p.id) ? 320 : 500) : 118;
-    p._nr = d - p.r < lim0;
+    const lim0 = FLYING ? (/^park/.test(p.id) ? 320 : 500) : p.wt ? 160 : 118;
+    p._nr = d - (p.fr || p.r) < lim0;
     p.g.visible = p._nr;
   }
 }
@@ -648,7 +669,7 @@ function poiFreeUpd() {
   const add = (S, o) => {
     if (!o.isMesh && !o.isLine && !o.isPoints) return;
     if (o.geometry) S.add(o.geometry);
-    if (o.material === IMP.mat) return; // the impostors' one material and texture stay
+    if (o.material === IMP.mat || o.material === IMV.mat) return; // the impostors' one material and texture stay
     if (Array.isArray(o.material)) for (const m of o.material) S.add(m);
     else if (o.material) S.add(o.material);
   };
@@ -658,6 +679,12 @@ function poiFreeUpd() {
     for (const k in kmodels) if (kmodels[k] && kmodels[k].traverse) kmodels[k].traverse((o) => add(PFKEEP, o));
     if (typeof TINTC != "undefined") for (const m of TINTC.values()) PFKEEP.add(m);
     if (typeof PHC != "undefined") for (const m of PHC.values()) PFKEEP.add(m);
+    for (const k in LMG) for (const q of [].concat(LMG[k])) PFKEEP.add(q); // street lamps
+    PFKEEP.add(bushMat());
+    for (const k in EYEM) PFKEEP.add(EYEM[k]); // the eye of the nests
+    for (const k in BARM) PFKEEP.add(BARM[k]);
+    PFKEEP.add(RACKM);
+    for (const q of RACKS) if (q) PFKEEP.add(q);
   }
   const mine = new Set();
   g.traverse((o) => add(mine, o));

@@ -38,10 +38,15 @@ function shWarm() {
         put(new THREE.MeshBasicMaterial({ side, transparent: tr }));
         put(new THREE.MeshBasicMaterial({ side, transparent: tr, map: tx }));
         put(new THREE.MeshLambertMaterial({ side, transparent: tr }));
+        put(new THREE.MeshLambertMaterial({ side, transparent: tr, map: tx })); // the floors of the halls
+        put(new THREE.MeshBasicMaterial({ side, transparent: tr, vertexColors: true }), vc); // the lit things of the rooms
         put(new THREE.MeshLambertMaterial({ side, transparent: tr, vertexColors: true }), vc);
       }
     tmp.push(fgMat()); // the flight ground
+    put(sunMesh().material); // the sun
     put(FGM.mat);
+    fcInit(); // the cars seen from the plane
+    for (const m of FCR.I.values()) m.visible = true;
     impAll(); // the pictures of the far houses and trees
     // far mockups of a few kinds of places (what the plane shows from afar)
     const kinds = new Set();
@@ -62,6 +67,7 @@ function shWarm() {
     scene.add(g);
     ren.compile(scene, cam);
     scene.remove(g);
+    fcHide();
     for (const s of src) g.remove(s);
     // the materials stay referenced: three.js drops a program when the last material using it is disposed, which
     // would throw the warm-up away. Only the stand-in geometries are freed
@@ -76,4 +82,27 @@ function shWarm() {
   }
   SHW.ms = performance.now() - t0;
   SHW.n = (ren.info.programs ? ren.info.programs.length : 0) - p0;
+}
+// ---- rooms: everything in a hall or a house goes to the graphics chip in one frame, on coming in, behind the black fade.
+// Without this each turn of the camera sent the things seen for the first time (up to ~130 buffers in a frame, jerks) ----
+const ROOMW = { n: 0, ms: 0, l: [] };
+function roomWarm() {
+  if (!INSIDE || !SHW.done) return;
+  for (const p of POIS) {
+    const g = p.g;
+    if (!g || !g.visible || !g.userData.fu || g.userData.wm || !/in$/.test(p.id)) continue;
+    if (Math.abs(p.x - pl.position.x) > 40 || Math.abs(p.z - pl.position.z) > 40) continue;
+    g.userData.wm = 1;
+    g.traverseVisible((o) => {
+      if (o.isMesh && o.frustumCulled) {
+        o.frustumCulled = false;
+        ROOMW.l.push(o);
+      }
+    });
+    ROOMW.n++;
+  }
+}
+function roomWarmEnd() {
+  for (const o of ROOMW.l) o.frustumCulled = true;
+  ROOMW.l.length = 0;
 }

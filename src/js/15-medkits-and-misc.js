@@ -23,8 +23,8 @@ const MEDS = [],
   MEDTAKEN = {},
   MEDPOS = {
     cryoin: [
-      [-10, 6],
-      [-10, -6],
+      [-6, 0.6],
+      [3, -4],
       [8, 6],
     ],
     hospitalin: [
@@ -48,6 +48,73 @@ const MEDS = [],
       [13, 0],
     ],
   };
+// pickup boxes: the first aid kit (Quaternius), 0.95 m wide, and the ammo canister (Stephen Yoshimura), 1 m wide.
+// The materials of a model (c: colour by name) become vertex colours of one mesh shared by all boxes of the kind
+const MKG = {
+    n: "ic-medkit", w: 0.95, g: null, m: null,
+    c: { White: 0xf4f4f4, Red: 0xd1292f, LightGrey: 0xaab0ba, Grey: 0x4a505c },
+  },
+  AMG = {
+    n: "ic-ammobox", w: 1, g: null, m: null,
+    c: { mat9: 0x6b8a34, mat15: 0xc4ccd2, mat23: 0x22252a, mat10: 0x3c5a24, mat21: 0xf4f4f4 },
+  },
+  // the crate with the detonation magazine in the headquarters (Nick Slough), 1.3 m
+  CRG = {
+    n: "ic-crate", w: 1.3, g: null, m: null,
+    c: { mat17: 0x34424c, mat16: 0x647885, mat12: 0xffd24a, mat24: 0x9fd8d2 },
+  },
+  // the barrel (Poly by Google), 0.95 m wide, 1.29 m high: red with a yellow belt for explosives, yellow with a black belt for the biolab
+  BRR = {
+    n: "ic-barrel", w: 0.95, g: null, m: null,
+    c: { body: 0xc9241e, band: 0xf7c62f, hoop: 0x8f1713, rim: 0x43464f, valve: 0xb4bac4 },
+  },
+  BRY = {
+    n: "ic-barrel", w: 0.95, g: null, m: null,
+    c: { body: 0xf2bd22, band: 0x24262b, hoop: 0xc08f10, rim: 0x43464f, valve: 0xb4bac4 },
+  };
+function barrel(g, K, x, z) {
+  const o = boxMesh(K) || A(G(), Cy(0.5, 0.5, 1.29, 10), K.c.body, 0, 0, 0);
+  o.position.set(x, 0.645, z);
+  o.rotation.y = x * 3 + z * 5;
+  g.add(o);
+}
+function boxMesh(K) {
+  if (!K.g) boxGeo(K);
+  return K.g ? new THREE.Mesh(K.g, K.m) : null;
+}
+function boxGeo(K) {
+  const src = kmodels[K.n];
+  if (!src) return;
+  const P = [],
+    N = [],
+    C = [],
+    v = new THREE.Vector3(),
+    n3 = new THREE.Matrix3();
+  src.updateMatrixWorld(true);
+  src.traverse((o) => {
+    if (!o.isMesh) return;
+    const a = (o.geometry.index ? o.geometry.toNonIndexed() : o.geometry).attributes,
+      c = new THREE.Color(K.c[o.material.name] || 0xf4f4f4);
+    n3.getNormalMatrix(o.matrixWorld);
+    for (let i = 0; i < a.position.count; i++) {
+      v.fromBufferAttribute(a.position, i).applyMatrix4(o.matrixWorld);
+      P.push(v.x, v.y, v.z);
+      v.fromBufferAttribute(a.normal, i).applyMatrix3(n3).normalize();
+      N.push(v.x, v.y, v.z);
+      C.push(c.r, c.g, c.b);
+    }
+  });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3));
+  g.setAttribute("normal", new THREE.Float32BufferAttribute(N, 3));
+  g.setAttribute("color", new THREE.Float32BufferAttribute(C, 3));
+  g.center();
+  g.computeBoundingBox();
+  const k = K.w / (g.boundingBox.max.x - g.boundingBox.min.x);
+  g.scale(k, k, k);
+  K.m = new THREE.MeshLambertMaterial({ vertexColors: true });
+  K.g = g;
+}
 function mkMedkit() {
   const o = G(),
     w = G();
@@ -58,10 +125,9 @@ function mkMedkit() {
   // medkits: 40% of the usual beam brightness and a softer green (they are everywhere, the beams were glaring)
   bm.material.color.setHex(0x58c886);
   beamify(bm, 0.4); // fades out upwards, with a ring of light on the ground
-  A(w, Bx(0.7, 0.5, 0.45), 0xf4f4f4, 0, 0, 0);
-  A(w, Bx(0.5, 0.14, 0.48), 0xd1292f, 0, 0, 0, 0x801010);
-  A(w, Bx(0.14, 0.36, 0.48), 0xd1292f, 0, 0, 0, 0x801010);
-  A(w, Bx(0.28, 0.1, 0.2), 0x9aa0ab, 0, 0.3, 0);
+  const bx = boxMesh(MKG);
+  if (bx) w.add(bx);
+  else A(w, Bx(0.9, 0.6, 0.33), 0xf4f4f4, 0, 0, 0); // (the models are still loading)
   o.add(w);
   o.userData.w = w;
   return o;
@@ -400,12 +466,7 @@ var MAGON = false,
   MAGF = [],
   MAGGM = null,
   MAGMM = null;
-(function () {
-  const st = document.createElement("style");
-  st.textContent =
-    "#hit.mg{background:#7a94ee!important;color:#fff!important;text-shadow:0 0 3px #1a2060}#hit.mo{background:#ff8a1c!important;color:#fff!important;text-shadow:0 0 3px #000}";
-  document.head.appendChild(st);
-})();
+// the classes mg and mo of #hit only say that a tool or a mine is at work: 25s-buttons.js draws the ring
 function magLabel() {
   return MAGT > 0 && MAGON ? Math.ceil(MAGT) + "s" : MAGT > 0 || inv.magc > 0 ? "Use" : "Empty";
 }
@@ -601,6 +662,10 @@ function mkCube(g, x, y, z, id, col) {
 var WICN = {};
 function wIcon(id) {
   if (WICN[id]) return WICN[id];
+  // the shield: the very picture that stands for the health while you have one (shUI)
+  if (id == "shield")
+    return (WICN.shield =
+      "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='128' height='128' viewBox='-1 0 22 22'><defs><linearGradient id='g' x2='0' y2='1'><stop stop-color='%236cc4ff'/><stop offset='1' stop-color='%232f86e0'/></linearGradient></defs><path fill='url(%23g)' d='M10 1L18 4V11C18 16 14 19.5 10 21C6 19.5 2 16 2 11V4Z'/></svg>");
   try {
     const MK = {
       ammo: kmodels["ic-ammo"] ? "ic-ammo" : "pk-pistol",
@@ -612,9 +677,13 @@ function wIcon(id) {
       rocket: kmodels["ic-rocket"] ? "ic-rocket" : "pk-rocket",
       medkit: "medkit",
       canister: "canister",
+      cloak: "ic-cloak",
       bomb: "pk-bomb",
       collector: "pk-lgun",
       magcharge: "pk-lgun",
+      batt: "batt",
+      fuel: "fuel",
+      energy: "energy",
     };
     const k = MK[id];
     if (!k) return "";
@@ -628,10 +697,46 @@ function wIcon(id) {
       A(m, Cy(0.14, 0.14, 0.3, 8), 0xe34a3a, 0, 1.69, 0);
       A(m, Bx(0.38, 0.1, 0.12), 0xe34a3a, 0.14, 1.86, 0);
       m.rotation.set(0.15, -0.5, 0);
+    } else if (k == "batt") {
+      // the harvester's battery: a dark block with a green band, two poles and a bolt
+      m = G();
+      A(m, Bx(1.5, 1, 0.8), 0x3b4150, 0, 0.5, 0);
+      A(m, Bx(1.54, 0.4, 0.84), 0x4fbf6a, 0, 0.45, 0);
+      A(m, Cy(0.13, 0.13, 0.22, 10), 0xe34a3a, -0.45, 1.1, 0);
+      A(m, Cy(0.13, 0.13, 0.22, 10), 0xcfd6dd, 0.45, 1.1, 0);
+      A(m, Bx(0.14, 0.42, 0.06), 0xffe14a, 0.07, 0.6, 0.43).rotation.z = -0.45;
+      A(m, Bx(0.14, 0.42, 0.06), 0xffe14a, -0.07, 0.32, 0.43).rotation.z = -0.45;
+      A(m, Bx(0.3, 0.1, 0.06), 0xffe14a, 0, 0.46, 0.43);
+      m.rotation.set(0.3, -0.45, 0);
+    } else if (k == "fuel") {
+      // a red petrol can with its handle and a black spout
+      m = G();
+      A(m, Bx(1.15, 1.35, 0.55), 0xd8352c, 0, 0.68, 0);
+      A(m, Bx(0.8, 0.12, 0.6), 0xf0675c, 0, 0.68, 0).rotation.z = 0.8;
+      A(m, Bx(0.8, 0.12, 0.6), 0xf0675c, 0, 0.68, 0).rotation.z = -0.8;
+      for (const x of [-0.38, 0.12]) A(m, Bx(0.12, 0.28, 0.16), 0xa8241d, x, 1.46, 0);
+      A(m, Bx(0.66, 0.13, 0.16), 0xa8241d, -0.13, 1.62, 0);
+      A(m, Cy(0.1, 0.14, 0.5, 8), 0x2a2d33, 0.52, 1.5, 0).rotation.z = -0.6;
+      m.rotation.set(0.2, -0.5, 0);
+    } else if (k == "energy") {
+      // a can of energy drink: yellow with a dark bolt
+      m = G();
+      A(m, Cy(0.45, 0.45, 1.25, 16), 0xffd21f, 0, 0.75, 0);
+      A(m, Cy(0.36, 0.45, 0.12, 16), 0xcfd6dd, 0, 1.43, 0);
+      A(m, Cy(0.45, 0.36, 0.12, 16), 0xcfd6dd, 0, 0.07, 0);
+      A(m, Bx(0.17, 0.5, 0.1), 0x2b2350, 0.09, 0.96, 0.43).rotation.z = -0.4;
+      A(m, Bx(0.17, 0.5, 0.1), 0x2b2350, -0.09, 0.58, 0.43).rotation.z = -0.4;
+      A(m, Bx(0.4, 0.13, 0.1), 0x2b2350, 0, 0.77, 0.43);
+      m.rotation.set(0.2, -0.3, 0);
     } else if (k == "medkit") {
       m = mkMedkit();
+      if (!MKG.g) return ""; // the model is still loading: no picture yet
       if (m.userData.bm) m.remove(m.userData.bm); // the tall glow cylinder would shrink the icon
       m.rotation.set(0.35, -0.5, 0);
+    } else if (k == "ic-cloak") {
+      m = cloakFig(1);
+      if (!m) return "";
+      m.rotation.y = 0.5;
     } else {
       if (!kmodels[k]) return "";
       m = kmodels[k].clone(true);
@@ -646,7 +751,7 @@ function wIcon(id) {
     wrap.updateMatrixWorld(true);
     let b = new THREE.Box3().setFromObject(wrap),
       s = b.getSize(new THREE.Vector3());
-    if (k != "medkit" && k != "canister" && s.z > s.x * 1.2) {
+    if (!/^(medkit|canister|ic-cloak|batt|fuel|energy)$/.test(k) && s.z > s.x * 1.2) {
       m.rotation.y = Math.PI / 2;
       wrap.updateMatrixWorld(true);
       b = new THREE.Box3().setFromObject(wrap);
@@ -693,7 +798,7 @@ const RDESC = {
       "\u{1F9EA}",
       "A refill of spray for the plane. When the spray runs out in flight, the plane takes one canister from your supplies.",
     ],
-    energy: ["\u{26A1}", "Drink it to run 3 times faster than walking for 90 seconds."],
+    energy: ["\u{26A1}", "Drink it to run twice as fast as walking for 90 seconds. Press the button again to pause, the seconds left are kept."],
     medkit: ["\u{1FA79}", "Stops bleeding or restores 20% of your health. You can carry one at a time."],
     fuel: [
       "\u26FD",
@@ -707,7 +812,7 @@ const RDESC = {
       "\u{1F50B}",
       "A charge for the crystal collector. One charge runs the magnet for 90 seconds. Craft more when it runs out.",
     ],
-    cloak: ["\u{1F9E5}", "Makes you invisible to the ship guards and monsters for 45 seconds. Press the cloak button on the screen to put it on."],
+    cloak: ["\u{1F9E5}", "Makes you invisible to the ship guards and monsters for 45 seconds. Press the cloak button on the screen to put it on, press it again to pause."],
     shield: ["\u{1F6E1}", "Each shield you craft blocks 5 more hits; you can stack up to 20. Costs 4 wood, 4 stone, 1 crystal."],
     collector: [
       "\u{1F9F2}",

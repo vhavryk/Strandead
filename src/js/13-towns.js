@@ -243,13 +243,13 @@ function yard(g, id, lx, lz, face, inf, lat, rnd) {
     if (Math.abs(bc) < 2) continue;
     const [x, z] = P(af2, bc);
     yp(g, "sub-fence", x, z, yr, 5);
-    ob(g, x, z, 1.3, id);
+    ob(g, x, z, 0.9, id), (obstacles[obstacles.length - 1].sm = 1); // sm: hidden in the car, so a car passes
   }
   for (const sd of [-1, 1])
     for (let a = af2 - L / 2; a > af - 0.8; a -= L) {
       const [x, z] = P(a, sd * wd);
       yp(g, "sub-fence", x, z, yf, 5);
-      ob(g, x, z, 1.3, id);
+      ob(g, x, z, 0.9, id), (obstacles[obstacles.length - 1].sm = 1); // sm: hidden in the car, so a car passes
     }
   const stones = rnd() < 0.5,
     pk = stones ? "sub-path-stones-long" : "sub-path-long",

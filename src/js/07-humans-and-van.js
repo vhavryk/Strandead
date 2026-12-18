@@ -124,21 +124,24 @@ function carHurt(V, amt = 0.12) {
     say("The car is wrecked! Get out - it will not drive again");
   } else say("Car condition: " + Math.round(V.hp * 100) + "%");
 }
+// the blast of a car: its damage and the jolt of the screen fall in a straight line to nothing at CARBR metres
+const CARBR = 50;
 function carBoom(v) {
   v._ex = 1;
   v.hp = 0;
   v.bx = undefined;
   const inCar = DRIVE && VAN == v,
     d = inCar ? 0 : Math.hypot(pl.position.x - v.x, pl.position.z - v.z);
+  const s0 = SHK;
   boom(v.x, v.z, 0xff7a1c, 2.6);
-  SHK = Math.max(SHK, 1.2);
+  SHK = Math.max(s0, 0.6 * (1 - d / CARBR)); // (in place of the jolt of boom)
   v.v = 0;
   if (inCar) exitVan();
   for (const f of foes) {
     if (f.dead) continue;
     const fd = Math.hypot(f.m.position.x - v.x, f.m.position.z - v.z);
-    if (fd >= 30) continue;
-    f.hp -= 200 * (1 - fd / 30);
+    if (fd >= CARBR) continue;
+    f.hp -= 200 * (1 - fd / CARBR);
     if (f.hp <= 0) {
       f.hp = 0;
       f.dead = 10;
@@ -149,8 +152,8 @@ function carBoom(v) {
       if (KILLP.length > 40) KILLP.shift();
     }
   }
-  if (DYING || INF || d >= 30) return;
-  let dm = Math.round(200 * (1 - d / 30));
+  if (DYING || INF || d >= CARBR) return;
+  let dm = Math.round(200 * (1 - d / CARBR));
   if (gear.shield > 0) {
     gear.shield = 0;
     dm = Math.round(dm / 2);
@@ -394,6 +397,7 @@ function driveUpd(dt) {
     if (
       (o.v && (!o.v.visible || o.v.position.y < -5)) ||
       o === V.ob ||
+      o.sm || // benches, tables, fences: hidden while driving, so they must not stop the car
       o.sg || // posts of the road sign gantries: a car drives under the sign
       o.v ||
       (o.n && (o.n.t > 0 || o.n.type != "wood")) ||
@@ -420,7 +424,7 @@ function driveUpd(dt) {
       continue;
     }
     // a tree, stone or decoration that ended up on a road tile never blocks the road for a car
-    if (o.r < 4 && (!o.c || /^-?\d+,-?\d+$/.test(o.c) || /^[kp]:/.test(o.c)) && onRoad(o.x, o.z)) continue;
+    if (o.r < 4 && !o.br && (!o.c || /^-?\d+,-?\d+$/.test(o.c) || /^[kp]:/.test(o.c)) && onRoad(o.x, o.z)) continue;
     if (o.n && Math.abs(V.v) > 7) {
       // a tree hit at speed is knocked over (test first, without pushing)
       const dx = o.x - V.x,

@@ -29,19 +29,6 @@ function human(col, sick) {
   }
   return o;
 }
-// cryo pod next to the spawn point
-function mkPod(g, x, z, openLid) {
-  const o = G();
-  A(o, Bx(1.7, 0.5, 3.1), 0x9aa7b8, 0, 0.25, 0);
-  const gm = new THREE.Mesh(Bx(1.5, 1.2, 2.8), glass);
-  gm.position.y = openLid ? 2.4 : 1.1;
-  if (openLid) gm.rotation.z = 0.8;
-  o.add(gm);
-  A(o, Bx(0.3, 0.15, 0.15), 0x6aff9a, 0, 0.7, 1.6, 0x2aff6a);
-  o.position.set(x, 0, z);
-  g.add(o);
-  obstacles.push({ x: g.position.x + x, z: g.position.z + z, r: 1.3, c: "poi:cryoin" });
-}
 $("intro").onpointerdown = () => {
   $("intro").style.opacity = 0;
   setTimeout(() => ($("intro").style.display = "none"), 2100);
@@ -124,6 +111,7 @@ function talkLines(name, lines, cb) {
   dlgOpen = true;
   $("dn").textContent = name;
   $("dlg").style.display = "block";
+  document.body.classList.add("dl"); // (only the Hit button stays beside the window)
   dlgNext();
 }
 function dlgNext() {
@@ -132,6 +120,7 @@ function dlgNext() {
   } else {
     dlgOpen = false;
     $("dlg").style.display = "none";
+    document.body.classList.remove("dl");
     const c = dcb;
     dcb = null;
     if (c) c();
@@ -242,7 +231,7 @@ function talk(n) {
     return talkLines(
       N,
       [
-        "The plane is not by the workshop. You left it somewhere out there.",
+        "The plane is not on the runway. You left it somewhere out there.",
         "It is about " + Math.round(Math.hypot(dx, dz)) + " m to the " + compass(dx, dz) + ". Go and find it - I marked the way.",
       ],
       () => {
@@ -355,7 +344,7 @@ function talk(n) {
     if (Q.s < 3) talkLines(N, ["Mira in the east is our only hope. Go to her."]);
     else if (Q.s < 5)
       talkLines(N, [
-        "I am fixing an old crop-duster plane next to the workshop. When the mass vaccine is ready, I will mount a sprayer on it.",
+        "I am fixing an old crop-duster plane on the runway behind the workshop. When the mass vaccine is ready, I will mount a sprayer on it.",
       ]);
     else if (Q.s == 5) {
       if (inv.wood >= 6 && inv.stone >= 6)
@@ -373,7 +362,7 @@ function talk(n) {
             Q.s = 6;
             unlock("canister", "Spray canister");
             ui();
-            say("Board the plane next to the workshop");
+            say("Board the plane on the runway behind the workshop");
           },
         );
       else
@@ -429,11 +418,9 @@ function talk(n) {
             ((inv.tank || 0) == 1 ? "" : "s") +
             ".",
         ]);
-    } else if (Q.s == 11) {
-      // the cloak recipe was already open (no cube on the table): Tess hands the cloak over herself
-      if (window.UNL.cloak && !cloakWait()) return say("3 cloaks received");
+    } else if (Q.s >= 11 && !window.UNL.clkT) {
       talkLines(N, [
-        "The cloak is on the table next to me. It hides you from the ship guards.",
+        "The cloak is right here, next to me. It hides you from the ship guards.",
         "Tuning it eats alien material: 10 crystals, 10 spores, 10 glands and 10 tissue samples. Bring them and take it - with three charges.",
       ]);
     } else if (Q.s >= 12) talkLines(N, ["Stay alive out there. The cloak will not stop a monster."]);
@@ -462,7 +449,14 @@ const OBJSH = [
   { k: "military", ex: [-496, -48] },
   { k: "hq", ex: [-385, -5062] },
 ];
-const PLANE = { x: -108, z: -26, g: null },
+// the runway behind the workshop (w x l metres, along z); the plane stands at its south end, nose to the north
+const STRIP = { x: -125, z: -115, w: 18, l: 200 };
+// is x, z on the runway or within m metres of it
+const onStrip = (x, z, m = 0) => Math.abs(x - STRIP.x) < STRIP.w / 2 + m && Math.abs(z - STRIP.z) < STRIP.l / 2 + m;
+// the way in and out of the runway: no trees within CLR.w metres of its middle line, on it and for CLR.l metres past both ends
+const CLR = { w: 40, l: 500 };
+const onApproach = (x, z) => Math.abs(x - STRIP.x) < CLR.w && Math.abs(z - STRIP.z) < STRIP.l / 2 + CLR.l;
+const PLANE = { x: -125, z: -30, h: Math.PI, g: null },
   LISNE = { x: -496, z: 2048 };
 var NOOVR = false;
 function obj0() {
@@ -567,7 +561,7 @@ function objStage() {
     case 6: {
       if (tankTask()) return ["Out of spray: craft a spray canister (" + tankNeed() + ") or ask Tess", null];
       if (!FLYING)
-        return ["Board the plane next to the workshop and spray every known place", PLANE.x, PLANE.z];
+        return ["Board the plane on the runway behind the workshop and spray every known place", PLANE.x, PLANE.z];
       const nt = sprayNext(),
         nd = nt ? Math.hypot(nt.x - pl.position.x, nt.z - pl.position.z) : 0;
       return [

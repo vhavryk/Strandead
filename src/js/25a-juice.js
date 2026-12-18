@@ -1,45 +1,87 @@
 // ---- hit feedback: damage numbers over enemies, camera shake and phone vibration ----
 const JUICE = {
-  POP_MAX: 10, // damage numbers on screen at once
+  POP_MAX: 16, // damage numbers on screen at once
   POP_LIFE: 0.8, // s
   SHAKE_HURT: 0.035, // camera shake when you take damage (+0.008 per point, up to 0.07)
   SHAKE_KILL: 0.018, // a short kick when an enemy dies
   VIB_HURT: 35, // ms
   VIB_KILL: 15, // ms
 };
-const POPS = [];
-let POPI = 0;
-(function () {
-  const st = document.createElement("style");
-  st.textContent =
-    ".dpop{position:fixed;left:0;top:0;z-index:4;pointer-events:none;font:800 22px/1 system-ui,sans-serif;color:#ffe066;" +
-    "text-shadow:0 0 3px #000,0 2px 4px #000;white-space:nowrap;opacity:0;will-change:transform,opacity}" +
-    ".dpop.k{color:#ff5a4a;font-size:30px}" +
-    ".dpop.on{animation:dpop " +
-    JUICE.POP_LIFE +
-    "s ease-out forwards}" +
-    "@keyframes dpop{0%{opacity:0;translate:0 0;scale:1.5}12%{opacity:1;scale:1}100%{opacity:0;translate:0 -46px;scale:.9}}";
-  document.head.appendChild(st);
-})();
+// the numbers fly out of the enemy to the sides and up. Drawn in WebGL with the stick (25q): as elements of the page every hit changed
+// the page under the finger (jerks). One picture for each text, made once
+const POPS = [],
+  POPTX = {};
+let POPA = 0;
 const _pv = new THREE.Vector3();
+function popTex(t, kill) {
+  const k = t + (kill ? "k" : "");
+  if (POPTX[k]) return POPTX[k];
+  const c = document.createElement("canvas");
+  c.width = 128;
+  c.height = 64;
+  const x = c.getContext("2d");
+  x.font = "800 46px system-ui,sans-serif";
+  x.textAlign = "center";
+  x.textBaseline = "middle";
+  x.lineJoin = "round";
+  x.lineWidth = 9;
+  x.strokeStyle = "rgba(0,0,0,.85)";
+  x.strokeText(t, 64, 34);
+  x.fillStyle = kill ? "#ff5a4a" : "#ffe066";
+  x.fillText(t, 64, 34);
+  const tx = new THREE.CanvasTexture(c);
+  tx.generateMipmaps = false;
+  tx.minFilter = THREE.LinearFilter;
+  return (POPTX[k] = tx);
+}
 function dmgPop(f, d, kill) {
-  if (!(d > 0) || !f || !f.m) return;
-  _pv.set(f.m.position.x, f.m.position.y + 2.1 * (f.m.scale.y || 1), f.m.position.z).project(cam);
+  if (!(d > 0) || !f || !f.m || !STKG.s) return;
+  const k = f.m.scale.y || 1,
+    p = f.m.position;
+  _pv.set(p.x, p.y + 1.1 * k, p.z).project(cam);
   if (_pv.z > 1 || Math.abs(_pv.x) > 1.1 || Math.abs(_pv.y) > 1.1) return;
-  let e = POPS[POPI];
+  let e = POPS.find((q) => q.t <= 0);
   if (!e) {
-    e = document.createElement("div");
-    e.className = "dpop";
-    document.body.appendChild(e);
-    POPS[POPI] = e;
+    if (POPS.length < JUICE.POP_MAX) {
+      e = { m: new THREE.Mesh(STKG.q, new THREE.MeshBasicMaterial({ map: popTex("1"), transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide })) };
+      e.m.renderOrder = 3;
+      STKG.s.add(e.m);
+      POPS.push(e);
+    } else e = POPS.reduce((a, b) => (a.t < b.t ? a : b)); // the oldest one
   }
-  POPI = (POPI + 1) % JUICE.POP_MAX;
-  e.textContent = Math.abs(d - Math.round(d)) < 0.05 ? Math.round(d) : d.toFixed(1);
-  e.className = "dpop" + (kill ? " k" : "");
-  e.style.transform =
-    "translate(" + ((_pv.x * 0.5 + 0.5) * innerWidth - 12 + (Math.random() - 0.5) * 20) + "px," + (-_pv.y * 0.5 + 0.5) * innerHeight + "px)";
-  void e.offsetWidth; // restart the animation
-  e.className += " on";
+  e.t = JUICE.POP_LIFE;
+  e.w = { x: p.x, y: p.y + 1.1 * k, z: p.z };
+  // the first hit on an enemy chooses the way (to the sides and up, from 10 degrees over the horizon), all the next ones
+  // follow it one after another; 1.5 s without a hit: the next one chooses anew
+  if (f.popA === undefined || Math.abs(T - f.popT) > 1.5) {
+    POPA = (POPA + 0.618) % 1;
+    f.popA = Math.PI * (1.055 + 0.89 * POPA); // (y goes down on this screen)
+  }
+  f.popT = kill ? -9 : T;
+  e.a = f.popA;
+  // out of the body: its half width on the screen and 110 px more
+  const pd = Math.max(1, Math.hypot(p.x - cam.position.x, p.z - cam.position.z));
+  e.r = Math.min(innerHeight * 0.32, (1.1 * k * innerHeight) / (2 * pd * Math.tan((cam.fov * Math.PI) / 360))) + 110;
+  e.kill = kill;
+  e.m.material.map = popTex("" + (Math.abs(d - Math.round(d)) < 0.05 ? Math.round(d) : d.toFixed(1)), kill);
+}
+// once a frame from stickDraw()
+function popsUpd() {
+  const n = performance.now(),
+    dt = Math.min(0.05, (n - (POPS.n || n)) / 1000);
+  POPS.n = n;
+  for (const e of POPS) {
+    if (e.t > 0) e.t -= dt;
+    const u = 1 - Math.max(0, e.t) / JUICE.POP_LIFE;
+    _pv.set(e.w.x, e.w.y, e.w.z).project(cam); // (stays with the place of the hit when the view turns)
+    e.m.visible = e.t > 0 && _pv.z < 1;
+    if (!e.m.visible) continue;
+    const o = 1 - Math.pow(1 - u, 1.3), // nearly even: a burst flies as a chain and does not pile up at the end
+      s = ((DBIG ? 26 : 20) / 46) * (e.kill ? 1.35 : 1) * (u < 0.12 ? 1.6 - u * 5 : 1);
+    e.m.position.set((_pv.x * 0.5 + 0.5) * innerWidth + Math.cos(e.a) * e.r * o, (0.5 - _pv.y * 0.5) * innerHeight + Math.sin(e.a) * e.r * o + 8 * u * u, 0);
+    e.m.scale.set(128 * s, -64 * s, 1);
+    e.m.material.opacity = u < 0.55 ? 1 : (1 - u) / 0.45;
+  }
 }
 // called from hitFx(): the damage is the drop in the enemy's health since the last hit
 function juiceHit(f, kill) {
@@ -72,7 +114,7 @@ function bobApply(dt, moving, run) {
   const want = moving ? (run ? BOB.RUN : BOB.WALK) : 0;
   BOB.a += (want - BOB.a) * Math.min(1, dt * 8); // eases in and out instead of snapping
   const c0 = Math.cos(BOB.p);
-  BOB.p += dt * (run ? 13 : 8.5) * (moving ? 1 : 0.6);
+  BOB.p += dt * (run ? 13 : 10.5) * (moving ? 1 : 0.6);
   if (moving && Math.sign(Math.cos(BOB.p)) != Math.sign(c0)) sfx("step"); // a footstep at each low point of the sway
   BOB.t += dt;
   const br = Math.sin(BOB.t * 1.6) * BOB.BREATH;
@@ -112,14 +154,29 @@ function fadeWatch() {
 // each of them walking the whole world's list every frame ----
 const NEARO = [],
   NEAR_R = 150;
+// NEARF: x, z, r of the obstacles in NEARO, side by side: read by the enemies' loops, without touching the objects
+let NEARF = new Float64Array(6000);
 function nearObs() {
-  NEARO.length = 0;
   const px = pl.position.x,
     pz = pl.position.z;
-  for (const o of obstacles) {
+  let n = 0; // (the list is written over, not emptied: its memory is used again)
+  for (let i = 0; i < obstacles.length; i++) {
+    const o = obstacles[i];
+    if (o.r <= -0.5) continue; // switched off (the plane's while it is away, planeObs)
     const lim = NEAR_R + (o.r || 0);
-    if (o.x - px < lim && px - o.x < lim && o.z - pz < lim && pz - o.z < lim) NEARO.push(o);
+    if (o.x - px < lim && px - o.x < lim && o.z - pz < lim && pz - o.z < lim) {
+      if (n * 3 + 3 > NEARF.length) {
+        const q = new Float64Array(NEARF.length * 2);
+        q.set(NEARF);
+        NEARF = q;
+      }
+      NEARF[n * 3] = o.x;
+      NEARF[n * 3 + 1] = o.z;
+      NEARF[n * 3 + 2] = o.r || 0;
+      NEARO[n++] = o;
+    }
   }
+  NEARO.length = n;
 }
 // ---- "+2 Wood" over the crosshair whenever a resource is gained, from any source (axe, saw, harvester, collector,
 // drops, crates): the inventory is compared each frame, gains inside 0.25 s are added up into one label ----
@@ -129,7 +186,7 @@ const RESN = { wood: "Wood", stone: "Stone", crystal: "Crystal", sample: "Sample
 (function () {
   const st = document.createElement("style");
   st.textContent =
-    ".rpop{position:fixed;left:50%;top:58%;z-index:4;pointer-events:none;font:800 clamp(18px,3.2vh,26px)/1 system-ui,sans-serif;" +
+    ".rpop{position:fixed;left:50%;top:58%;z-index:4;pointer-events:none;font:800 var(--th)/1 system-ui,sans-serif;" +
     "text-shadow:0 0 3px #000,0 2px 4px #000;white-space:nowrap;transform:translateX(-50%);animation:rpop 1.1s ease-out forwards}" +
     "@keyframes rpop{0%{opacity:0;translate:0 10px;scale:.8}15%{opacity:1;translate:0 0;scale:1.1}30%{scale:1}100%{opacity:0;translate:0 -38px}}";
   document.head.appendChild(st);
@@ -210,7 +267,7 @@ function deathFxUpd(dt) {
       u = 1 - a;
     e.r.scale.setScalar(e.k * (0.6 + u * 4.2));
     e.r.material.opacity = a * 0.9;
-    e.s.scale.setScalar(e.k * (0.5 + u * 1.6));
+    e.s.scale.setScalar(e.k * (0.25 + u * 0.8)); // (half of what it was: it hid the enemies next to it)
     e.s.material.opacity = a * a * 0.8;
     if (e.t <= 0) e.r.visible = e.s.visible = false;
   }
@@ -222,9 +279,9 @@ const STG = { s: null, wall: 0, e: null };
   st.textContent =
     "#tcb{position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 74px);z-index:7;pointer-events:none;transform:translateX(-50%);" +
     "padding:10px 22px 12px;border-radius:16px;background:rgba(20,16,40,.82);border:2px solid #ffcf5a;text-align:center;" +
-    "font-family:system-ui,sans-serif;color:#fff;box-shadow:0 6px 18px rgba(0,0,0,.35);display:none;max-width:86vw}" +
-    "#tcb b{display:block;font-weight:900;font-size:clamp(20px,3.8vh,30px);letter-spacing:2px;color:#ffcf5a}" +
-    "#tcb i{display:block;font-style:normal;font-weight:600;font-size:clamp(14px,2.4vh,19px);margin-top:4px;opacity:.92}" +
+    "font-family:system-ui,sans-serif;color:#fff;box-shadow:0 6px 18px rgba(0,0,0,.35);display:none;box-sizing:border-box;width:max-content;max-width:min(760px,86vw)}" +
+    "#tcb b{display:block;font-weight:900;font-size:var(--th);line-height:1.2;letter-spacing:2px;color:#ffcf5a}" +
+    "#tcb i{display:block;font-style:normal;font-weight:600;font-size:var(--tb);line-height:1.3;margin-top:4px;text-wrap:balance}" +
     "#tcb.on{display:block;animation:tcb 2.6s ease-out forwards}" +
     "@keyframes tcb{0%{opacity:0;translate:0 -24px;scale:.9}10%{opacity:1;translate:0 0;scale:1.05}16%{scale:1}82%{opacity:1}100%{opacity:0;translate:0 -10px}}";
   document.head.appendChild(st);

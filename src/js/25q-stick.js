@@ -53,6 +53,7 @@ function stickDraw() {
   STKG.b.position.set(x + SPT0.kx, y + SPT0.ky, 0);
   STKG.b.scale.set(k, k, 1);
   popsUpd(); // (25a)
+  thrDraw(); // the arrows to the enemies out of view (06)
   ren.autoClear = false;
   ren.render(STKG.s, c);
   ren.autoClear = true;

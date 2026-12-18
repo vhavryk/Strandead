@@ -415,54 +415,67 @@ function dmgMsg(a) {
 }
 var LOWT = 0,
   HBT = 0;
-const THR = [];
-(function () {
-  const st = document.createElement("style");
-  st.textContent =
-    ".thr{position:fixed;z-index:4;pointer-events:none;width:0;height:0;display:none}.thr i{position:absolute;left:-22px;top:-22px;width:44px;height:44px;background:#ff2a3a;clip-path:polygon(50% 0,100% 100%,50% 75%,0 100%);filter:drop-shadow(0 0 6px #000)}";
-  document.head.appendChild(st);
-  for (let i = 0; i < 6; i++) {
-    const e = document.createElement("div");
-    e.className = "thr";
-    e.appendChild(document.createElement("i"));
-    document.body.appendChild(e);
-    THR.push(e);
-  }
-})();
+// red arrows around the middle of the screen: enemies near the hero that the view does not show (the user, 19.12.2026: an enemy at the
+// side had none; it was only within 15 m, and from 60 degrees whatever the shape of the screen). Drawn in WebGL with the stick (25q):
+// changes of the page gave jerks on the tablet
+const THR = { D: 40, MAX: 6, GAP: 0.25, l: [], m: [] }; // metres, arrows at most, one for enemies closer than GAP radians to each other
 function thrUpd() {
-  let n = 0;
-  if (!DRIVE && !FLYING && !MENUON && !DYING) {
-    const c = Math.cos(yaw),
-      sn = Math.sin(yaw),
-      px = pl.position.x,
-      pz = pl.position.z,
-      cand = [];
-    for (const f of foes) {
-      if (f.dead > 0 || !f.m.visible) continue;
-      const ex = f.m.position.x - px,
-        ez = f.m.position.z - pz,
-        d = Math.hypot(ex, ez);
-      if (d > 15 || d < 0.5) continue;
-      if (!heroOut()) break;
-      const fw = -ex * sn - ez * c,
-        rt = ex * c - ez * sn,
-        a = Math.atan2(rt, fw);
-      if (Math.abs(a) < 1.05) continue;
-      cand.push([d, a]);
-    }
-    cand.sort((u, v) => u[0] - v[0]);
-    const R0 = Math.min(innerWidth, innerHeight) * 0.36;
-    for (const [d, a] of cand) {
-      if (n >= THR.length) break;
-      const e = THR[n++];
-      e.style.display = "block";
-      e.style.left = innerWidth / 2 + Math.sin(a) * R0 * 1.15 + "px";
-      e.style.top = innerHeight / 2 - Math.cos(a) * R0 + "px";
-      e.style.opacity = (0.35 + 0.65 * (1 - d / 15)).toFixed(2);
-      e.firstChild.style.transform = "rotate(" + a + "rad) scale(" + (d < 6 ? 1.25 : 1) + ")";
+  const L = THR.l;
+  L.length = 0;
+  if (DRIVE || FLYING || MENUON || DYING || !heroOut()) return;
+  const c = Math.cos(yaw),
+    sn = Math.sin(yaw),
+    px = pl.position.x,
+    pz = pl.position.z,
+    half = Math.atan(Math.tan((cam.fov * Math.PI) / 360) * cam.aspect) - 0.03, // the edge of the view
+    cand = [];
+  for (const f of foes) {
+    if (f.dead > 0 || !f.m.visible) continue;
+    const ex = f.m.position.x - px,
+      ez = f.m.position.z - pz,
+      d = Math.hypot(ex, ez);
+    if (d > THR.D || d < 0.5) continue;
+    const a = Math.atan2(ex * c - ez * sn, -ex * sn - ez * c);
+    if (Math.abs(a) > half) cand.push([d, a]);
+  }
+  cand.sort((u, v) => u[0] - v[0]);
+  for (const q of cand) {
+    if (L.length >= THR.MAX) break;
+    if (!L.some((w) => Math.abs(Math.atan2(Math.sin(w[1] - q[1]), Math.cos(w[1] - q[1]))) < THR.GAP)) L.push(q);
+  }
+}
+// once a frame from stickDraw(); the list is used up, so the arrows go when thrUpd does not run
+function thrDraw() {
+  const L = THR.l,
+    M = THR.m;
+  while (M.length < L.length) {
+    const g = new THREE.BufferGeometry(),
+      mk = (col, o, k) => {
+        const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: col, transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide }));
+        m.renderOrder = k;
+        m.userData.o = o;
+        STKG.s.add(m);
+        return m;
+      };
+    // 44 px wide and high, the point up (y goes down on this screen)
+    g.setAttribute("position", new THREE.Float32BufferAttribute([0, -22, 0, 22, 22, 0, 0, 11, 0, 0, -22, 0, 0, 11, 0, -22, 22, 0], 3));
+    M.push([mk(0x000000, 0.5, 2), mk(0xff2a3a, 1, 2.5)]); // a dark rim under the red one
+  }
+  const R = Math.min(innerWidth, innerHeight) * 0.36;
+  for (let i = 0; i < M.length; i++) {
+    const q = L[i];
+    for (const m of M[i]) {
+      m.visible = !!q;
+      if (!q) continue;
+      const [d, a] = q,
+        s = (d < 6 ? 1.25 : d < 15 ? 1 : 0.8) * (m.renderOrder == 2 ? 1.22 : 1);
+      m.position.set(innerWidth / 2 + Math.sin(a) * R * 1.15, innerHeight / 2 - Math.cos(a) * R, 0);
+      m.rotation.z = a;
+      m.scale.set(s, s, 1);
+      m.material.opacity = m.userData.o * (d < 15 ? 1 : 1 - (0.45 * (d - 15)) / (THR.D - 15)); // 100 % within 15 m, 55 % at 40 m
     }
   }
-  for (; n < THR.length; n++) THR[n].style.display = "none";
+  L.length = 0;
 }
 var SHCSS = 0;
 function shUI() {

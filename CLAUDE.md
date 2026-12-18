@@ -28,7 +28,7 @@ Published as claude.ai artifact slug `7910a6fc-c3a0-4c1e-8f2c-8eb72bd895de`: pub
 - `02-world-chunks` chunk streaming (CHQ, chunkScan, streamMore), culling (`cull`), decor
 - `03-story-and-pois` story stages (`Q.s`), tasks text, POIs; `03z-interior-look` interior walls/floors/beams
 - `04`/`05` landmarks (cryo, hospital, biolab, workshop, armory), doors (`solidDoor`, `mkPad`)
-- `06-enemies-and-recipes` enemy types `ET`, `die()` causes, burster/brute waves (`slam`)
+- `06-enemies-and-recipes` enemy types `ET`, `die()` causes, burster/brute waves (`slam`), red arrows to enemies out of view within 40 m (THR, thrUpd, thrDraw)
 - `07-humans-and-van` driving (`driveUpd`, `carHurt`, `CARFLY`)
 - `09-interiors-furniture` `shoot()`, `crowdUpd` (crowd and hero keep-away), interior entry
 - `10..12` roads, signs (`11b-sign-text` text atlas), vehicles; `13-towns` houses, building obstacles (`.bld`)

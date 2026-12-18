@@ -408,7 +408,7 @@ document.body.appendChild(hdb);
     // a wide screen: the places of the user's picture (Call of Duty Mobile, 2000 x 1200): the middle of each button in % of the screen
     // Run stands above the stick, their left edges in one line (--d: the stick's size, as in the template)
     "#run{--d:clamp(100px,max(25vh,15.6vw),228px);--s:clamp(50px,7.3vw,110px);width:var(--s)!important;height:var(--s)!important;min-height:0;left:10px!important;bottom:calc(env(safe-area-inset-bottom,0px) + 22px + var(--d))!important}" +
-    "@media (min-aspect-ratio:1/1){#run{left:max(10px,calc(12.4vw - var(--d)/2))!important;bottom:calc(max(10px,calc(18.1vh - var(--d)/2)) + var(--d) + 12px)!important}}" +
+    "@media (min-aspect-ratio:1/1){#run{left:max(10px,calc(10.4vw - var(--d)/2))!important;bottom:calc(max(10px,calc(18.1vh - var(--d)/2)) + var(--d) + 12px)!important}}" +
     "@media (min-aspect-ratio:1/1){#bt{display:contents}#bt button{--s:clamp(50px,7.3vw,110px);--x:77.25vw;--y:88vh;position:fixed!important;width:var(--s)!important;height:var(--s)!important;" +
     "left:min(calc(var(--x) - var(--s)/2),calc(100vw - var(--s) - 6px))!important;top:min(calc(var(--y) - var(--s)/2),calc(100vh - var(--s) - 6px))!important;z-index:5}" +
     "#bt #hit{--x:88.15vw;--y:58.5vh;width:var(--s)!important;height:var(--s)!important;font-size:var(--tb)!important}#bt #hit.sp b,#bt #hit.sp i{font-size:var(--tb);letter-spacing:-.02em}" +

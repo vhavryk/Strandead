@@ -29,7 +29,7 @@ button:disabled{opacity:.4;border-color:#888}
 #craft,#dbg,#tpl,#rsp,#tkp{display:none;flex-direction:column;gap:6px}#dbg{position:static}#tpl,#rsp,#tkp{background:#0003;border-radius:10px;padding:6px}
 #exv{display:none;right:82px;bottom:calc(env(safe-area-inset-bottom,0px) + 10px);width:50px;height:50px;border-radius:50%;background:#d1292f;color:#fff;border:0;font-size:var(--tb)}#land{display:none;right:82px;bottom:calc(env(safe-area-inset-bottom,0px) + 66px);width:50px;height:50px;border-radius:50%;background:#2a9d4a;color:#fff;border:0;font-size:var(--tb)}#med{display:none;right:82px;bottom:calc(env(safe-area-inset-bottom,0px) + 10px);width:50px;height:50px;border-radius:50%;background:#d1292f;color:#fff;border:0;font-size:var(--tb);line-height:1.1;padding:0}#hit{right:14px;bottom:calc(env(safe-area-inset-bottom,0px) + 10px);width:58px;height:58px;border-radius:50%;background:var(--ac);color:#2a1b45;font-size:var(--th);border:0}#hit.sp{width:74px;height:74px;line-height:1.05;padding:0;background:radial-gradient(closest-side,var(--ac) 78%,#5e7f4e 79.5% 85%,transparent 86.5%),conic-gradient(var(--ac) calc(var(--p,100)*1%),#46603a 0)}#hit.sp b{display:block;font-weight:800;font-size:var(--th);letter-spacing:-.3px}#hit.sp i{display:block;font-style:normal;font-weight:700;font-size:var(--tb);margin-top:2px}
 #stick{--d:clamp(100px,max(25vh,15.6vw),228px);left:10px;bottom:calc(env(safe-area-inset-bottom,0px) + 10px);width:clamp(100px,max(25vh,15.6vw),228px);height:clamp(100px,max(25vh,15.6vw),228px);border-radius:50%;background:var(--ui);padding:0;opacity:.8}
-@media (min-aspect-ratio:1/1){#stick{left:max(10px,calc(12.4vw - var(--d)/2));bottom:max(10px,calc(18.1vh - var(--d)/2))}}
+@media (min-aspect-ratio:1/1){#stick{left:max(10px,calc(10.4vw - var(--d)/2));bottom:max(10px,calc(18.1vh - var(--d)/2))}}
 #knob{position:absolute;left:calc(50% - max(25px,19%));top:calc(50% - max(25px,19%));width:max(50px,38%);height:max(50px,38%);border-radius:50%;background:var(--ac)}
 #msg{left:50%;top:22%;transform:translateX(-50%);text-align:center;opacity:0;transition:opacity .3s;pointer-events:none;max-width:80%}
 
@@ -8504,7 +8504,7 @@ document.body.appendChild(hdb);
     // a wide screen: the places of the user's picture (Call of Duty Mobile, 2000 x 1200): the middle of each button in % of the screen
     // Run stands above the stick, their left edges in one line (--d: the stick's size, as in the template)
     "#run{--d:clamp(100px,max(25vh,15.6vw),228px);--s:clamp(50px,7.3vw,110px);width:var(--s)!important;height:var(--s)!important;min-height:0;left:10px!important;bottom:calc(env(safe-area-inset-bottom,0px) + 22px + var(--d))!important}" +
-    "@media (min-aspect-ratio:1/1){#run{left:max(10px,calc(12.4vw - var(--d)/2))!important;bottom:calc(max(10px,calc(18.1vh - var(--d)/2)) + var(--d) + 12px)!important}}" +
+    "@media (min-aspect-ratio:1/1){#run{left:max(10px,calc(10.4vw - var(--d)/2))!important;bottom:calc(max(10px,calc(18.1vh - var(--d)/2)) + var(--d) + 12px)!important}}" +
     "@media (min-aspect-ratio:1/1){#bt{display:contents}#bt button{--s:clamp(50px,7.3vw,110px);--x:77.25vw;--y:88vh;position:fixed!important;width:var(--s)!important;height:var(--s)!important;" +
     "left:min(calc(var(--x) - var(--s)/2),calc(100vw - var(--s) - 6px))!important;top:min(calc(var(--y) - var(--s)/2),calc(100vh - var(--s) - 6px))!important;z-index:5}" +
     "#bt #hit{--x:88.15vw;--y:58.5vh;width:var(--s)!important;height:var(--s)!important;font-size:var(--tb)!important}#bt #hit.sp b,#bt #hit.sp i{font-size:var(--tb);letter-spacing:-.02em}" +
@@ -20763,7 +20763,7 @@ function whereTxt() {
   try {
     h = location.host || location.protocol;
   } catch (e) {}
-  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build 6647cc";
+  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build e599b1";
 }
 function steerTxt() {
   const st = Math.min(1, Math.hypot(jx, jz));

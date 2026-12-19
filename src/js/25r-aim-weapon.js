@@ -2,7 +2,7 @@
 // far (over 3 m): rifle, shotgun (up to 45 m); near: shotgun, rifle - whatever has ammo. The pistol only when both are empty.
 // No ammo at all: within 20 m the chainsaw (fuel), the rock harvester (charge), then the axe.
 // With a tool in hand (axe, chainsaw, harvester, collector) it is enough that an enemy within 20 m is in front (25 degrees to
-// each side), also in the middle of a swing and right after Swap. Not while he walks with the collector, saw or harvester (toolKeep).
+// each side), also in the middle of a swing and right after Swap. Not while he walks with the collector, saw or harvester running (toolKeep).
 // A gun taken by hand (Swap, keys) stays for AIMW.KEEP seconds; the rocket launcher with rockets and the mine are never put away
 const AIMW = { NEAR: 3, BACK: 15, KEEP: 3, WAIT: 0.15, CONE: 0.9, hold: 0, t: 0, w: null, s: 0, n: 0, seen: -9 };
 const aimAmmo = { rifle: ["rammo", "rammo"], shotgun: ["shells", "shells"], pistol: ["ammo", "ammo"] };
@@ -84,7 +84,8 @@ function aimBest(d) {
 // the hero is on the move with the collector, the saw or the harvester in hand: he is gathering, the tool stays (the axe does not)
 function toolKeep() {
   const c = GUN.cur;
-  if (c != "saw" && c != "harv" && c != "magnet") return false;
+  // only while it runs: one that stands still gave no gun to a hero on the move (the user, 19.12.2026)
+  if (!((c == "saw" && SAWON) || (c == "harv" && HVON) || (c == "magnet" && MAGON))) return false;
   return Math.hypot(jx, jz) > 0.1 || !!(keys.KeyW || keys.KeyA || keys.KeyS || keys.KeyD || keys.ArrowUp || keys.ArrowDown || keys.ArrowLeft || keys.ArrowRight);
 }
 function aimUpd(dt) {
@@ -140,6 +141,7 @@ function setAutoF(v, sync) {
   setSave();
   sync();
 }
+// (REC was a reason not to fire too: it stays on for good after the vaccine flight, so from stage 7 no gun fired by itself)
 function autoFireOk() {
   const c = GUN.cur,
     R0 = AFIRE.R[c];
@@ -152,7 +154,7 @@ function autoFireOk() {
     };
   if (!d) return AFIRE.wall == T ? no("a building in the way") : false;
   if (!R0 || !GUN[c]) return no("no gun in hand");
-  if (dlgOpen || DYING || REC || pIn(pl.position.x, pl.position.z)) return no("dialogue or room");
+  if (dlgOpen || DYING || pIn(pl.position.x, pl.position.z)) return no("dialogue or room");
   if (cloakOn()) return no("under the cloak");
   if (GUN[aimAmmo[c][0]] < 1 && !aimHas(c)) return no("no ammo");
   if (d > R0) return no("out of reach");
@@ -161,7 +163,7 @@ function autoFireOk() {
 // the axe in hand chops by itself whatever it reaches: an enemy, a tree, a stone, a crystal (the user, 19.12.2026; the same switch in
 // Settings). The reach and the angle are those of meleeDmg() (01)
 function autoAxe() {
-  if (!TOOLX.axe.visible || swing > 0.04 || DRIVE || FLYING || INSIDE || dlgOpen || DYING || REC || cloakOn()) return;
+  if (!TOOLX.axe.visible || swing > 0.04 || DRIVE || FLYING || INSIDE || dlgOpen || DYING || cloakOn()) return;
   const fx = -Math.sin(yaw),
     fz = -Math.cos(yaw),
     at = (x, z) => {

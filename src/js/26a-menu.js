@@ -26,7 +26,7 @@ const mnSvg = (k) => '<svg viewBox="0 0 24 24">' + MNI[k] + "</svg>";
     ".mg{flex:none;min-height:48px;border:0!important;border-radius:13px;background:#ffcf5a!important;color:#2a1b45!important;font:700 var(--tb) system-ui,sans-serif}.mg.gh,.mg:disabled{background:#ffffff16!important;color:#e6e8ee!important}.mg:disabled{opacity:.55}" +
     ".mi{position:relative;flex:none;display:flex;align-items:center;gap:11px;width:100%;min-height:54px;margin:0;padding:8px 12px;box-sizing:border-box;border:0!important;border-radius:13px;background:#ffffff12;color:#e9ebf1;text-align:left;font:700 var(--tb)/1.25 system-ui,sans-serif;cursor:pointer}.mi>span{flex:1 1 auto;min-width:0}.mi.on{box-shadow:inset 0 0 0 2px #ffcf5a;background:#ffcf5a1c}.mi.off{opacity:.45}.mi.off.on{opacity:.75}.mi .wi{width:36px;height:36px;margin:0;flex:none}.mi .ep{width:46px;height:46px}.mi u{text-decoration:none;color:#9ccbe8;flex:none}" +
     ".mi .tg{position:static;transform:none;flex:none;width:44px;height:42px;border:0;color:#c8cbd2;opacity:1}.mi .tg.on{color:#2a1b45}.mi .tg svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2.2}" +
-    ".m2{display:grid;grid-template-columns:1fr 1fr;gap:8px;align-content:start}.md{flex:none;opacity:.6;background:none;border:0!important;text-align:left;padding:8px 12px;min-height:40px;font:600 var(--tb) system-ui,sans-serif;color:#c8cbd2}.mo{opacity:.5;padding:0 12px;font:500 var(--tb)/1.5 system-ui,sans-serif}" +
+    ".md{flex:none;opacity:.6;background:none;border:0!important;text-align:left;padding:8px 12px;min-height:40px;font:600 var(--tb) system-ui,sans-serif;color:#c8cbd2}.mo{opacity:.5;padding:0 12px;font:500 var(--tb)/1.5 system-ui,sans-serif}" +
     "#cw .dr{margin:0;color:inherit;font-size:1em}#cw .stp{margin:0;padding:2px 4px}" +
     ".ms{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-content:start}.ms .row{background:#ffffff12;border-radius:13px;padding:10px 14px;margin:0;min-height:58px;box-sizing:border-box}.ms .seg button:not(.on){border-color:transparent!important;background:#ffffff14!important}.ms .mb{font-size:var(--tb)!important;border-color:transparent;background:#ffffff14;width:100%}";
   document.head.appendChild(st);
@@ -112,7 +112,7 @@ function mnMake(id) {
   else if (id == "batt") harvHit();
   else if (id == "magcharge") useMagnet();
 }
-const mnList = (h, two) => '<div class="ml' + (two ? " m2" : "") + '">' + h + "</div>";
+const mnList = (h) => '<div class="ml">' + h + "</div>"; // one column everywhere (the user, 19.12.2026)
 const mnSide = (h, g) => '<div class="mr"><div class="mrs">' + h + "</div>" + (g || "") + "</div>";
 const mnHead = (pic, n, sub) => '<div class="mh">' + (pic || "") + "<div><h3>" + n + "</h3>" + (sub ? "<small>" + sub + "</small>" : "") + "</div></div>";
 const mnItem = (id, on, off, pic, n, sub, end) =>
@@ -172,7 +172,6 @@ function cwTab(t, keep) {
             return mnItem(rec[k].id, k == i, K[k].disabled, wI(rec[k].id, "<i>" + (RDESC[rec[k].id] || [""])[0] + "</i>"), rec[k].n.replace(/ \(.*/, ""), h != null ? "have " + h : "");
           })
           .join("") || '<div class="mo">No recipes yet</div>',
-        1,
       ) +
       (MN.ord.length
         ? mnSide(mnHead(wI(r.id, "<i>" + D[0] + "</i>"), r.n, hv != null ? "have " + hv : "") + mnRows(mnNeed(r.c)) + "<p>" + D[1] + "</p>", '<button class="mg" data-k="' + r.id + '"' + (K[i].disabled ? " disabled" : "") + ">Craft</button>")
@@ -258,7 +257,7 @@ function cwTab(t, keep) {
     const k = { Wood: "wood", Stone: "stone", Crystal: "crystal", "Tissue samples": "sample", "Brute glands": "gland", Spores: "spore" }[c[1]],
       use = k ? rec.filter((r, i) => r.c[k] && $("craft").children[i].style.display != "none").map((r) => r.n.replace(/ \(.*/, "")) : [];
     b.innerHTML =
-      mnList(R.map((q) => mnItem(q[1], q === c, !q[2] && q !== c, /^</.test(q[0]) ? q[0] : "<i>" + q[0] + "</i>", q[1], "", "<u>" + (q[2] || 0) + "</u>")).join(""), 1) +
+      mnList(R.map((q) => mnItem(q[1], q === c, !q[2] && q !== c, /^</.test(q[0]) ? q[0] : "<i>" + q[0] + "</i>", q[1], "", "<u>" + (q[2] || 0) + "</u>")).join("")) +
       mnSide(mnHead(/^</.test(c[0]) ? c[0] : "<i>" + c[0] + "</i>", c[1], "have " + (c[2] || 0)) + "<p>" + (MNR[c[1]] || "") + "</p>" + (use.length ? "<p>Needed for: " + use.join(", ") + "</p>" : "") + (bleed ? "<p>You are bleeding. Use a medkit.</p>" : ""));
   } else {
     b.innerHTML =

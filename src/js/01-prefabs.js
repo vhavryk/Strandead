@@ -1494,17 +1494,18 @@ rec.forEach((r) => {
       };
     b.onclick = () => {
       if (b.disabled) return;
-      const rc = b.getBoundingClientRect();
       h0();
       b.classList.remove("cf");
       void b.offsetWidth;
       b.classList.add("cf");
       setTimeout(() => b.classList.remove("cf"), 500);
+      // in the middle of the screen with the menu open, higher in play: the crosshair stays free
+      // (the buttons of #craft are hidden since the new menu, they have no place of their own)
+      for (const o of document.querySelectorAll(".cft")) o.remove();
       const t = document.createElement("div");
       t.className = "cft";
       t.textContent = CL[r.id] || "+ " + r.n;
-      t.style.left = Math.max(6, rc.left + rc.width / 2 - 140) + "px";
-      t.style.top = rc.top + rc.height / 2 - 10 + "px";
+      t.style.top = MENUON ? "50%" : "30%";
       document.body.appendChild(t);
       setTimeout(() => t.remove(), 1500);
     };
@@ -1514,7 +1515,7 @@ rec.forEach((r) => {
 (function () {
   const st = document.createElement("style");
   st.textContent =
-    ".cf{animation:cfp .45s}@keyframes cfp{0%{transform:scale(1)}30%{transform:scale(.92);filter:brightness(1.8)}100%{transform:scale(1);filter:none}}.cft{position:fixed;z-index:99999;width:280px;text-align:center;pointer-events:none;font:800 var(--th) system-ui,sans-serif;color:#aaffb8;text-shadow:0 0 4px #000,0 0 2px #000;animation:cfu 1.4s ease-out forwards}@keyframes cfu{0%{opacity:0;transform:translateY(0)}15%{opacity:1}100%{opacity:0;transform:translateY(-42px)}}";
+    ".cf{animation:cfp .45s}@keyframes cfp{0%{transform:scale(1)}30%{transform:scale(.92);filter:brightness(1.8)}100%{transform:scale(1);filter:none}}.cft{position:fixed;z-index:99999;left:50%;translate:-50% -50%;width:max-content;max-width:86vw;box-sizing:border-box;padding:10px 20px;border-radius:14px;background:rgba(12,9,28,.9);text-align:center;pointer-events:none;font:800 var(--th) system-ui,sans-serif;color:#aaffb8;text-shadow:0 0 4px #000,0 0 2px #000;animation:cfu 1.4s ease-out forwards}@keyframes cfu{0%{opacity:0;transform:translateY(0)}15%{opacity:1}100%{opacity:0;transform:translateY(-42px)}}";
   document.head.appendChild(st);
 })();
 (function () {

@@ -6,7 +6,8 @@
   st.textContent =
     R + "," + T + "{background:rgba(18,10,34,.6)!important;color:#c8cbd2!important;border:2px solid rgba(200,203,210,.85)!important;text-shadow:0 0 3px #000,0 1px 3px #000!important;box-shadow:0 0 0 1px rgba(0,0,0,.22)!important}" +
     "#bt button{opacity:1!important}" +
-    "#hud{background:rgba(18,10,34,.6)!important}" + // the panel with the health: as see-through as the buttons
+    // the panel with the health: the colours and the rim of the buttons. Only the heart (health) and the arrow (target) have a colour (the user, 19.12.2026)
+    "#hud{background:rgba(18,10,34,.6)!important;box-shadow:inset 0 0 0 2px rgba(200,203,210,.85),0 0 0 1px rgba(0,0,0,.22)!important}#hud #hpn,#hdir,#hmode{color:#c8cbd2}" +
     R.replace(/(button|run)/g, "$1:active") + "," + T.replace(/(button|fsb)/g, "$1:active") + "{background:rgba(255,255,255,.4)!important}" +
     "#top>button svg,#fsb svg{filter:drop-shadow(0 0 1.5px #000)}" +
     // pictures instead of words (the user, 18.12.2026): data-i = which one, data-n = the number under it. The word stays in the
@@ -19,7 +20,7 @@
     // pictures that reach into the corners would touch the ring above a number: smaller and a little lower
     "#bt button:not(.pg):is([data-i=bullet],[data-i=rocket],[data-i=hide],[data-i=bomb])[data-n]::after{background-size:36% 36%;background-position:50% 27%}" +
     ":is(#bt button,#run)[data-i=stop]::after{background-size:36% 36%}" +
-    "#bt button[data-i=car]::after,#bt button[data-i=plane]::after{background-size:54% auto;filter:grayscale(1) brightness(1.08)}" +
+    "#bt button[data-i=car]::after,#bt button[data-i=plane]::after{background-size:54% auto}" +
     // the ring: --p = percent left. A band of its own around a smaller dark circle, with a see-through gap between them, like the
     // yellow spray button had until 17.12 (the user, 19.12.2026, for all the buttons with a ring)
     "#bt button.pg,#run.pg{--in:rgba(18,10,34,.6);border-color:transparent!important;box-shadow:none!important;background:radial-gradient(closest-side,var(--in) 78%,transparent 79.5%)!important}" +

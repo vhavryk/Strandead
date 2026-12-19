@@ -18,7 +18,7 @@ function stickInit() {
       STKG.s.add(m);
       return m;
     };
-  STKG.a = mk(0x1e1232, 0.5); // the colours of the buttons (25s)
+  STKG.a = mk(0x120a22, 0.6); // the colours of the buttons (25s)
   STKG.b = mk(0xc8cbd2, 0.8);
   STKG.b.renderOrder = 1;
   addEventListener("resize", () => (STKG.r = null));

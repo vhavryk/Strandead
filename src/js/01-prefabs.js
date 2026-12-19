@@ -2020,33 +2020,10 @@ var OUTW = null;
 function outMenu(id) {
   cd = 0.3;
   if (MENUON || DYING) return;
+  MN.sel.c = id; // chosen already: one press on Craft is left (mnMake, 26a)
   cwOpen("c");
   OUTW = id; // cwClose() forgets it
-  const b = $("craft").children[rec.findIndex((q) => q.id == id)];
-  if (b && b.scrollIntoView) b.scrollIntoView({ block: "center" });
 }
-$("craft").addEventListener(
-  "click",
-  (e) => {
-    const id = OUTW,
-      b = id && $("craft").children[rec.findIndex((q) => q.id == id)];
-    if (!b || b.disabled || !b.contains(e.target)) return;
-    e.stopPropagation();
-    e.preventDefault();
-    cwClose();
-    sfx("craft");
-    if (id == "medkit" || id == "energy") {
-      if (autoMake(id)) id == "medkit" ? useMed() : useDrink();
-      return;
-    }
-    b.onclick();
-    if (id == "canister") FLYING && sprayOn(true);
-    else if (id == "fuel") sawHit();
-    else if (id == "batt") harvHit();
-    else if (id == "magcharge") useMagnet();
-  },
-  true,
-);
 // whoever the hero can talk to now: [kind, person], or null. Beside a person the button is always Talk, whatever is in hand or
 // parked near; only a thing to take that lies right at the hero's feet, nearer than the person, comes first
 function talkTo() {

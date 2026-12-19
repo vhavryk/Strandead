@@ -806,6 +806,13 @@ function startFlight() {
     "You fly the plane! Stick: turn / up-down = dive/climb. Spray button. Fly over every known place with the spray on (towns, farms, the alien nest and ship)",
   );
 }
+// the spray works up to 60 m: switched on higher up, the plane goes down to 50 m by itself (the user, 19.12.2026).
+// Pulling the stick to climb or switching the spray off stops that
+function sprayOn(on) {
+  FLY.sp = on;
+  FLY.dn = on && FLY.alt > 60;
+  if (FLY.dn) say("Going down to 50 m to spray");
+}
 function flightUpd(dt) {
   const sx = jx + (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0),
     sz = jz + (keys.KeyS || keys.ArrowDown ? 1 : 0) - (keys.KeyW || keys.ArrowUp ? 1 : 0);
@@ -874,7 +881,9 @@ function flightUpd(dt) {
     if (FLY.take > 1.5) FLY.alt = Math.min(45, FLY.alt + dt * 12);
   } else {
     FLY.h -= FLY.kx * dt * 0.9;
-    FLY.alt = Math.max(45, Math.min(100, FLY.alt + FLY.kz * dt * 14));
+    if (FLY.dn && (!FLY.sp || sz > 0.3 || FLY.alt <= 50)) FLY.dn = false;
+    if (FLY.dn) FLY.alt = Math.max(50, FLY.alt - dt * Math.min(16, 3 + (FLY.alt - 50) * 1.2));
+    else FLY.alt = Math.max(45, Math.min(100, FLY.alt + FLY.kz * dt * 14));
   }
   m.position.x += Math.sin(FLY.h) * sp * dt;
   m.position.z += Math.cos(FLY.h) * sp * dt;

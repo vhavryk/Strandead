@@ -124,7 +124,7 @@ function btnRings() {
   btnRing(RUNB, EN > 0 ? EN / 0.9 : inv.enp > 0 ? inv.enp / 0.9 : null);
   btnRing(document.getElementById("hd"), CLK > 0 ? CLK / 0.45 : inv.clp > 0 ? inv.clp / 0.45 : null);
 }
-// health under 15 % (30 of 200): a thin violet strip along the left and the right edge of the screen (the user, 18.12.2026)
+// health under 30 % (60 of 200): a violet strip of 14 px along the left and the right edge of the screen (the user, 19.12.2026)
 const LEDGE = { e: null, on: false };
 function lowEdge(on) {
   if (LEDGE.on === on) return;
@@ -133,8 +133,8 @@ function lowEdge(on) {
     LEDGE.e = ["left", "right"].map((k) => {
       const d = document.createElement("div");
       d.className = "ledge";
-      d.style.cssText = "position:fixed;top:0;bottom:0;" + k + ":0;width:6px;background:#8a3ffc;z-index:4;pointer-events:none";
-      document.body.appendChild(d);
+      d.style.cssText = "position:fixed;top:0;bottom:0;" + k + ":0;width:14px;background:#8a3ffc;z-index:0;pointer-events:none";
+      document.body.prepend(d); // under the panel and the buttons
       return d;
     });
   for (const d of LEDGE.e) d.style.display = on ? "block" : "none";

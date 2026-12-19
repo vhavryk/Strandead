@@ -2057,6 +2057,13 @@ function hit() {
   }
   if (window.HITCR) {
     craftNow(window.HITCR);
+    // crafted: the tool or the sprayer starts at once, without a second press (the user, 19.12.2026)
+    if (!MENUON && !emptyRec()) {
+      if (FLYING) sprayOn(true);
+      else if (GUN.cur == "saw") sawHit();
+      else if (GUN.cur == "harv") harvHit();
+      else if (GUN.cur == "magnet") useMagnet();
+    }
     return;
   }
   if (FLYING) {
@@ -2065,7 +2072,7 @@ function hit() {
       cwOpen("c");
       return;
     }
-    FLY.sp = !FLY.sp;
+    sprayOn(!FLY.sp);
     cd = 0.25;
     return;
   }
@@ -2910,7 +2917,7 @@ function loop(ts) {
   }
   hpBar();
   setCl($("bar"), "low", hp > 0 && hp / MAXHP < 0.25);
-  lowEdge(hp > 0 && hp < MAXHP * 0.15 && !DYING && !MENUON); // (25s)
+  lowEdge(hp > 0 && hp < MAXHP * 0.3 && !DYING && !MENUON); // (25s)
   if (FLYING) flyCam();
   else flyFxOff();
   if (FLYING);

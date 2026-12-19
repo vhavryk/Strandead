@@ -2468,6 +2468,13 @@ function hit() {
   }
   if (window.HITCR) {
     craftNow(window.HITCR);
+    // crafted: the tool or the sprayer starts at once, without a second press (the user, 19.12.2026)
+    if (!MENUON && !emptyRec()) {
+      if (FLYING) sprayOn(true);
+      else if (GUN.cur == "saw") sawHit();
+      else if (GUN.cur == "harv") harvHit();
+      else if (GUN.cur == "magnet") useMagnet();
+    }
     return;
   }
   if (FLYING) {
@@ -2476,7 +2483,7 @@ function hit() {
       cwOpen("c");
       return;
     }
-    FLY.sp = !FLY.sp;
+    sprayOn(!FLY.sp);
     cd = 0.25;
     return;
   }
@@ -3321,7 +3328,7 @@ function loop(ts) {
   }
   hpBar();
   setCl($("bar"), "low", hp > 0 && hp / MAXHP < 0.25);
-  lowEdge(hp > 0 && hp < MAXHP * 0.15 && !DYING && !MENUON); // (25s)
+  lowEdge(hp > 0 && hp < MAXHP * 0.3 && !DYING && !MENUON); // (25s)
   if (FLYING) flyCam();
   else flyFxOff();
   if (FLYING);
@@ -12269,8 +12276,8 @@ function medUpd(dt) {
       }
     }
   }
-  $("med").style.display = MED || canMake("medkit") ? "block" : "none"; // also in the car and the plane
-  setTx($("med"), "Heal x" + (MED || 1)); // at 0 it shows x1 when a medkit can be crafted, otherwise the button is hidden
+  $("med").style.display = "block"; // always (the user, 19.12.2026), also in the car and the plane
+  setTx($("med"), "Heal x" + MED);
   $("exv").style.display = DRIVE || FLYING ? "block" : "none";
   setTx($("exv"), FLYING ? (FLY.home ? "User" : "Home") : "Exit");
 }
@@ -12290,7 +12297,11 @@ function autoMake(id) {
 function useMed() {
   if (MED < 1 && autoMake("medkit")) say("Medkit crafted automatically");
   if (MED < 1) {
-    say("No medkit");
+    // like the other things that have run out: without the resources the Craft tab opens
+    if ((window.UNL || {}).medkit) {
+      say("Not enough resources for: Medkit");
+      cwOpen("c");
+    } else say("No medkit");
     return;
   }
   if (bleed) {
@@ -16173,6 +16184,13 @@ function startFlight() {
     "You fly the plane! Stick: turn / up-down = dive/climb. Spray button. Fly over every known place with the spray on (towns, farms, the alien nest and ship)",
   );
 }
+// the spray works up to 60 m: switched on higher up, the plane goes down to 50 m by itself (the user, 19.12.2026).
+// Pulling the stick to climb or switching the spray off stops that
+function sprayOn(on) {
+  FLY.sp = on;
+  FLY.dn = on && FLY.alt > 60;
+  if (FLY.dn) say("Going down to 50 m to spray");
+}
 function flightUpd(dt) {
   const sx = jx + (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0),
     sz = jz + (keys.KeyS || keys.ArrowDown ? 1 : 0) - (keys.KeyW || keys.ArrowUp ? 1 : 0);
@@ -16241,7 +16259,9 @@ function flightUpd(dt) {
     if (FLY.take > 1.5) FLY.alt = Math.min(45, FLY.alt + dt * 12);
   } else {
     FLY.h -= FLY.kx * dt * 0.9;
-    FLY.alt = Math.max(45, Math.min(100, FLY.alt + FLY.kz * dt * 14));
+    if (FLY.dn && (!FLY.sp || sz > 0.3 || FLY.alt <= 50)) FLY.dn = false;
+    if (FLY.dn) FLY.alt = Math.max(50, FLY.alt - dt * Math.min(16, 3 + (FLY.alt - 50) * 1.2));
+    else FLY.alt = Math.max(45, Math.min(100, FLY.alt + FLY.kz * dt * 14));
   }
   m.position.x += Math.sin(FLY.h) * sp * dt;
   m.position.z += Math.cos(FLY.h) * sp * dt;
@@ -20778,7 +20798,7 @@ function whereTxt() {
   try {
     h = location.host || location.protocol;
   } catch (e) {}
-  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build 4a2949";
+  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build 87894c";
 }
 function steerTxt() {
   const st = Math.min(1, Math.hypot(jx, jz));
@@ -22739,7 +22759,7 @@ function btnRings() {
   btnRing(RUNB, EN > 0 ? EN / 0.9 : inv.enp > 0 ? inv.enp / 0.9 : null);
   btnRing(document.getElementById("hd"), CLK > 0 ? CLK / 0.45 : inv.clp > 0 ? inv.clp / 0.45 : null);
 }
-// health under 15 % (30 of 200): a thin violet strip along the left and the right edge of the screen (the user, 18.12.2026)
+// health under 30 % (60 of 200): a violet strip of 14 px along the left and the right edge of the screen (the user, 19.12.2026)
 const LEDGE = { e: null, on: false };
 function lowEdge(on) {
   if (LEDGE.on === on) return;
@@ -22748,8 +22768,8 @@ function lowEdge(on) {
     LEDGE.e = ["left", "right"].map((k) => {
       const d = document.createElement("div");
       d.className = "ledge";
-      d.style.cssText = "position:fixed;top:0;bottom:0;" + k + ":0;width:6px;background:#8a3ffc;z-index:4;pointer-events:none";
-      document.body.appendChild(d);
+      d.style.cssText = "position:fixed;top:0;bottom:0;" + k + ":0;width:14px;background:#8a3ffc;z-index:0;pointer-events:none";
+      document.body.prepend(d); // under the panel and the buttons
       return d;
     });
   for (const d of LEDGE.e) d.style.display = on ? "block" : "none";

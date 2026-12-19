@@ -955,8 +955,8 @@ function medUpd(dt) {
       }
     }
   }
-  $("med").style.display = MED || canMake("medkit") ? "block" : "none"; // also in the car and the plane
-  setTx($("med"), "Heal x" + (MED || 1)); // at 0 it shows x1 when a medkit can be crafted, otherwise the button is hidden
+  $("med").style.display = "block"; // always (the user, 19.12.2026), also in the car and the plane
+  setTx($("med"), "Heal x" + MED);
   $("exv").style.display = DRIVE || FLYING ? "block" : "none";
   setTx($("exv"), FLYING ? (FLY.home ? "User" : "Home") : "Exit");
 }
@@ -976,7 +976,11 @@ function autoMake(id) {
 function useMed() {
   if (MED < 1 && autoMake("medkit")) say("Medkit crafted automatically");
   if (MED < 1) {
-    say("No medkit");
+    // like the other things that have run out: without the resources the Craft tab opens
+    if ((window.UNL || {}).medkit) {
+      say("Not enough resources for: Medkit");
+      cwOpen("c");
+    } else say("No medkit");
     return;
   }
   if (bleed) {

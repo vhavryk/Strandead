@@ -777,7 +777,7 @@ function rhUpd(dt) {
 }
 // ---- chainsaw: appears on Tess's workbench once she is vaccinated. Running through a tree fells it;
 // while it runs on fuel it cuts every enemy right in front of you ----
-const SAWP = [-71.7, -117.5]; // the workbench in the workshop hall (world x/z; the hall is at y = UG)
+const SAWP = [-70.1, -117.72]; // the workbench in the workshop hall (world x/z; the hall is at y = UG)
 let SAWO = null;
 function sawPrep() {
   // the chainsaw lying on the workbench (shown only while it is there to take)
@@ -793,7 +793,7 @@ function sawPrep() {
       o.add(c);
       o._m = 1;
     } else o = sawProc();
-    // it lies along the table (2.5 x 0.96 m, its top at 1.29 m): the middle of the saw over the middle of the table, its lowest point on the top
+    // it lies along the bench (7.5 x 1.9 m, its top at 1.29 m): the middle of the saw over the middle of the table, its lowest point on the top
     o.rotation.y = 1.45;
     o.updateMatrixWorld(true);
     const b = new THREE.Box3().setFromObject(o),

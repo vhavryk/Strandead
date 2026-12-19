@@ -59,10 +59,28 @@ function enterVan() {
     "Driving: stick/WASD moves the car where you look; drag to look around. Press the Exit button (or X) to get out.",
   );
 }
+// the hero gets out of a car or the plane at (x, z): to the nearest free place, r0 to 10 m away (the user, 19.12.2026). Free = no obstacle,
+// no building, no water; first those with no wall between, the side of the door (right of h) before the others at the same distance
+function outOf(x, z, h, r0, own) {
+  const L = obstacles.filter((o) => o !== own && Math.abs(o.x - x) < 14 + (o.r || 0) && Math.abs(o.z - z) < 14 + (o.r || 0) && !(o.v && (!o.v.visible || o.v.position.y < -5)) && !(o.n && o.n.t > 0) && !obHall(o)),
+    free = (a, b) =>
+      !inWater(a, b) &&
+      !L.some((o) => Math.hypot(o.x - a, o.z - b) < (o.r || 0) + 0.6) &&
+      !FPR.some((q) => q.g.parent && Math.abs(q.g.position.x + q.lx - a) < q.hx + 0.8 && Math.abs(q.g.position.z + q.lz - b) < q.hz + 0.8);
+  for (const wall of [true, false])
+    for (let r = r0; r <= 10; r += 0.5)
+      for (let i = 0; i < 24; i++) {
+        const k = h + (i & 1 ? 1 : -1) * Math.ceil(i / 2) * (Math.PI / 12),
+          a = x + Math.cos(k) * r,
+          b = z - Math.sin(k) * r;
+        if (free(a, b) && !(wall && aimWall(x, z, a, b))) return pl.position.set(a, 0, b);
+      }
+  pl.position.set(x + Math.cos(h) * r0, 0, z - Math.sin(h) * r0);
+}
 function exitVan() {
   DRIVE = false;
   VAN.v = 0;
-  pl.position.set(VAN.x - Math.cos(VAN.th) * 3.5, 0, VAN.z + Math.sin(VAN.th) * 3.5);
+  outOf(VAN.x, VAN.z, VAN.th + Math.PI, 3, VAN.ob);
   yaw = VAN.th + Math.PI;
   pitch = 0;
 }

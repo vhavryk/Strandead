@@ -641,7 +641,7 @@ function shoot() {
   sfx(sh ? "shotgun" : rf ? "rifle" : "pistol");
   const fx = -Math.sin(yaw),
     fz = -Math.cos(yaw),
-    R0 = sh ? 45 : rf ? 70 : 35;
+    R0 = rf ? 70 : 45;
   let hits = [];
   for (const f of foes) {
     if (f.dead) continue;
@@ -650,7 +650,7 @@ function shoot() {
       al = dx * fx + dz * fz;
     if (al < 0.3 || al > R0) continue;
     const perp = Math.abs(dx * fz - dz * fx),
-      rad = (sh ? 1.5 + al * 0.35 : 1.1 + al * 0.05) * Math.max(1, f.m.scale.x);
+      rad = (sh ? 1.5 + al * 0.35 : gunRad(t, al)) * Math.max(1, f.m.scale.x);
     if (perp < rad) hits.push({ f, al });
   }
   hits.sort((a, b) => a.al - b.al);

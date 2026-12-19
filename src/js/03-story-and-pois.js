@@ -212,7 +212,7 @@ function talkSurv(sv) {
 // one can fly off before the sprayer is mounted (stage 6) too. The task is a target of its own (taskTargets, 26) and becomes the active one
 var PLFIND = false;
 function planeAway() {
-  return !!PARKED && !FLYING && Math.hypot(PARKED.x - PLANE.x, PARKED.z - PLANE.z) > 30;
+  return !!PARKED && !FLYING && Math.hypot(PARKED.x - PLANE.x, PARKED.z - PLANE.z) > 30 && !onStrip(PARKED.x, PARKED.z, 2);
 }
 function compass(dx, dz) {
   // east = +x, south = +z
@@ -560,7 +560,7 @@ function objStage() {
       if (tankTask()) return ["Out of spray: craft a spray canister (" + tankNeed() + ") or ask Tess", null];
       if (planeAway()) return ["The plane is not on the runway: ask Tess at the workshop", -83, -40];
       if (!FLYING)
-        return ["Board the plane on the runway behind the workshop and spray every known place", PLANE.x, PLANE.z];
+        return ["Board the plane on the runway behind the workshop and spray every known place", (PARKED || PLANE).x, (PARKED || PLANE).z];
       const nt = sprayNext(),
         nd = nt ? Math.hypot(nt.x - pl.position.x, nt.z - pl.position.z) : 0;
       return [

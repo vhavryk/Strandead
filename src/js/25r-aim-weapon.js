@@ -16,6 +16,9 @@ function aimHas(w) {
   const r = rec.find((q) => q.id == id);
   return !!r && armHave(r.c);
 }
+// how far beside the crosshair a bullet still hits at the distance al (shoot() too). The pistol is wider: it fires 3 times a second and by
+// itself it hardly ever caught a running enemy (the user, 19.12.2026)
+const gunRad = (c, al) => (c == "pistol" ? 1.8 + al * 0.07 : 1.1 + al * 0.05);
 // the distance to the enemy a bullet would hit now (the same corridor as in shoot()), or 0.
 // wide: also the nearest one within AUTOR in front of the hero
 function aimFoe(wide) {
@@ -31,7 +34,7 @@ function aimFoe(wide) {
       dz = f.m.position.z - pz,
       al = dx * fx + dz * fz;
     if (al < 0.3 || al > bd) continue;
-    if (Math.abs(dx * fz - dz * fx) > (1.1 + al * 0.05) * Math.max(1, f.m.scale.x) && !(wide && al < AUTOR && al > AIMW.CONE * Math.hypot(dx, dz))) continue;
+    if (Math.abs(dx * fz - dz * fx) > gunRad(GUN.cur, al) * Math.max(1, f.m.scale.x) && !(wide && al < AUTOR && al > AIMW.CONE * Math.hypot(dx, dz))) continue;
     if (aimWall(px, pz, f.m.position.x, f.m.position.z)) {
       AFIRE.wall = T;
       continue; // (one further away may be in the open)
@@ -71,7 +74,7 @@ function aimBest(d) {
   } else {
     if (aimRifle()) return "rifle";
     if (aimHas("shotgun")) return d <= 45 ? "shotgun" : aimHas("rifle") ? "rifle" : null; // (null: out of reach yet)
-    if (aimHas("pistol")) return d <= 35 ? "pistol" : null;
+    if (aimHas("pistol")) return d <= AFIRE.R.pistol ? "pistol" : null;
   }
   if (d > 20) return null;
   if (gear.saw && (SAWT > 0 || inv.fuel > 0)) return "saw";
@@ -131,7 +134,7 @@ function aimUpd(dt) {
 // ---- auto fire (Settings -> Auto fire): the gun in hand fires by itself while the crosshair is on an enemy ----
 // as far as the gun reaches (the distances of shoot()), never with a person in the line of fire, under the cloak or in a room
 let AUTOF = true;
-const AFIRE = { R: { shotgun: 45, pistol: 35, rifle: 70 }, WAIT: 0.15, s: 0, t: 0, n: 0, wall: -9, why: "", at: 0 };
+const AFIRE = { R: { shotgun: 45, pistol: 45, rifle: 70 }, WAIT: 0.15, s: 0, t: 0, n: 0, wall: -9, why: "", at: 0 };
 function setAutoF(v, sync) {
   AUTOF = v;
   setSave();
@@ -155,17 +158,38 @@ function autoFireOk() {
   if (d > R0) return no("out of reach");
   return aimMan(c, d) ? no("a person in the line of fire") : true;
 }
+// the axe in hand chops by itself whatever it reaches: an enemy, a tree, a stone, a crystal (the user, 19.12.2026; the same switch in
+// Settings). The reach and the angle are those of meleeDmg() (01)
+function autoAxe() {
+  if (!TOOLX.axe.visible || swing > 0.04 || DRIVE || FLYING || INSIDE || dlgOpen || DYING || REC || cloakOn()) return;
+  const fx = -Math.sin(yaw),
+    fz = -Math.cos(yaw),
+    at = (x, z) => {
+      const dx = x - pl.position.x,
+        dz = z - pl.position.z,
+        d = Math.hypot(dx, dz);
+      return d < 4.6 && (d < 1.5 || (dx * fx + dz * fz) / d > 0.5);
+    };
+  if (!foes.some((f) => !f.dead && f.m.visible && at(f.m.position.x, f.m.position.z)) && !nodes.some((n) => n.t <= 0 && n.hp > 0 && n.m.visible && at(n.x, n.z))) {
+    AFIRE.t = 0.05;
+    return;
+  }
+  cd = 0.45;
+  swing = 1;
+  AXP = true; // the chop lands later (01)
+}
 function autoFire(dt) {
   const F = AFIRE;
   F.t -= dt;
   if (!AUTOF || cd > 0 || F.t > 0) return;
+  if (GUN.cur == "melee") return autoAxe();
   if (!autoFireOk()) {
     F.s = 0;
     F.t = 0.05;
     return;
   }
   if (!F.s) F.s = T; // the crosshair must stay on it a moment; a better gun on its way is waited for
-  if (T - F.s < F.WAIT || AIMW.w) return;
+  if (T - F.s < (GUN.cur == "pistol" ? 0.06 : F.WAIT) || AIMW.w) return;
   if (AIMW.hold <= 0) {
     const w = aimBest(aimFoe()); // (a better gun is about to be taken: no shotgun shot at an enemy far away)
     if (w && w != GUN.cur) return;

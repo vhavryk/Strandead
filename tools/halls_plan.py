@@ -87,12 +87,15 @@ h.wall('N', 'shower', 12.6); h.wall('N', 'showerRound', 9.5); h.wall('E', 'basin
 h.put('coat', 7.2, -8.9); h.wall('N', 'benchCushion', 5.5)
 
 # ---- workshop: the machines stay; Tess's office in the corner by the door, a drawing table, stores ----
-h = Hall('workshopin', 14, 9, 'E', {'spots': {'tess': (-3, 0, 1.4), 'harvester': (4.5, -2.5, 1.2), 'cloak': (4.5, 2, 1.2), 'saw': (8.5, -5.4, .9)},
+h = Hall('workshopin', 14, 9, 'E', {'spots': {'tess': (-3, 0, 1.4), 'harvester': (4.5, -2.5, 1.2), 'cloak': (4.5, 2, 1.2), 'saw': (9.9, -5.4, .9)},
  'fixed': [(x + s, -6, 1.2) for x in (-9.9, -5.5, -1.1, 3.3) for s in (-1.1, 1.1)] + [(-3.3, -3.4, 1.3), (1.1, -3.4, 1.3), (-11, 7.2, 1.7), (-8, 7.2, 1.7), (-5, 7.2, 1.7), (-1.5, 7.2, 1.7), (-12.4, -1.8, 1.3), (-12.4, 2.2, 1.3), (12.6, -6.4, 1.1)]}); H.append(h)
 h.exits()
 h.wall('W', 'poster', -2.2, 3.6); h.wall('S', 'poster', -6.5, 4)
-h.put('otable', 8.3, -7.5); h.put('otable', 10.8, -7.5); h.wall('N', 'corkboard', 9.4, 2.4); h.put('ladder', 6, -8, 0)
-h.put('pencils', 11.6, -7.5, 0, top('otable')); h.put('desklamp', 10.2, -7.6, 0, top('otable')); h.put('can', 11, -7.3, 0, top('otable'))
+# the bench of the saw: 7.5 x 1.9 m, the saw in the middle of it (SAWP in 16)
+for x in (7.4, 9.9, 12.4):
+    for z in (-8.2, -7.24): h.put('otable', x, z)
+h.wall('N', 'corkboard', 9.9, 2.4); h.put('ladder', 5, -8, 0)
+h.put('pencils', 12.9, -7.5, 0, top('otable')); h.put('desklamp', 7.3, -8, 0, top('otable')); h.put('can', 12.1, -7.2, 0, top('otable'))
 h.part(6.6, 3.2, 13.75, 3.2, [(7.4, 9.8)]); h.part(6.6, 3.2, 6.6, 8.75)
 h.station(12.6, 6.2, 3, 'desk2', 'pc', 'ochair', ('desklamp', 'mug')); h.wall('E', 'whiteboard', 6.2, 2.2)
 h.wall('S', 'file', 12.9); h.wall('S', 'file', 12); h.wall('S', 'beanbag', 8.6); h.wall('S', 'skate', 10.3); h.window('S', 9.4)

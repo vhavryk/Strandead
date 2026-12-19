@@ -143,6 +143,6 @@ function hallMachines(g) {
   ].forEach(([n, x]) => FA(n, x, 7.2, Math.PI, 2.2, 1.7));
   FA("hopper-square", -12.4, -1.8, 0, 2.2, 1.3);
   FA("hopper-round", -12.4, 2.2, 0, 2.2, 1.3);
-  FA("piston-round", 12.6, -6.4, 0, 2.2, 1.1);
-  FA("lever-double", 10, -7.6, 0, 1.4, 0, 1.28);
+  FA("piston-round", 12.5, -4.4, 0, 2.2, 1.1);
+  FA("lever-double", 12, -8, 0, 1.4, 0, 1.28);
 }

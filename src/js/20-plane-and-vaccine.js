@@ -830,7 +830,7 @@ function flightUpd(dt) {
   if (PLANE.g && PLANE.g.visible) PLANE.g.visible = false;
   setTx($("exv"), FLY.home ? "User" : "Home");
   if (!FLY.home) {
-    const rp = roadNear(m.position.x, m.position.z),
+    const rp = landSpot(m.position.x, m.position.z, FLY.h),
       on = !!rp && FLY.alt <= 60,
       b = $("land");
     if (on !== FLY.cl) {
@@ -863,8 +863,11 @@ function flightUpd(dt) {
     }
     FLY.sp = false;
     if (FLY.tgt) {
-      FLY.alt = Math.max(1.5, Math.min(FLY.alt, dist * 0.12 + 1.5));
-      if (dist < 250 && FLY.alt > 8) FLY.alt -= dt * 8;
+      if (FLY.tgt.st) FLY.alt = Math.max(0.7, Math.min(FLY.alt, Math.max(dist * 0.12, FLY.alt - dt * 16))); // down onto the runway, without a jump
+      else {
+        FLY.alt = Math.max(1.5, Math.min(FLY.alt, dist * 0.12 + 1.5));
+        if (dist < 250 && FLY.alt > 8) FLY.alt -= dt * 8;
+      }
     } else if (FLY.apr) {
       // touches down 20 m into the runway and rolls to the plane's stand
       const al = 0.7 + Math.max(0, N0 + 20 - m.position.z) * 0.13;
@@ -1273,9 +1276,17 @@ function roadNear(x, z) {
     }
   return bd < 30 ? b : null;
 }
+// where Land puts the plane down: on the runway when it is under or just ahead of the plane (the user, 19.12.2026: by hand one could
+// land on roads only), 120 m ahead along it in the direction of the flight, else on the road
+function landSpot(x, z, h) {
+  if (!onStrip(x, z, 50)) return roadNear(x, z);
+  const s = Math.cos(h) >= 0 ? 1 : -1,
+    e = STRIP.l / 2 - 12;
+  return { x: STRIP.x, z: Math.max(STRIP.z - e, Math.min(STRIP.z + e, z + s * 120)), yaw: s > 0 ? 0 : Math.PI, st: 1 };
+}
 function goLand() {
   if (!FLYING || FLY.home) return;
-  const r = roadNear(FLY.m.position.x, FLY.m.position.z);
+  const r = landSpot(FLY.m.position.x, FLY.m.position.z, FLY.h);
   if (!r) return;
   FLY.tgt = r;
   FLY.home = true;
@@ -1283,6 +1294,7 @@ function goLand() {
 }
 function landRoad() {
   const T = FLY.tgt;
+  if (T.st && Math.hypot(T.x - PLANE.x, T.z - PLANE.z) < 30) return landFlight(); // by its stand
   FLY.tgt = null;
   FLY.home = false;
   scene.remove(FLY.m);
@@ -1295,7 +1307,7 @@ function landRoad() {
   pm.rotation.y = T.yaw;
   scene.add(pm);
   PARKED = { m: pm, x: T.x, z: T.z, yaw: T.yaw };
-  pl.position.set(T.x + Math.cos(T.yaw) * 7, 0, T.z - Math.sin(T.yaw) * 7);
+  outOf(T.x, T.z, T.yaw, 6.5);
   yaw = 0;
   $("land").style.display = "none";
   FLY.cl = false;
@@ -1335,7 +1347,7 @@ function landFlight() {
   if (PLANE.g) PLANE.g.visible = true;
   $("land").style.display = "none";
   FLY.cl = false;
-  pl.position.set(PLANE.x + 8, 0, PLANE.z + 6);
+  outOf(PLANE.x, PLANE.z, PLANE.h, 6.5);
   yaw = 0;
   say("Landed");
   ui();
@@ -1356,7 +1368,7 @@ function endFlight() {
   Q.s = 7;
   WAR.left = 1000;
   warBoost();
-  pl.position.set(PLANE.x + 8, 0, PLANE.z + 6);
+  outOf(PLANE.x, PLANE.z, PLANE.h, 6.5);
   yaw = 0;
   SURV.forEach((s) => {
     s.m.visible = false;

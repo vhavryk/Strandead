@@ -328,7 +328,7 @@ const STG = { s: null, wall: 0, e: null };
     "padding:10px 22px 12px;border-radius:16px;background:rgba(20,16,40,.82);border:2px solid #ffcf5a;text-align:center;" +
     "font-family:system-ui,sans-serif;color:#fff;box-shadow:0 6px 18px rgba(0,0,0,.35);display:none;box-sizing:border-box;width:max-content;max-width:min(760px,86vw)}" +
     "#tcb b{display:block;font-weight:900;font-size:var(--th);line-height:1.2;letter-spacing:2px;color:#ffcf5a}" +
-    "#tcb i{display:block;font-style:normal;font-weight:600;font-size:var(--tb);line-height:1.3;margin-top:4px;text-wrap:balance}" +
+    "#tcb i{display:block;font-style:normal;font-weight:600;font-size:calc(var(--tb) + 2px);line-height:1.3;margin-top:4px;text-wrap:balance}" +
     "#tcb.on{display:block;animation:tcb 2.6s ease-out forwards}" +
     "@keyframes tcb{0%{opacity:0;translate:0 -24px;scale:.9}10%{opacity:1;translate:0 0;scale:1.05}16%{scale:1}82%{opacity:1}100%{opacity:0;translate:0 -10px}}";
   document.head.appendChild(st);

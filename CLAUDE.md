@@ -12,7 +12,7 @@ concatenated in file-name order by `tools/build.py` into the single file `index.
 - Never use the `low-detail-building-*` models (Kenney City Kit Commercial); the towers are `com-tower-e` = building-skyscraper-e.
 - Text has two sizes only: headings `var(--th)` (Small 20 px, Large 26) and plain text `var(--tb)` (14 / 19), set by Settings → Text size (`body.dbig`, src/index.template.html). New UI text uses these variables, never px. Exceptions: the STRANDEAD logo, YOU DIED, icons, the Craft tab `#craft` (names 14 / 20, the rest 11 / 16), the number under a picture on a button (17 / 23 % of the button, pictures 46 %, 34 % with a ring and a number: all goes with the size of the button), the text of dialogues `#dt` = `calc(var(--tb) + 2px)` (16 / 21).
 - Interior halls are `INTH` = 8 m high (03z-interior-look).
-- Places of the stick and the buttons on a wide screen are taken from the user's picture of CoD Mobile (% of the screen, style in 09-interiors-furniture and #stick in the template), but Hit always stands 120 px over the row of Heal; the game is always played horizontally (user, 18.12.2026): do not work on or test the tall screen.
+- Places of the stick and the buttons on a wide screen are taken from the user's picture of CoD Mobile (% of the screen, style in 09-interiors-furniture and #stick in the template), but Hit always stands 120 px over the row of Heal (less only where it would touch Debug) and the buttons of the row are at least 12 px apart; the game is always played horizontally (user, 18.12.2026): do not work on or test the tall screen.
 - No invisible walls: a collision must fit what is seen. Things hidden while driving (benches, tables, fences) have `o.sm = 1`, a car passes them.
 
 ## Build, test, publish

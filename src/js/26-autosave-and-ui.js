@@ -568,9 +568,22 @@ function cwFit() {
 addEventListener("resize", () => {
   if ($("cw") && $("cw").style.display == "flex") cwFit();
 });
+// the buttons of the game open the menu when the finger comes down; lifting it made a click on whatever of the menu lay under it (a recipe
+// was crafted at once). So a click counts in the menu only after a touch that began in the menu
+var CWG = false;
+addEventListener("pointerdown", (e) => e.target.closest && e.target.closest("#cw") && (CWG = false), true);
+addEventListener(
+  "click",
+  (e) => {
+    if (!CWG || !e.isTrusted || !e.detail || !e.target.closest || !e.target.closest("#cw")) return;
+    e.stopPropagation();
+    e.preventDefault();
+  },
+  true,
+);
 function cwOpen(t) {
   if (MENUON || DYING) return;
-  MENUON = true;
+  MENUON = CWG = true;
   $("cw").style.display = "flex";
   cwTab(t || "t");
   cwFit();

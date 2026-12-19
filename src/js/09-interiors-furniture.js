@@ -411,8 +411,8 @@ document.body.appendChild(hdb);
     "@media (min-aspect-ratio:1/1){#run{left:max(10px,calc(10.4vw - var(--d)/2))!important;bottom:calc(max(10px,calc(18.1vh - var(--d)/2)) + var(--d) + 12px)!important}}" +
     "@media (min-aspect-ratio:1/1){#bt{display:contents}#bt button{--s:clamp(50px,7.3vw,110px);--x:77.25vw;--y:88vh;position:fixed!important;width:var(--s)!important;height:var(--s)!important;" +
     "left:min(calc(var(--x) - var(--s)/2),calc(100vw - var(--s) - 6px))!important;top:min(calc(var(--y) - var(--s)/2),calc(100vh - var(--s) - 6px))!important;z-index:5}" +
-    // Hit (Talk, Take, Spray...) always 30 px over the row of Heal, from edge to edge (the user, 19.12.2026)
-    "#bt #hit{--x:88.15vw;top:calc(min(88vh - var(--s)/2,100vh - var(--s) - 6px) - 30px - var(--s))!important;width:var(--s)!important;height:var(--s)!important;font-size:var(--tb)!important}#bt #hit.sp b,#bt #hit.sp i{font-size:var(--tb);letter-spacing:-.02em}" +
+    // Hit (Talk, Take, Spray...) always 90 px over the row of Heal, from edge to edge (the user, 19.12.2026)
+    "#bt #hit{--x:88.15vw;top:calc(min(88vh - var(--s)/2,100vh - var(--s) - 6px) - 90px - var(--s))!important;width:var(--s)!important;height:var(--s)!important;font-size:var(--tb)!important}#bt #hit.sp b,#bt #hit.sp i{font-size:var(--tb);letter-spacing:-.02em}" +
     "#bt #med{--x:69.25vw}#bt #land,#bt #hd{--x:85.25vw}}";
   document.head.appendChild(st);
   const bt = document.createElement("div");

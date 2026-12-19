@@ -799,7 +799,7 @@ const RDESC = {
       "A refill of spray for the plane. When the spray runs out in flight, the plane takes one canister from your supplies.",
     ],
     energy: ["\u{26A1}", "Drink it to run twice as fast as walking for 90 seconds. Press the button again to pause, the seconds left are kept."],
-    medkit: ["\u{1FA79}", "Stops bleeding or restores 20% of your health. You can carry one at a time."],
+    medkit: ["\u{1FA79}", "Stops bleeding or restores 20% of your health. You can carry 3, the rest drop next to you."],
     fuel: [
       "\u26FD",
       "Fuel for the chainsaw: 60 s of running time. While it runs it fells every tree you run into and cuts enemies right in front of you. Press Use again to pause.",

@@ -28,7 +28,7 @@ const mnSvg = (k) => '<svg viewBox="0 0 24 24">' + MNI[k] + "</svg>";
     ".mi .tg{position:static;transform:none;flex:none;width:44px;height:42px;border:0;color:#c8cbd2;opacity:1}.mi .tg.on{color:#2a1b45}.mi .tg svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2.2}" +
     ".md{flex:none;opacity:.6;background:none;border:0!important;text-align:left;padding:8px 12px;min-height:40px;font:600 var(--tb) system-ui,sans-serif;color:#c8cbd2}.mo{opacity:.5;padding:0 12px;font:500 var(--tb)/1.5 system-ui,sans-serif}" +
     "#cw .dr{margin:0;color:inherit;font-size:1em}#cw .stp{margin:0;padding:2px 4px}" +
-    ".ms{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-content:start}.ms .row{background:#ffffff12;border-radius:13px;padding:10px 14px;margin:0;min-height:58px;box-sizing:border-box}.ms .seg button:not(.on){border-color:transparent!important;background:#ffffff14!important}.ms .mb{font-size:var(--tb)!important;border-color:transparent;background:#ffffff14;width:100%}";
+    ".ms .row{flex:none;flex-direction:row;align-items:center;justify-content:space-between;gap:14px;background:#ffffff12;border-radius:13px;padding:8px 8px 8px 14px;margin:0;min-height:58px;box-sizing:border-box}.ms .row>.seg,.ms .row>input{flex:0 0 52%;width:52%;box-sizing:border-box;margin:0}.ms .mb,.ms>div{flex:none}.ms .seg button:not(.on){border-color:transparent!important;background:#ffffff14!important}.ms .mb{font-size:var(--tb)!important;border-color:transparent;background:#ffffff14;width:100%}";
   document.head.appendChild(st);
   for (const b of document.querySelectorAll(".tabs button[data-t]")) b.innerHTML = mnSvg(b.dataset.t) + "<span>" + b.textContent + "</span>";
   $("cw-x").innerHTML = mnSvg("x");

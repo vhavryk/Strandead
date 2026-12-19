@@ -1441,9 +1441,12 @@ rec.forEach((r) => {
       return;
     }
     if (r.id == "medkit") {
-      dropMed();
-      MEDCR++;
-      say("Medkit crafted. It dropped in front of you");
+      // straight into the pack, 3 at most; what does not fit lies next to the hero
+      if (MED < 3) MED++;
+      else {
+        dropMed();
+        MEDCR++;
+      }
       ui();
       return;
     }
@@ -1486,7 +1489,6 @@ rec.forEach((r) => {
         shield: "Shield: +5 hits (up to 20)",
         bomb: "+1 Bomb",
         cloak: "+1 Invisibility cloak",
-        medkit: "Medkit (dropped in front of you)",
         pistol: "Pistol crafted",
         shotgun: "Shotgun crafted",
         rifle: "Rifle crafted",
@@ -1494,6 +1496,7 @@ rec.forEach((r) => {
       };
     b.onclick = () => {
       if (b.disabled) return;
+      const m0 = MED;
       h0();
       b.classList.remove("cf");
       void b.offsetWidth;
@@ -1504,7 +1507,7 @@ rec.forEach((r) => {
       for (const o of document.querySelectorAll(".cft")) o.remove();
       const t = document.createElement("div");
       t.className = "cft";
-      t.textContent = CL[r.id] || "+ " + r.n;
+      t.textContent = (r.id == "medkit" && (MED > m0 ? "+1 Medkit (" + MED + " of 3)" : "You carry 3 medkits: this one is next to you")) || CL[r.id] || "+ " + r.n;
       t.style.top = MENUON ? "50%" : "30%";
       document.body.appendChild(t);
       setTimeout(() => t.remove(), 1500);

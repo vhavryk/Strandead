@@ -397,6 +397,8 @@ function foeHurt(f, dt) {
   f._hw = f.hp;
   if (f.hr > 0 && (f.hr -= dt) <= 0) bossPlay(f, "walk");
 }
+// the clips of running play 1.5 times slower than before (the user, 19.12.2026); the speed over the ground is the same
+const RUNTS = (sp) => Math.max(0.6, Math.min(1.2, sp / 7.5));
 // an ordinary alien runs when it chases, walks when it strolls, stands when it stands (sp: its speed, m/s); a crawler's
 // leap and the first hit play their own clips. The limits lie apart, so that it does not change its gait back and forth
 function foeAnim(f, sp, dt) {
@@ -407,11 +409,11 @@ function foeAnim(f, sp, dt) {
   if (f.type == "brute") {
     // too heavy to run: it always walks, with quicker steps when it goes faster
     if (n == "sprint") n = "walk";
-    if (c == "walk") a.timeScale = Math.max(0.8, Math.min(2, sp / 2));
+    if (c == "walk") a.timeScale = Math.max(0.8, Math.min(1.33, sp / 3));
   } else if (c == "walk") a.timeScale = Math.max(0.8, Math.min(1.6, sp / 1.3)); // (the steps keep up with the speed)
-  if (c == "sprint") a.timeScale = Math.max(0.9, Math.min(1.8, sp / 5)); // (all the time: it starts slowly and speeds up)
+  if (c == "sprint") a.timeScale = RUNTS(sp); // (all the time: it starts slowly and speeds up)
   if (c == n) return;
-  bossPlay(f, n, 0, n == "sprint" ? Math.max(0.9, Math.min(1.8, sp / 5)) : 1);
+  bossPlay(f, n, 0, n == "sprint" ? RUNTS(sp) : 1);
 }
 function bossAnimUpd(f, dt) {
   if (!f.mx || f.dead) return;
@@ -453,7 +455,7 @@ function bossAnimUpd(f, dt) {
   const nm = sp < 0.4 ? "idle" : d > 14 && sp > 3 ? "sprint" : "walk";
   if (f._bname !== nm) {
     f._bname = nm;
-    bossPlay(f, nm, 0, 0.6);
+    bossPlay(f, nm, 0, nm == "sprint" ? 0.4 : 0.6);
   }
 }
 function bossTick(f, dt) {

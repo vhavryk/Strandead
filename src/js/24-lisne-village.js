@@ -433,9 +433,10 @@ function storyUpd(dt) {
         const shipC = Q.s == 12 && gear.bomb && Math.hypot(pl.position.x - 4000, pl.position.z + 40) < 42;
         if (L == "Fire") sx = " x" + (shipC ? gear.bomb : inv.rkt || 0);
         else if (L == "Plant") sx = " x" + (gear.bomb || 0);
-        else if (L == "Use" && GUN.cur == "magnet") sx = " x" + (inv.magc || 0);
-        else if (L == "Use" && GUN.cur == "harv" && !(HVT > 0)) sx = " x" + (inv.batt || 0);
-        else if (L == "Use" && GUN.cur == "saw" && !(SAWT > 0)) sx = " x" + (inv.fuel || 0);
+        // a tool that stands still always has its number: the spare ones and the started one (the user, 19.12.2026)
+        else if (L == "Use" && GUN.cur == "magnet") sx = " x" + ((inv.magc || 0) + (MAGT > 0 ? 1 : 0));
+        else if (L == "Use" && GUN.cur == "harv") sx = " x" + ((inv.batt || 0) + (HVT > 0 ? 1 : 0));
+        else if (L == "Use" && GUN.cur == "saw") sx = " x" + ((inv.fuel || 0) + (SAWT > 0 ? 1 : 0));
       }
       hbT = L + sx;
     }

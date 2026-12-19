@@ -410,8 +410,7 @@ function storyUpd(dt) {
       const er = emptyRec(),
         wl = ["Empty", "Hit", "Fire", "Use", "Mine"];
       window.HITCR = er && !DRIVE && wl.includes(L.replace(/ x\d+$/, "")) ? er : null;
-      // one press crafts one: "Craft x1" when the resources are there, "Empty" when they are not
-      if (window.HITCR) L = craftN(er) > 0 ? "Craft x1" : "Empty";
+      if (window.HITCR) L = "Empty"; // x0, a press opens the Craft tab (outMenu, 01)
     }
     if (FLYING) {
       // spray button: label + tank percent, and a ring around it that empties with the tank

@@ -33,7 +33,7 @@
   document.head.appendChild(st);
 })();
 // magazines, only shown: one = what one crafting gives (06: 12, 6, 30). The ring = rounds in the magazine, the number = magazines left
-// besides it. Shots empty the magazine, then the next one goes in by itself; rounds picked up go to the spare ones.
+// with it (x0 = no rounds at all). Shots empty the magazine, then the next one goes in by itself; rounds picked up go to the spare ones.
 // Rockets have no ring (the user, 19.12.2026), only their number
 const AMMOF = {
     pistol: [12, () => GUN.ammo],
@@ -52,7 +52,7 @@ function gmagUpd() {
     g.n = n;
   }
 }
-const magLeft = (c) => Math.ceil((GMAG[c].n - GMAG[c].m) / AMMOF[c][0]);
+const magLeft = (c) => Math.ceil((GMAG[c].n - GMAG[c].m) / AMMOF[c][0]) + (GMAG[c].m > 0 ? 1 : 0); // with the one in the weapon: x0 = no rounds at all
 // p: 0..100 or null = no ring. Written only when a whole percent changes
 function btnRing(b, p) {
   if (!b) return;
@@ -65,8 +65,7 @@ function btnRing(b, p) {
 const BWORD = { Hit: "hit", Fire: "hit", Run: "run", Stop: "stop", Spray: "spray", Land: "land", Heal: "heal", Exit: "exit", Home: "home", User: "user", Drive: "car", Board: "plane", Hide: "hide", Swap: "swap", Mine: "bomb", Plant: "bomb", Take: "take", Talk: "talk", Break: "break" },
   BHIT = { melee: "axe", pistol: "bullet", shotgun: "bullet", rifle: "bullet" }, // Hit by the weapon in hand
   BTOOL = { saw: "tree", magnet: "gem", harv: "diamond" },
-  // Craft / Empty = it has run out: the picture of the thing itself with x0 (the user, 19.12.2026). A press crafts one, without the
-  // resources it opens the Craft tab (craftNow, 01)
+  // Empty = it has run out: the picture of the thing itself with x0 (the user, 19.12.2026). A press opens the Craft tab (outMenu, 01)
   BOUT = { ...BHIT, ...BTOOL, rocket: "rocket", mine: "bomb" };
 function btnIco(b) {
   if (!b) return;

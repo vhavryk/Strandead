@@ -2404,13 +2404,9 @@ const SELFT = [
   ["Did I leave the stove on?", "Pretty sure the whole world is on fire anyway."],
   ["What would a hero say right now?", "Probably something cooler. I will stick with: Hmm."],
 ];
-// the recipe for what the weapon in hand (or the plane's sprayer) has run out of, if it is unlocked
+// the recipe for what the weapon in hand (or the plane's sprayer) has run out of
 function emptyRec() {
-  const U = window.UNL || {},
-    ok = (id) => {
-      const r = rec.find((q) => q.id == id);
-      return r && !r.hid && (!r.lock || U[id]) ? id : null;
-    };
+  const ok = (id) => id;
   if (FLYING) return sprayEmpty() ? ok("canister") : null;
   const c = GUN.cur;
   if (c == "magnet" && !(MAGT > 0) && !(inv.magc > 0)) return ok("magcharge");
@@ -2423,23 +2419,39 @@ function emptyRec() {
   if (c == "rifle" && GUN.rifle && !(GUN.rammo > 0)) return ok("rammo");
   return null;
 }
-// how many of that recipe the resources in hand are enough for
-function craftN(id) {
-  const r = rec.find((q) => q.id == id);
-  if (!r) return 0;
-  return Math.max(0, Math.min(...Object.keys(r.c).map((k) => Math.floor((inv[k] || 0) / r.c[k]))));
-}
-function craftNow(id) {
+// x0 on a button (a weapon, a tool, the sprayer, Heal, Run): a press always opens the Craft tab (the user, 19.12.2026). What has run out
+// is crafted there with one press: then the tab closes and the thing starts at once
+var OUTW = null;
+function outMenu(id) {
   cd = 0.3;
-  sfx("craft");
-  const i = rec.findIndex((q) => q.id == id),
-    b = $("craft").children[i];
-  if (b && !b.disabled) b.click();
-  else {
-    say("Not enough resources for: " + rec[i].n);
-    cwOpen("c");
-  }
+  if (MENUON || DYING) return;
+  cwOpen("c");
+  OUTW = id; // cwClose() forgets it
+  const b = $("craft").children[rec.findIndex((q) => q.id == id)];
+  if (b && b.scrollIntoView) b.scrollIntoView({ block: "center" });
 }
+$("craft").addEventListener(
+  "click",
+  (e) => {
+    const id = OUTW,
+      b = id && $("craft").children[rec.findIndex((q) => q.id == id)];
+    if (!b || b.disabled || !b.contains(e.target)) return;
+    e.stopPropagation();
+    e.preventDefault();
+    cwClose();
+    sfx("craft");
+    if (id == "medkit" || id == "energy") {
+      if (autoMake(id)) id == "medkit" ? useMed() : useDrink();
+      return;
+    }
+    b.onclick();
+    if (id == "canister") FLYING && sprayOn(true);
+    else if (id == "fuel") sawHit();
+    else if (id == "batt") harvHit();
+    else if (id == "magcharge") useMagnet();
+  },
+  true,
+);
 // whoever the hero can talk to now: [kind, person], or null. Beside a person the button is always Talk, whatever is in hand or
 // parked near; only a thing to take that lies right at the hero's feet, nearer than the person, comes first
 function talkTo() {
@@ -2467,14 +2479,7 @@ function hit() {
     return;
   }
   if (window.HITCR) {
-    craftNow(window.HITCR);
-    // crafted: the tool or the sprayer starts at once, without a second press (the user, 19.12.2026)
-    if (!MENUON && !emptyRec()) {
-      if (FLYING) sprayOn(true);
-      else if (GUN.cur == "saw") sawHit();
-      else if (GUN.cur == "harv") harvHit();
-      else if (GUN.cur == "magnet") useMagnet();
-    }
+    outMenu(window.HITCR);
     return;
   }
   if (FLYING) {
@@ -12295,13 +12300,8 @@ function autoMake(id) {
   return true;
 }
 function useMed() {
-  if (MED < 1 && autoMake("medkit")) say("Medkit crafted automatically");
   if (MED < 1) {
-    // like the other things that have run out: without the resources the Craft tab opens
-    if ((window.UNL || {}).medkit) {
-      say("Not enough resources for: Medkit");
-      cwOpen("c");
-    } else say("No medkit");
+    outMenu("medkit"); // x0 (01)
     return;
   }
   if (bleed) {
@@ -17943,8 +17943,7 @@ function storyUpd(dt) {
       const er = emptyRec(),
         wl = ["Empty", "Hit", "Fire", "Use", "Mine"];
       window.HITCR = er && !DRIVE && wl.includes(L.replace(/ x\d+$/, "")) ? er : null;
-      // one press crafts one: "Craft x1" when the resources are there, "Empty" when they are not
-      if (window.HITCR) L = craftN(er) > 0 ? "Craft x1" : "Empty";
+      if (window.HITCR) L = "Empty"; // x0, a press opens the Craft tab (outMenu, 01)
     }
     if (FLYING) {
       // spray button: label + tank percent, and a ring around it that empties with the tank
@@ -20799,7 +20798,7 @@ function whereTxt() {
   try {
     h = location.host || location.protocol;
   } catch (e) {}
-  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build f1370b";
+  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build da3da0";
 }
 function steerTxt() {
   const st = Math.min(1, Math.hypot(jx, jz));
@@ -22669,7 +22668,7 @@ const BICO = {
   document.head.appendChild(st);
 })();
 // magazines, only shown: one = what one crafting gives (06: 12, 6, 30). The ring = rounds in the magazine, the number = magazines left
-// besides it. Shots empty the magazine, then the next one goes in by itself; rounds picked up go to the spare ones.
+// with it (x0 = no rounds at all). Shots empty the magazine, then the next one goes in by itself; rounds picked up go to the spare ones.
 // Rockets have no ring (the user, 19.12.2026), only their number
 const AMMOF = {
     pistol: [12, () => GUN.ammo],
@@ -22688,7 +22687,7 @@ function gmagUpd() {
     g.n = n;
   }
 }
-const magLeft = (c) => Math.ceil((GMAG[c].n - GMAG[c].m) / AMMOF[c][0]);
+const magLeft = (c) => Math.ceil((GMAG[c].n - GMAG[c].m) / AMMOF[c][0]) + (GMAG[c].m > 0 ? 1 : 0); // with the one in the weapon: x0 = no rounds at all
 // p: 0..100 or null = no ring. Written only when a whole percent changes
 function btnRing(b, p) {
   if (!b) return;
@@ -22701,8 +22700,7 @@ function btnRing(b, p) {
 const BWORD = { Hit: "hit", Fire: "hit", Run: "run", Stop: "stop", Spray: "spray", Land: "land", Heal: "heal", Exit: "exit", Home: "home", User: "user", Drive: "car", Board: "plane", Hide: "hide", Swap: "swap", Mine: "bomb", Plant: "bomb", Take: "take", Talk: "talk", Break: "break" },
   BHIT = { melee: "axe", pistol: "bullet", shotgun: "bullet", rifle: "bullet" }, // Hit by the weapon in hand
   BTOOL = { saw: "tree", magnet: "gem", harv: "diamond" },
-  // Craft / Empty = it has run out: the picture of the thing itself with x0 (the user, 19.12.2026). A press crafts one, without the
-  // resources it opens the Craft tab (craftNow, 01)
+  // Empty = it has run out: the picture of the thing itself with x0 (the user, 19.12.2026). A press opens the Craft tab (outMenu, 01)
   BOUT = { ...BHIT, ...BTOOL, rocket: "rocket", mine: "bomb" };
 function btnIco(b) {
   if (!b) return;
@@ -23361,6 +23359,7 @@ function craftHome() {
   return c;
 }
 function cwClose() {
+  OUTW = null;
   craftHome();
   $("cw").style.display = "none";
   MENUON = false;
@@ -24105,8 +24104,10 @@ function useDrink() {
     ui();
     return;
   }
-  if (!(inv.drink > 0)) autoMake("energy");
-  if (!(inv.drink > 0)) return;
+  if (!(inv.drink > 0)) {
+    outMenu("energy"); // x0 (01)
+    return;
+  }
   inv.drink--;
   EN = 90;
   say("Energy drink! You run twice as fast for 90 s");
@@ -24131,8 +24132,8 @@ function runBtn() {
   const n = inv.drink || 0,
     on = EN > 0,
     left = inv.enp || 0,
-    show = (n > 0 || on || left > 0 || canMake("energy")) && !DRIVE && !FLYING,
-    t = on ? "Stop" : left > 0 ? "Run" : "Run\nx" + n;
+    show = (n > 0 || on || left > 0 || (window.UNL || {}).energy) && !DRIVE && !FLYING,
+    t = on ? "Stop" : "Run\nx" + (n + (left > 0 ? 1 : 0)); // the started one counts, as with the tools
   if (RUNB._s !== show) {
     RUNB._s = show;
     RUNB.style.display = show ? "flex" : "none";

@@ -583,6 +583,7 @@ function craftHome() {
   return c;
 }
 function cwClose() {
+  OUTW = null;
   craftHome();
   $("cw").style.display = "none";
   MENUON = false;
@@ -1327,8 +1328,10 @@ function useDrink() {
     ui();
     return;
   }
-  if (!(inv.drink > 0)) autoMake("energy");
-  if (!(inv.drink > 0)) return;
+  if (!(inv.drink > 0)) {
+    outMenu("energy"); // x0 (01)
+    return;
+  }
   inv.drink--;
   EN = 90;
   say("Energy drink! You run twice as fast for 90 s");
@@ -1353,8 +1356,8 @@ function runBtn() {
   const n = inv.drink || 0,
     on = EN > 0,
     left = inv.enp || 0,
-    show = (n > 0 || on || left > 0 || canMake("energy")) && !DRIVE && !FLYING,
-    t = on ? "Stop" : left > 0 ? "Run" : "Run\nx" + n;
+    show = (n > 0 || on || left > 0 || (window.UNL || {}).energy) && !DRIVE && !FLYING,
+    t = on ? "Stop" : "Run\nx" + (n + (left > 0 ? 1 : 0)); // the started one counts, as with the tools
   if (RUNB._s !== show) {
     RUNB._s = show;
     RUNB.style.display = show ? "flex" : "none";

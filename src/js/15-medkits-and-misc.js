@@ -974,13 +974,8 @@ function autoMake(id) {
   return true;
 }
 function useMed() {
-  if (MED < 1 && autoMake("medkit")) say("Medkit crafted automatically");
   if (MED < 1) {
-    // like the other things that have run out: without the resources the Craft tab opens
-    if ((window.UNL || {}).medkit) {
-      say("Not enough resources for: Medkit");
-      cwOpen("c");
-    } else say("No medkit");
+    outMenu("medkit"); // x0 (01)
     return;
   }
   if (bleed) {

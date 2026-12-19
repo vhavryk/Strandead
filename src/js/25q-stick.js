@@ -10,7 +10,6 @@ const STKG = { s: null, c: null, a: null, b: null, r: null, n: 0, dom: 0 };
 }
 function stickInit() {
   STKG.s = new THREE.Scene();
-  STKG.q = new THREE.PlaneGeometry(1, 1); // the numbers of the damage (25a)
   STKG.c = new THREE.OrthographicCamera(0, 1, 0, 1, -1, 1);
   const g = new THREE.CircleGeometry(1, 48),
     mk = (c, o) => {

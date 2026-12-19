@@ -1,38 +1,86 @@
-// ---- hit feedback: damage numbers over enemies, camera shake and phone vibration ----
+// ---- hit feedback: damage over enemies, camera shake and phone vibration ----
 const JUICE = {
-  POP_MAX: 16, // damage numbers on screen at once
+  POP_MAX: 16, // damage words on screen at once
   POP_LIFE: 0.8, // s
   SHAKE_HURT: 0.035, // camera shake when you take damage (+0.008 per point, up to 0.07)
   SHAKE_KILL: 0.018, // a short kick when an enemy dies
   VIB_HURT: 35, // ms
   VIB_KILL: 15, // ms
 };
-// the numbers fly out of the enemy to the sides and up. Drawn in WebGL with the stick (25q): as elements of the page every hit changed
-// the page under the finger (jerks). One picture for each text, made once
+// the damage flies out of the enemy to the sides and up as a word of random alien letters (ALPH, 25a0): damage 1 = one letter, 3 = three
+// letters, at most 10 (the user, 19.12.2026). Drawn in WebGL with the stick (25q): as elements of the page every hit changed the page
+// under the finger (jerks). All the letters are in one picture made once (white with a dark rim, coloured by the material); a word is
+// one mesh, a hit only moves its corners
 const POPS = [],
-  POPTX = {};
+  POPG = { MAX: 10, GAP: 3, W: 420, K: 0.62, CW: 96, CH: 64, N: 10, tx: null }; // letters, px between them, the widest word, size, a cell of the picture, cells in a row
 let POPA = 0;
 const _pv = new THREE.Vector3();
-function popTex(t, kill) {
-  const k = t + (kill ? "k" : "");
-  if (POPTX[k]) return POPTX[k];
-  const c = document.createElement("canvas");
-  c.width = 128;
-  c.height = 64;
-  const x = c.getContext("2d");
-  x.font = "800 46px system-ui,sans-serif";
-  x.textAlign = "center";
-  x.textBaseline = "middle";
+function popTex() {
+  if (POPG.tx) return POPG.tx;
+  const c = document.createElement("canvas"),
+    x = c.getContext("2d");
+  c.width = 1024;
+  c.height = 256;
   x.lineJoin = "round";
-  x.lineWidth = 9;
-  x.strokeStyle = "rgba(0,0,0,.85)";
-  x.strokeText(t, 64, 34);
-  x.fillStyle = kill ? "#ff5a4a" : "#ffe066";
-  x.fillText(t, 64, 34);
+  ALPH.forEach(([w, d], i) => {
+    const p = new Path2D(d),
+      k = POPG.K;
+    x.setTransform(k, 0, 0, k, (i % POPG.N) * POPG.CW + (POPG.CW - w * k) / 2, Math.floor(i / POPG.N) * POPG.CH + POPG.CH / 2);
+    x.lineWidth = 7 / k;
+    x.strokeStyle = "#000";
+    x.stroke(p);
+    x.lineWidth = 1.5 / k; // (the thin lines of the letters a little bolder)
+    x.strokeStyle = x.fillStyle = "#fff";
+    x.stroke(p);
+    x.fill(p);
+  });
   const tx = new THREE.CanvasTexture(c);
   tx.generateMipmaps = false;
   tx.minFilter = THREE.LinearFilter;
-  return (POPTX[k] = tx);
+  return (POPG.tx = tx);
+}
+function popMesh() {
+  const g = new THREE.BufferGeometry(),
+    n = POPG.MAX,
+    ix = [];
+  g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(n * 12), 3));
+  g.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(n * 8), 2));
+  for (let i = 0; i < n; i++) ix.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4 + 2, i * 4 + 1, i * 4 + 3);
+  g.setIndex(ix);
+  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: popTex(), transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide }));
+  m.renderOrder = 3;
+  m.frustumCulled = false;
+  return m;
+}
+// n random letters side by side, the middle of the word at 0, 0 (y goes down on this screen)
+function popWord(m, n) {
+  const G = POPG,
+    P = m.geometry.attributes.position,
+    U = m.geometry.attributes.uv,
+    l = [];
+  let W = -G.GAP;
+  for (let i = 0; i < n; i++) {
+    const c = (Math.random() * ALPH.length) | 0;
+    l.push(c);
+    W += ALPH[c][0] * G.K + G.GAP;
+  }
+  const s = Math.min(1, G.W / W); // a long word is smaller
+  let x = (-W / 2) * s;
+  l.forEach((c, i) => {
+    const w = ALPH[c][0] * G.K,
+      mx = x + (w / 2) * s,
+      u = ((c % G.N) * G.CW) / 1024,
+      v = 1 - (Math.floor(c / G.N) * G.CH) / 256;
+    for (let q = 0; q < 4; q++) {
+      const r = q & 1,
+        b = q >> 1;
+      P.setXYZ(i * 4 + q, mx + (r - 0.5) * G.CW * s, (b - 0.5) * G.CH * s, 0);
+      U.setXY(i * 4 + q, u + (r * G.CW) / 1024, v - (b * G.CH) / 256);
+    }
+    x += (w + G.GAP) * s;
+  });
+  P.needsUpdate = U.needsUpdate = true;
+  m.geometry.setDrawRange(0, n * 6);
 }
 function dmgPop(f, d, kill) {
   if (!(d > 0) || !f || !f.m || !STKG.s) return;
@@ -43,8 +91,7 @@ function dmgPop(f, d, kill) {
   let e = POPS.find((q) => q.t <= 0);
   if (!e) {
     if (POPS.length < JUICE.POP_MAX) {
-      e = { m: new THREE.Mesh(STKG.q, new THREE.MeshBasicMaterial({ map: popTex("1"), transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide })) };
-      e.m.renderOrder = 3;
+      e = { m: popMesh() };
       STKG.s.add(e.m);
       POPS.push(e);
     } else e = POPS.reduce((a, b) => (a.t < b.t ? a : b)); // the oldest one
@@ -63,7 +110,8 @@ function dmgPop(f, d, kill) {
   const pd = Math.max(1, Math.hypot(p.x - cam.position.x, p.z - cam.position.z));
   e.r = Math.min(innerHeight * 0.32, (1.1 * k * innerHeight) / (2 * pd * Math.tan((cam.fov * Math.PI) / 360))) + 110;
   e.kill = kill;
-  e.m.material.map = popTex("" + (Math.abs(d - Math.round(d)) < 0.05 ? Math.round(d) : d.toFixed(1)), kill);
+  e.m.material.color.set(kill ? 0xff5a4a : 0xffe066);
+  popWord(e.m, Math.max(1, Math.min(POPG.MAX, Math.round(d))));
 }
 // once a frame from stickDraw()
 function popsUpd() {
@@ -79,7 +127,7 @@ function popsUpd() {
     const o = 1 - Math.pow(1 - u, 1.3), // nearly even: a burst flies as a chain and does not pile up at the end
       s = ((DBIG ? 26 : 20) / 46) * (e.kill ? 1.35 : 1) * (u < 0.12 ? 1.6 - u * 5 : 1);
     e.m.position.set((_pv.x * 0.5 + 0.5) * innerWidth + Math.cos(e.a) * e.r * o, (0.5 - _pv.y * 0.5) * innerHeight + Math.sin(e.a) * e.r * o + 8 * u * u, 0);
-    e.m.scale.set(128 * s, -64 * s, 1);
+    e.m.scale.set(s, s, 1);
     e.m.material.opacity = u < 0.55 ? 1 : (1 - u) / 0.45;
   }
 }

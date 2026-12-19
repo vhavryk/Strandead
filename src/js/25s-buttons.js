@@ -62,19 +62,23 @@ function btnRing(b, p) {
   if (b._p !== p) b.style.setProperty("--p", (b._p = p));
 }
 // which picture a word has; Use = the tool in hand
-const BWORD = { Hit: "hit", Fire: "hit", Run: "run", Stop: "stop", Spray: "spray", Land: "land", Heal: "heal", Exit: "exit", Home: "home", User: "user", Drive: "car", Board: "plane", Hide: "hide", Swap: "swap", Mine: "bomb", Plant: "bomb", Craft: "craft", Empty: "craft", Take: "take", Talk: "talk", Break: "break" },
+const BWORD = { Hit: "hit", Fire: "hit", Run: "run", Stop: "stop", Spray: "spray", Land: "land", Heal: "heal", Exit: "exit", Home: "home", User: "user", Drive: "car", Board: "plane", Hide: "hide", Swap: "swap", Mine: "bomb", Plant: "bomb", Take: "take", Talk: "talk", Break: "break" },
   BHIT = { melee: "axe", pistol: "bullet", shotgun: "bullet", rifle: "bullet" }, // Hit by the weapon in hand
-  BTOOL = { saw: "tree", magnet: "gem", harv: "diamond" };
+  BTOOL = { saw: "tree", magnet: "gem", harv: "diamond" },
+  // Craft / Empty = it has run out: the picture of the thing itself with x0 (the user, 19.12.2026). A press crafts one, without the
+  // resources it opens the Craft tab (craftNow, 01)
+  BOUT = { ...BHIT, ...BTOOL, rocket: "rocket", mine: "bomb" };
 function btnIco(b) {
   if (!b) return;
   const t = b.textContent,
     g = t == "Hit" && GMAG[GUN.cur] ? "x" + magLeft(GUN.cur) : "", // magazines left
-    k = t + GUN.cur + g;
+    out = /^(Craft|Empty)/.test(t),
+    k = t + GUN.cur + g + (out && FLYING ? "f" : "");
   if (b._it === k) return;
   b._it = k;
   const m = /^(Hit|Fire|Run|Stop|Spray|Land|Heal|Exit|Home|User|Use|Drive|Board|Hide|Swap|Mine|Plant|Craft|Empty|Take|Talk|Break)\s*(x\d+)?/.exec(t),
-    i = !m ? "" : m[1] == "Use" ? BTOOL[GUN.cur] || "" : m[1] == "Fire" ? (GUN.cur == "rocket" ? "rocket" : "bomb") : (m[1] == "Hit" && BHIT[GUN.cur]) || BWORD[m[1]],
-    n = g || (m && m[2] && !/^(Hit|Craft)/.test(t) ? m[2] : "");
+    i = !m ? "" : out ? (FLYING ? "spray" : BOUT[GUN.cur] || "") : m[1] == "Use" ? BTOOL[GUN.cur] || "" : m[1] == "Fire" ? (GUN.cur == "rocket" ? "rocket" : "bomb") : (m[1] == "Hit" && BHIT[GUN.cur]) || BWORD[m[1]],
+    n = out ? "x0" : g || (m && m[2] && !/^Hit/.test(t) ? m[2] : "");
   if (b._i !== i) {
     b._i = i;
     if (i) {
@@ -108,7 +112,7 @@ function btnRings() {
       p = c == "saw" ? SAWT / 0.6 : c == "magnet" ? MAGT / 0.9 : harvLabel().startsWith("Drill") ? HV.p * 100 : HVT / 0.45;
     else if (h.classList.contains("mo") && MINES.length) p = mineLeft() / 0.6;
     // weapons: rounds left in the magazine (0 = a dark ring); not while the button says Talk, Open...
-    else if (AMMOF[c] && /^(Hit|Fire|Empty)/.test(h.textContent)) {
+    else if (AMMOF[c] && /^(Hit|Fire|Empty|Craft)/.test(h.textContent)) {
       btnRing(h, ((GMAG[c] ? GMAG[c].m : AMMOF[c][1]()) / AMMOF[c][0]) * 100);
       p = -1;
     }

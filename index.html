@@ -8534,7 +8534,8 @@ document.body.appendChild(hdb);
     "@media (min-aspect-ratio:1/1){#run{left:max(10px,calc(10.4vw - var(--d)/2))!important;bottom:calc(max(10px,calc(18.1vh - var(--d)/2)) + var(--d) + 12px)!important}}" +
     "@media (min-aspect-ratio:1/1){#bt{display:contents}#bt button{--s:clamp(50px,7.3vw,110px);--x:77.25vw;--y:88vh;position:fixed!important;width:var(--s)!important;height:var(--s)!important;" +
     "left:min(calc(var(--x) - var(--s)/2),calc(100vw - var(--s) - 6px))!important;top:min(calc(var(--y) - var(--s)/2),calc(100vh - var(--s) - 6px))!important;z-index:5}" +
-    "#bt #hit{--x:88.15vw;--y:58.5vh;width:var(--s)!important;height:var(--s)!important;font-size:var(--tb)!important}#bt #hit.sp b,#bt #hit.sp i{font-size:var(--tb);letter-spacing:-.02em}" +
+    // Hit (Talk, Take, Spray...) always 30 px over the row of Heal, from edge to edge (the user, 19.12.2026)
+    "#bt #hit{--x:88.15vw;top:calc(min(88vh - var(--s)/2,100vh - var(--s) - 6px) - 30px - var(--s))!important;width:var(--s)!important;height:var(--s)!important;font-size:var(--tb)!important}#bt #hit.sp b,#bt #hit.sp i{font-size:var(--tb);letter-spacing:-.02em}" +
     "#bt #med{--x:69.25vw}#bt #land,#bt #hd{--x:85.25vw}}";
   document.head.appendChild(st);
   const bt = document.createElement("div");
@@ -19605,7 +19606,7 @@ function popsUpd() {
     e.m.visible = e.t > 0 && _pv.z < 1;
     if (!e.m.visible) continue;
     const o = 1 - Math.pow(1 - u, 1.3), // nearly even: a burst flies as a chain and does not pile up at the end
-      s = ((DBIG ? 13 : 10) / 46) * (e.kill ? 1.35 : 1) * (u < 0.12 ? 1.6 - u * 5 : 1);
+      s = ((DBIG ? 19.5 : 15) / 46) * (e.kill ? 1.35 : 1) * (u < 0.12 ? 1.6 - u * 5 : 1);
     e.m.position.set((_pv.x * 0.5 + 0.5) * innerWidth + Math.cos(e.a) * e.r * o, (0.5 - _pv.y * 0.5) * innerHeight + Math.sin(e.a) * e.r * o + 8 * u * u, 0);
     e.m.scale.set(s, s, 1);
     e.m.material.opacity = u < 0.55 ? 1 : (1 - u) / 0.45;
@@ -20875,7 +20876,7 @@ function whereTxt() {
   try {
     h = location.host || location.protocol;
   } catch (e) {}
-  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build aa528c";
+  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build ebf2c3";
 }
 function steerTxt() {
   const st = Math.min(1, Math.hypot(jx, jz));

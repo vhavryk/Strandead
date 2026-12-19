@@ -750,7 +750,7 @@ function tgB(id) {
 (function () {
   const st = document.createElement("style");
   st.textContent =
-    ".tk{position:relative;padding-right:62px!important}.tg{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:46px;height:40px;border-radius:10px;border:2px solid #ffcf5a55;background:#ffffff10;font-size:20px;line-height:1;opacity:.75;text-decoration:none}" +
+    ".tk{position:relative;padding-right:62px!important}.tg{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:46px;height:40px;border-radius:10px;border:2px solid #ffcf5a55;background:#ffffff10;font-size:20px;line-height:1;padding:0!important;margin:0!important;display:flex;align-items:center;justify-content:center;opacity:.75;text-decoration:none}" +
     ".tg.on{background:#ffcf5a;border-color:#ffcf5a;opacity:1}.tk.d .tg{display:none}" +
     "#hdir{display:flex;align-items:center;gap:6px}#hdir img{display:block;flex:0 0 auto}#hdir i{font-style:normal;min-width:3.1em;white-space:nowrap;font-variant-numeric:tabular-nums}" +
     "#hmode{align-items:center;gap:5px;font:700 var(--tb)/34px system-ui,sans-serif;white-space:nowrap;text-shadow:0 1px 3px #000c}#hmode svg,#hmode img{display:block}#hmode i{font-style:normal}#hmode i.spd{margin-left:8px;opacity:.85;min-width:84px}";

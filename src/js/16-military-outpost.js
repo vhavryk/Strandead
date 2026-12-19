@@ -777,7 +777,7 @@ function rhUpd(dt) {
 }
 // ---- chainsaw: appears on Tess's workbench once she is vaccinated. Running through a tree fells it;
 // while it runs on fuel it cuts every enemy right in front of you ----
-const SAWP = [-71.5, -117.2]; // the workbench in the workshop hall (world x/z; the hall is at y = UG)
+const SAWP = [-71.7, -117.5]; // the workbench in the workshop hall (world x/z; the hall is at y = UG)
 let SAWO = null;
 function sawPrep() {
   // the chainsaw lying on the workbench (shown only while it is there to take)
@@ -790,13 +790,16 @@ function sawPrep() {
     if (kmodels["lp-saw"]) {
       o = G();
       const c = sawModel(1.2);
-      c.position.set(0.35, -0.15, 0.6);
       o.add(c);
       o._m = 1;
     } else o = sawProc();
-    o.position.set(SAWP[0] - g.position.x - 0.35, 1.25, SAWP[1] - g.position.z - 0.6);
-    o.rotation.y = 0.4;
-    const bm = A(o, Cy(0.7, 0.7, 3, 12), 0xff9a30, 0.35, 1.2, 0.6, 0xc05a10);
+    // it lies along the table (2.5 x 0.96 m, its top at 1.29 m): the middle of the saw over the middle of the table, its lowest point on the top
+    o.rotation.y = 1.45;
+    o.updateMatrixWorld(true);
+    const b = new THREE.Box3().setFromObject(o),
+      m = o.worldToLocal(b.getCenter(new THREE.Vector3()));
+    o.position.set(SAWP[0] - g.position.x - (b.min.x + b.max.x) / 2, 1.3 - b.min.y, SAWP[1] - g.position.z - (b.min.z + b.max.z) / 2);
+    const bm = A(o, Cy(0.7, 0.7, 3, 12), 0xff9a30, m.x, b.min.y + 1.5, m.z, 0xc05a10);
     bm.material.transparent = true;
     bm.material.opacity = 0.22;
     beamify(bm);

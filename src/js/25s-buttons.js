@@ -6,9 +6,9 @@
   st.textContent =
     R + "," + T + "{background:rgba(18,10,34,.6)!important;color:#c8cbd2!important;border:2px solid transparent!important;text-shadow:0 0 3px #000,0 1px 3px #000!important;box-shadow:none!important}" +
     "#bt button{opacity:1!important}" +
-    // no light rims on the buttons and the panels (the user, 19.12.2026)
+    // no light rims on the buttons and the panels, only the windows (menu, recipe) have one (the user, 19.12.2026)
     // the panel with the health: the colours of the buttons. Only the heart has a colour (the user, 19.12.2026)
-    "#hud{background:rgba(18,10,34,.6)!important;box-shadow:none!important}.card{border-color:transparent!important}#hud #hpn,#hdir,#hmode{color:#c8cbd2}" +
+    "#hud{background:rgba(18,10,34,.6)!important;box-shadow:none!important}#hud #hpn,#hdir,#hmode{color:#c8cbd2}" +
     R.replace(/(button|run)/g, "$1:active") + "," + T.replace(/(button|fsb)/g, "$1:active") + "{background:rgba(255,255,255,.4)!important}" +
     "#top>button svg,#fsb svg{filter:drop-shadow(0 0 1.5px #000)}" +
     // pictures instead of words (the user, 18.12.2026): data-i = which one, data-n = the number under it. The word stays in the

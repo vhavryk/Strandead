@@ -35,8 +35,7 @@ function popTex() {
     x.fill(p);
   });
   const tx = new THREE.CanvasTexture(c);
-  tx.generateMipmaps = false;
-  tx.minFilter = THREE.LinearFilter;
+  tx.minFilter = THREE.LinearMipmapLinearFilter; // the letters are drawn 2-4 times smaller than in the picture
   return (POPG.tx = tx);
 }
 function popMesh() {
@@ -125,7 +124,7 @@ function popsUpd() {
     e.m.visible = e.t > 0 && _pv.z < 1;
     if (!e.m.visible) continue;
     const o = 1 - Math.pow(1 - u, 1.3), // nearly even: a burst flies as a chain and does not pile up at the end
-      s = ((DBIG ? 26 : 20) / 46) * (e.kill ? 1.35 : 1) * (u < 0.12 ? 1.6 - u * 5 : 1);
+      s = ((DBIG ? 13 : 10) / 46) * (e.kill ? 1.35 : 1) * (u < 0.12 ? 1.6 - u * 5 : 1);
     e.m.position.set((_pv.x * 0.5 + 0.5) * innerWidth + Math.cos(e.a) * e.r * o, (0.5 - _pv.y * 0.5) * innerHeight + Math.sin(e.a) * e.r * o + 8 * u * u, 0);
     e.m.scale.set(s, s, 1);
     e.m.material.opacity = u < 0.55 ? 1 : (1 - u) / 0.45;

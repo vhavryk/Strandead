@@ -215,7 +215,7 @@ function craftHave(id) {
   st.textContent =
     // the Craft tab has sizes of its own: names 14 / 20, the rest 11 / 16
     "#craft{--th:14px;--tb:11px;font-size:var(--tb)}body.dbig #craft{--th:20px;--tb:16px}" +
-    "#craft button{text-align:left!important;padding:10px 16px!important}" +
+    "#craft button{text-align:left!important;padding:10px 16px!important;border-color:transparent!important}" +
     "#craft button .ri{display:inline-flex;vertical-align:middle;margin-right:10px;min-width:40px;justify-content:center}" +
     "#craft button .rn{font-size:var(--th);line-height:1.2;display:inline-block;vertical-align:middle;max-width:calc(100% - 230px)}" +
     "#craft button .rn small{display:block;font-size:var(--tb);opacity:.7;font-weight:600;margin-top:2px}" +

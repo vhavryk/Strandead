@@ -17,7 +17,7 @@ canvas{display:block;touch-action:none}
 #dlg{left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 10px);transform:translateX(-50%);max-height:calc(100vh - 40px);max-height:calc(100dvh - 40px);overflow-y:auto;box-sizing:border-box;width:min(560px,calc(100vw - 2*(max(10px,12.4vw - clamp(100px,max(25vh,15.6vw),228px)/2) + clamp(100px,max(25vh,15.6vw),228px) + 10px)));display:none;z-index:5;line-height:1.4}
 @media (max-width:620px){#dlg{width:92vw;bottom:calc(env(safe-area-inset-bottom,0px) + clamp(100px,max(25vh,15.6vw),228px) + 24px)}}body.dl #bt button:not(#hit),body.dl #run{visibility:hidden}
 #dt{font-size:calc(var(--tb) + 2px)}#dlg b{color:var(--ac);font-size:var(--th)} #dlg small{display:block;opacity:.6;margin-top:4px}
-#intro,#end{position:fixed;inset:0;background:#000;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;font-size:var(--th);line-height:1.6;z-index:9;transition:opacity 2s;white-space:pre-line}
+#end{position:fixed;inset:0;background:#000;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;font-size:var(--th);line-height:1.6;z-index:9;transition:opacity 2s;white-space:pre-line}
 #end{display:none;background:#0b1a0f;z-index:10}#dot{position:fixed;left:50%;top:50%;width:26px;height:26px;margin:-13px;pointer-events:none;opacity:.95;background:linear-gradient(#fff,#fff) center/3px 100% no-repeat,linear-gradient(#fff,#fff) center/100% 3px no-repeat;filter:drop-shadow(0 0 1px #000) drop-shadow(0 0 1.5px #000) drop-shadow(0 0 2px rgba(0,0,0,.6))}
 .p{position:fixed;background:var(--ui);border-radius:14px;padding:8px 12px}
 #hud{top:calc(env(safe-area-inset-top,0px) + 10px);left:10px}
@@ -115,11 +115,6 @@ button:disabled{opacity:.4;border-color:#888}
 <button id="hit" class="p">Hit</button><button id="med" class="p">Heal</button><button id="exv" class="p">Exit</button><button id="land" class="p">Land</button>
 <div id="dot"></div>
 <div id="dlg" class="p"><b id="dn"></b><div id="dt"></div><small>Tap to continue</small></div>
-<div id="intro" style="display:none">Cryo chamber #7 has lost pressure.
-Date: unknown.
-
-You were frozen so you could one day be cured of cancer.
-But the virus built for that killed the cancer — and kept going.</div>
 <div id="end">The reactor tore the alien ship apart.
 The aliens fall one by one.
 The survivors will rebuild.
@@ -2262,6 +2257,12 @@ rec.forEach((r) => {
       tl,
     ),
   );
+  // the Debug button is there only on claude.ai (the user, 19.12.2026): the address of the page, of the pages around it or of the one before
+  const at = [];
+  try {
+    at.push(location.hostname, document.referrer, ...(location.ancestorOrigins || []));
+  } catch (e) {}
+  if (!at.some((u) => /claude/i.test(u || ""))) document.body.classList.add("nodbg");
   $("dbgb").onclick = () => {
     d.style.display = d.style.display == "flex" ? "none" : "flex";
   };
@@ -2472,6 +2473,7 @@ function talkTo() {
   return e < 1.9 && e < d ? null : w;
 }
 function hit() {
+  if (WAKE.on) return;
   // (the tap that closed a dialogue used to fire the rifle at the person in front: he died and Talk became Hit)
   HOLDF = false;
   if (dlgOpen) {
@@ -2788,7 +2790,7 @@ function loop(ts) {
   }
   let ix = jx + (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0),
     iz = jz + (keys.KeyS || keys.ArrowDown ? 1 : 0) - (keys.KeyW || keys.ArrowUp ? 1 : 0);
-  if (DRIVE || FLYING) {
+  if (DRIVE || FLYING || WAKE.on) {
     ix = 0;
     iz = 0;
   }
@@ -3341,6 +3343,8 @@ function loop(ts) {
   else {
     cam.position.set(pl.position.x, pl.position.y + 1.7 - deathSink(), pl.position.z);
     cam.rotation.set(pitch + (SHK > 0 ? (R() - 0.5) * SHK : 0), yaw + (SHK > 0 ? (R() - 0.5) * SHK : 0), deathRoll());
+    wakeUpd(dtRaw); // the beginning of a new game (25t)
+    wakeLog();
   }
   if (FLYING) {
     for (const v of VEH) if (v.g && v.g.visible) v.g.visible = false;
@@ -4398,10 +4402,6 @@ function human(col, sick) {
   }
   return o;
 }
-$("intro").onpointerdown = () => {
-  $("intro").style.opacity = 0;
-  setTimeout(() => ($("intro").style.display = "none"), 2100);
-};
 $("endb").onclick = () => ($("end").style.display = "none");
 
 // named survivors
@@ -4451,7 +4451,7 @@ function droneDone() {
   say("New task: visit the supermarket, it has a recipe for you");
 }
 function talkLines(name, lines, cb) {
-  if (Q.s < 13 && name != "Me") {
+  if (Q.s < 13 && name != "Me" && name != "Terminal") {
     const U = window.UNL;
     U.talks = (U.talks || 0) + 1;
     if ((U.t_drone == null && U.talks >= 3) || (U.t_drone == 1 && Math.random() < 0.15)) {
@@ -5277,7 +5277,7 @@ function craftHave(id) {
   st.textContent =
     // the Craft tab has sizes of its own: names 14 / 20, the rest 11 / 16
     "#craft{--th:14px;--tb:11px;font-size:var(--tb)}body.dbig #craft{--th:20px;--tb:16px}" +
-    "#craft button{text-align:left!important;padding:10px 16px!important;border-color:transparent!important}" +
+    "#craft button{text-align:left!important;padding:10px 16px!important;border-color:transparent!important;background:#ffffff12!important;border-radius:12px!important}#cw-body #craft{gap:8px}" +
     "#craft button .ri{display:inline-flex;vertical-align:middle;margin-right:10px;min-width:40px;justify-content:center}" +
     "#craft button .rn{font-size:var(--th);line-height:1.2;display:inline-block;vertical-align:middle;max-width:calc(100% - 230px)}" +
     "#craft button .rn small{display:block;font-size:var(--tb);opacity:.7;font-weight:600;margin-top:2px}" +
@@ -5521,6 +5521,7 @@ function mkPad(g, x, z) {
 }
 function buildCryoIn(g) {
   hall(g, "cryoin", 12, 8, 1);
+  wakeTerm(g); // (25t)
   A(g, Bx(0.3, 1.2, 6), 0x2a6fd1, 12.4, 5.2, 0, 0x1a4a9a);
   solidDoor(g, "x", 12, "cryoin");
   for (const z of [-2.4, -1.2, 0, 1.2, 2.4]) ob(g, 12, z, 0.9, "cryoin");
@@ -8535,7 +8536,7 @@ document.body.appendChild(hdb);
     "@media (min-aspect-ratio:1/1){#bt{display:contents}#bt button{--s:clamp(50px,7.3vw,110px);--x:77.25vw;--y:88vh;position:fixed!important;width:var(--s)!important;height:var(--s)!important;" +
     "left:min(calc(var(--x) - var(--s)/2),calc(100vw - var(--s) - 6px))!important;top:min(calc(var(--y) - var(--s)/2),calc(100vh - var(--s) - 6px))!important;z-index:5}" +
     // Hit (Talk, Take, Spray...) always 120 px over the row of Heal, from edge to edge (the user, 19.12.2026); on a very low screen less, so as not to touch Debug
-    "#bt #hit{--x:88.15vw;top:max(env(safe-area-inset-top,0px) + 124px,min(88vh - var(--s)/2,100vh - var(--s) - 6px) - 120px - var(--s))!important;width:var(--s)!important;height:var(--s)!important;font-size:var(--tb)!important}#bt #hit.sp b,#bt #hit.sp i{font-size:var(--tb);letter-spacing:-.02em}" +
+    "body.nodbg{--dbt:68px}body.nodbg #dbgb,body.nodbg #dbg{display:none!important}#bt #hit{--x:88.15vw;top:max(env(safe-area-inset-top,0px) + var(--dbt,124px),min(88vh - var(--s)/2,100vh - var(--s) - 6px) - 120px - var(--s))!important;width:var(--s)!important;height:var(--s)!important;font-size:var(--tb)!important}#bt #hit.sp b,#bt #hit.sp i{font-size:var(--tb);letter-spacing:-.02em}" +
     // the row: at least 12 px between the buttons on every screen (on a small phone they ran into each other)
     "#bt button{--st:max(8vw,var(--s) + 12px)}#bt #med{--x:calc(77.25vw - var(--st))}#bt #land,#bt #hd{--x:calc(77.25vw + var(--st))}}";
   document.head.appendChild(st);
@@ -20877,7 +20878,7 @@ function whereTxt() {
   try {
     h = location.host || location.protocol;
   } catch (e) {}
-  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build c27439";
+  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build 69f942";
 }
 function steerTxt() {
   const st = Math.min(1, Math.hypot(jx, jz));
@@ -22482,6 +22483,7 @@ function stickDom(on) {
   kn.style.transform = on ? `translate(${SPT0.kx}px,${SPT0.ky}px)` : "";
 }
 function stickDraw() {
+  if (WAKE.on) return; // (25t)
   if (STKG.dom || JT.hud) return;
   if (!STKG.s) stickInit();
   if (!STKG.r || ++STKG.n > 60) {
@@ -22717,10 +22719,11 @@ const BICO = {
     R = "#bt button,#run",
     T = "#top>button,#fsb";
   st.textContent =
-    R + "," + T + "{background:rgba(18,10,34,.6)!important;color:#c8cbd2!important;border:2px solid rgba(200,203,210,.85)!important;text-shadow:0 0 3px #000,0 1px 3px #000!important;box-shadow:0 0 0 1px rgba(0,0,0,.22)!important}" +
+    R + "," + T + "{background:rgba(18,10,34,.6)!important;color:#c8cbd2!important;border:2px solid transparent!important;text-shadow:0 0 3px #000,0 1px 3px #000!important;box-shadow:none!important}" +
     "#bt button{opacity:1!important}" +
-    // the panel with the health: the colours and the rim of the buttons. Only the heart has a colour (the user, 19.12.2026)
-    "#hud{background:rgba(18,10,34,.6)!important;box-shadow:inset 0 0 0 2px rgba(200,203,210,.85),0 0 0 1px rgba(0,0,0,.22)!important}#hud #hpn,#hdir,#hmode{color:#c8cbd2}" +
+    // no light rims on the buttons and the panels (the user, 19.12.2026)
+    // the panel with the health: the colours of the buttons. Only the heart has a colour (the user, 19.12.2026)
+    "#hud{background:rgba(18,10,34,.6)!important;box-shadow:none!important}.card{border-color:transparent!important}#hud #hpn,#hdir,#hmode{color:#c8cbd2}" +
     R.replace(/(button|run)/g, "$1:active") + "," + T.replace(/(button|fsb)/g, "$1:active") + "{background:rgba(255,255,255,.4)!important}" +
     "#top>button svg,#fsb svg{filter:drop-shadow(0 0 1.5px #000)}" +
     // pictures instead of words (the user, 18.12.2026): data-i = which one, data-n = the number under it. The word stays in the
@@ -22734,14 +22737,11 @@ const BICO = {
     "#bt button:not(.pg):is([data-i=bullet],[data-i=rocket],[data-i=hide],[data-i=bomb])[data-n]::after{background-size:36% 36%;background-position:50% 27%}" +
     ":is(#bt button,#run)[data-i=stop]::after{background-size:36% 36%}" +
     "#bt button[data-i=car]::after,#bt button[data-i=plane]::after{background-size:54% auto}" +
-    // the ring: --p = percent left. A band of its own around a smaller dark circle, with a see-through gap between them, like the
-    // yellow spray button had until 17.12 (the user, 19.12.2026, for all the buttons with a ring)
-    "#bt button.pg,#run.pg{--in:rgba(18,10,34,.6);border-color:transparent!important;box-shadow:none!important;background:radial-gradient(closest-side,var(--in) 78%,transparent 79.5%)!important}" +
-    "#bt button.pg:active,#run.pg:active{--in:rgba(255,255,255,.4)}" +
-    // the circle inside is 78 % of the button: a picture with a number is smaller and both stand nearer to the middle
+    // the ring: --p = percent left. A band inside the dark circle, which goes 8 % of its radius beyond it (the user, 19.12.2026)
+    // inside the ring there is 80 % of the button: a picture with a number is smaller and both stand nearer to the middle
     ":is(#bt button,#run).pg[data-i][data-n]::after{background-size:34% 34%;background-position:50% 29%;padding-bottom:16%}" +
-    ".pg::before{content:'';position:absolute;inset:-2px;border-radius:50%;pointer-events:none;background:conic-gradient(#c8cbd2 calc(var(--p,100)*1%),rgba(20,16,40,.45) 0);" +
-    "-webkit-mask:radial-gradient(closest-side,transparent 85%,#000 86.5%);mask:radial-gradient(closest-side,transparent 85%,#000 86.5%)}" +
+    ".pg::before{content:'';position:absolute;inset:-2px;border-radius:50%;pointer-events:none;background:conic-gradient(#c8cbd2 calc(var(--p,100)*1%),rgba(200,203,210,.16) 0);" +
+    "-webkit-mask:var(--rm);mask:var(--rm);--rm:radial-gradient(closest-side,transparent 80%,#000 81.5%,#000 91%,transparent 92.5%)}" +
     "@media (max-aspect-ratio:1/1){#bt button.pg{position:relative!important}}";
   document.head.appendChild(st);
 })();
@@ -22850,6 +22850,173 @@ function lowEdge(on) {
       return d;
     });
   for (const d of LEDGE.e) d.style.display = on ? "block" : "none";
+}
+
+// ---- a new game begins in capsule 7 of the cryo centre (the user chose it on 19.12.2026 instead of text on a black screen) ----
+// 12 s: darkness and a heart, two blinks, the frosted glass with the capsule's report and a red alarm light, the glass goes up in steam,
+// the camera comes out to the place where the hero stands. Any tap after 1 s skips it. The room is the real one; the eyelids, the frost
+// and the steam lie over the picture. The clock is its own and takes at most 0.1 s a frame, so a slow first frame skips nothing.
+// The rest of the story is on the terminal by the door (wakeTerm, wakeLog)
+const WAKE = { on: false, t: 0, END: 12.4, beat: 0, alarm: 0, hiss: 0, term: null };
+SFX.alarm = (t) => {
+  audTone(t, 0.32, 620, 0, "triangle", 0.1);
+  audTone(t + 0.36, 0.32, 470, 0, "triangle", 0.1);
+};
+SFX.hiss = (t) => {
+  audNoise(t, 1.5, 5200, 0.6, "highpass", 0.3, 1800);
+  audTone(t, 0.9, 90, 48, "sine", 0.25);
+};
+{
+  const st = document.createElement("style");
+  st.textContent =
+    "#wake{position:fixed;inset:0;z-index:9;overflow:hidden;touch-action:none;transition:opacity .5s}#wake>div{position:absolute;inset:0}" +
+    "#wake canvas{position:absolute;inset:0;width:100%;height:100%}#wake .red{background:radial-gradient(ellipse at 50% 20%,rgba(255,40,30,.55),rgba(160,0,10,.28) 60%,rgba(60,0,10,.4));opacity:0}" +
+    "#wake .steam{background:radial-gradient(ellipse at 50% 85%,#fff 10%,rgba(235,245,255,.85) 45%,rgba(220,235,255,.35));opacity:0}" +
+    "#wake .scr{position:absolute;left:50%;top:20%;transform:translateX(-50%);width:min(440px,70vw);white-space:pre;font:700 var(--tb)/1.7 ui-monospace,Menlo,Consolas,monospace;color:#bff4ff;text-shadow:0 0 8px #37c8ff,0 0 2px #04202c}" +
+    "#wake .scr b{display:block;font-size:var(--th);line-height:1.5;color:#ff9a8a;text-shadow:0 0 10px #ff2a1a,0 0 2px #300}#wake .scr b.ok{color:#9dffc4;text-shadow:0 0 10px #18d070,0 0 2px #032}" +
+    "#wake .lid{left:-12%!important;right:-12%!important;height:62%;background:#000;bottom:auto!important}#wake .lid.u{top:0!important;border-radius:0 0 50% 50%/0 0 26% 26%}#wake .lid.d{top:auto!important;bottom:0!important;border-radius:50% 50% 0 0/26% 26% 0 0}" +
+    "#wake .skip{inset:auto 0 14px!important;text-align:center;font:600 var(--tb) system-ui,sans-serif;color:#c8cbd2;opacity:.6}" +
+    "body.wake :is(#hud,#top,#fsb,#bt,#bt button,#run,#stick,#dot,#msg,.tag){visibility:hidden!important}";
+  document.head.appendChild(st);
+}
+function wakeFrost() {
+  const c = document.createElement("canvas"),
+    x = c.getContext("2d"),
+    W = (c.width = 768),
+    H = (c.height = 432);
+  x.fillStyle = "rgba(206,230,248,.62)";
+  x.fillRect(0, 0, W, H);
+  // needles of ice, thicker to the edges
+  x.lineCap = "round";
+  for (let i = 0; i < 420; i++) {
+    const a = Math.random() * 6.283,
+      r = 0.62 + Math.random() * 0.5,
+      px = W / 2 + (Math.cos(a) * r * W) / 2,
+      py = H / 2 + (Math.sin(a) * r * H) / 2,
+      l = 16 + Math.random() * 54,
+      b = a + Math.PI + (Math.random() - 0.5) * 1.1;
+    x.strokeStyle = "rgba(255,255,255," + (0.15 + Math.random() * 0.4).toFixed(2) + ")";
+    x.lineWidth = 0.8 + Math.random() * 2;
+    x.beginPath();
+    x.moveTo(px, py);
+    x.lineTo(px + Math.cos(b) * l, py + Math.sin(b) * l);
+    for (let k = 1; k < 4; k++)
+      for (const s of [-1, 1]) {
+        const q = (l * k) / 4,
+          m = l * 0.22;
+        x.moveTo(px + Math.cos(b) * q, py + Math.sin(b) * q);
+        x.lineTo(px + Math.cos(b) * q + Math.cos(b + s) * m, py + Math.sin(b) * q + Math.sin(b + s) * m);
+      }
+    x.stroke();
+  }
+  // the breath has melted a hole in the middle
+  x.globalCompositeOperation = "destination-out";
+  x.setTransform(W / 2, 0, 0, H / 2, W / 2, H / 2);
+  const g = x.createRadialGradient(0, 0.1, 0.1, 0, 0.1, 0.95);
+  g.addColorStop(0, "rgba(0,0,0,.72)");
+  g.addColorStop(0.55, "rgba(0,0,0,.5)");
+  g.addColorStop(1, "rgba(0,0,0,0)");
+  x.fillStyle = g;
+  x.fillRect(-1, -1, 2, 2);
+  return c;
+}
+function wakeStart() {
+  const e = document.createElement("div");
+  e.id = "wake";
+  e.innerHTML =
+    '<div class="red"></div><div class="gl"><div class="scr"></div></div><div class="steam"></div><div class="lid u"></div><div class="lid d"></div><div class="skip">Tap to skip</div>';
+  const q = (s) => e.querySelector(s);
+  q(".gl").prepend(wakeFrost());
+  Object.assign(WAKE, { on: true, t: 0, beat: 0.3, alarm: 3.9, hiss: 0, e, red: q(".red"), gl: q(".gl"), ice: q("canvas"), scr: q(".scr"), steam: q(".steam"), u: q(".u"), d: q(".d"), txt: "" });
+  e.addEventListener("pointerdown", (v) => {
+    v.preventDefault();
+    if (WAKE.t > 1) wakeEnd();
+  });
+  document.body.appendChild(e);
+  document.body.classList.add("wake");
+}
+function wakeEnd() {
+  if (!WAKE.on) return;
+  WAKE.on = false;
+  document.body.classList.remove("wake");
+  const e = WAKE.e;
+  e.style.opacity = 0;
+  e.style.pointerEvents = "none";
+  setTimeout(() => e.remove(), 600);
+}
+// after the camera of the frame has been set (01)
+function wakeUpd(dt) {
+  if (!WAKE.on) return;
+  const t = (WAKE.t += Math.min(0.1, dt)),
+    L = (a, b) => Math.max(0, Math.min(1, (t - a) / (b - a))),
+    S = (a, b) => ((k) => k * k * (3 - 2 * k))(L(a, b));
+  if (t >= WAKE.END) return wakeEnd();
+  if (t > WAKE.beat && t < 9) {
+    sfx("beat");
+    WAKE.beat = t + (t < 4 ? 0.95 : 0.75);
+  }
+  if (t > WAKE.alarm && t < 11.6) {
+    sfx("alarm");
+    WAKE.alarm = t + 1.4;
+  }
+  if (t > 8.8 && !WAKE.hiss) {
+    WAKE.hiss = 1;
+    sfx("hiss");
+  }
+  // the eyelids: 0 shut, 1 open
+  const o = t < 2.4 ? S(1.4, 1.9) * 0.35 - S(2, 2.3) * 0.35 : t < 3.75 ? S(2.6, 3.2) * 0.6 - S(3.4, 3.65) * 0.5 : 0.1 + S(3.75, 4.6) * 0.9;
+  WAKE.u.style.transform = "translateY(" + (-o * 101).toFixed(1) + "%)";
+  WAKE.d.style.transform = "translateY(" + (o * 101).toFixed(1) + "%)";
+  WAKE.red.style.opacity = ((0.25 + 0.75 * Math.pow(Math.max(0, Math.sin(((t - 3.9) * 6.283) / 1.4)), 1.5)) * (1 - S(10.4, 12.2)) * 0.75).toFixed(3);
+  WAKE.ice.style.opacity = (1 - 0.5 * S(5, 8.5)).toFixed(3);
+  // the report is typed on the glass
+  const n = Math.floor(Math.max(0, t - 4.5) * 26),
+    cut = (s, from) => s.slice(0, Math.max(0, n - from)),
+    tx = "CRYO CHAMBER 7<b>" + cut("PRESSURE LOST", 4) + "</b>" + cut("PATIENT: CANCER", 42) + '<b class="ok">' + cut("STATUS: CURED", 62) + "</b>" + cut("DATE: UNKNOWN", 84);
+  if (n > 0 && tx != WAKE.txt) WAKE.scr.innerHTML = WAKE.txt = tx;
+  WAKE.gl.style.transform = "translateY(" + (-S(8.9, 10.1) * 106).toFixed(1) + "%)";
+  WAKE.steam.style.opacity = (0.8 * S(8.8, 9.4) * (1 - S(9.7, 11.4))).toFixed(3);
+  // from the bunk of the capsule (its middle is 2.5 m behind the hero) out to the hero's eyes
+  const k = S(9.9, 12),
+    br = Math.sin(t * 1.7) * 0.012;
+  cam.position.set(pl.position.x, pl.position.y + 2.15 + (1.7 - 2.15) * k + br, pl.position.z - 2.75 * (1 - k));
+  cam.rotation.set(-0.1 * (1 - k), Math.PI + (S(10.3, 12.2) * Math.PI) / 2, 0.05 * Math.sin(t * 0.9) * (1 - k));
+}
+// the terminal on the wall by the door and its log: opens by itself the first time, before the hero has the axe
+function wakeTerm(g) {
+  const c = document.createElement("canvas"),
+    x = c.getContext("2d");
+  c.width = 512;
+  c.height = 320;
+  x.fillStyle = "#06141c";
+  x.fillRect(0, 0, 512, 320);
+  x.font = "700 30px ui-monospace,Menlo,Consolas,monospace";
+  [
+    ["CHAMBER LOG 7", "#7fe8ff"],
+    ["", ""],
+    ["CANCER      CURED", "#5dffa0"],
+    ["VIRUS       ACTIVE", "#ff5a4a"],
+    ["STAFF       NO REPLY", "#ffd257"],
+    ["DATE        UNKNOWN", "#ffd257"],
+  ].forEach(([s, f], i) => {
+    x.fillStyle = f || "#000";
+    x.fillText(s, 40, 64 + i * 46);
+  });
+  A(g, Bx(0.16, 1.9, 2.9), 0x33475c, 11.75, 2.5, -5.2);
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(2.7, 1.69), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c) }));
+  m.position.set(11.65, 2.5, -5.2);
+  m.rotation.y = -Math.PI / 2;
+  g.add(m);
+}
+function wakeLog() {
+  const U = window.UNL;
+  if (!U || U.t_log || gear.pipe || WAKE.on || MENUON || dlgOpen || !INSIDE || Math.abs(pl.position.x + 993) > 3 || Math.abs(pl.position.z + 70) > 8) return;
+  U.t_log = 1;
+  talkLines(
+    "Terminal",
+    ["Chamber log 7. You were frozen so you could one day be cured of cancer.", "The virus built for that killed the cancer. Then it kept going.", "Staff on duty: no reply. Date: unknown.", "To leave, step on the glowing pad by the door. There is an axe somewhere near the center."],
+    () => {},
+  );
 }
 
 // ---- autosave (localStorage) ----
@@ -23282,15 +23449,6 @@ function fadeOut(el, ms, cb) {
     if (cb) cb();
   }, ms);
 }
-function showIntro() {
-  const i = $("intro");
-  i.style.display = "flex";
-  i.style.opacity = 1;
-  setTimeout(() => {
-    i.style.opacity = 0;
-    setTimeout(() => (i.style.display = "none"), 2100);
-  }, 7000);
-}
 function startNew() {
   try {
     localStorage.removeItem(SAVEK);
@@ -23299,8 +23457,7 @@ function startNew() {
   MENUON = false;
   $("cfg").style.display = "flex";
   fadeOut($("mm"), 600);
-  showIntro();
-  say("New game. Find an axe near the cryo center");
+  wakeStart(); // the hero wakes in capsule 7 (25t)
 }
 function startCont(s) {
   SAVEHOLD = false;

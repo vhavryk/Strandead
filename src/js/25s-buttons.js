@@ -4,10 +4,11 @@
     R = "#bt button,#run",
     T = "#top>button,#fsb";
   st.textContent =
-    R + "," + T + "{background:rgba(18,10,34,.6)!important;color:#c8cbd2!important;border:2px solid rgba(200,203,210,.85)!important;text-shadow:0 0 3px #000,0 1px 3px #000!important;box-shadow:0 0 0 1px rgba(0,0,0,.22)!important}" +
+    R + "," + T + "{background:rgba(18,10,34,.6)!important;color:#c8cbd2!important;border:2px solid transparent!important;text-shadow:0 0 3px #000,0 1px 3px #000!important;box-shadow:none!important}" +
     "#bt button{opacity:1!important}" +
-    // the panel with the health: the colours and the rim of the buttons. Only the heart has a colour (the user, 19.12.2026)
-    "#hud{background:rgba(18,10,34,.6)!important;box-shadow:inset 0 0 0 2px rgba(200,203,210,.85),0 0 0 1px rgba(0,0,0,.22)!important}#hud #hpn,#hdir,#hmode{color:#c8cbd2}" +
+    // no light rims on the buttons and the panels (the user, 19.12.2026)
+    // the panel with the health: the colours of the buttons. Only the heart has a colour (the user, 19.12.2026)
+    "#hud{background:rgba(18,10,34,.6)!important;box-shadow:none!important}.card{border-color:transparent!important}#hud #hpn,#hdir,#hmode{color:#c8cbd2}" +
     R.replace(/(button|run)/g, "$1:active") + "," + T.replace(/(button|fsb)/g, "$1:active") + "{background:rgba(255,255,255,.4)!important}" +
     "#top>button svg,#fsb svg{filter:drop-shadow(0 0 1.5px #000)}" +
     // pictures instead of words (the user, 18.12.2026): data-i = which one, data-n = the number under it. The word stays in the
@@ -21,14 +22,11 @@
     "#bt button:not(.pg):is([data-i=bullet],[data-i=rocket],[data-i=hide],[data-i=bomb])[data-n]::after{background-size:36% 36%;background-position:50% 27%}" +
     ":is(#bt button,#run)[data-i=stop]::after{background-size:36% 36%}" +
     "#bt button[data-i=car]::after,#bt button[data-i=plane]::after{background-size:54% auto}" +
-    // the ring: --p = percent left. A band of its own around a smaller dark circle, with a see-through gap between them, like the
-    // yellow spray button had until 17.12 (the user, 19.12.2026, for all the buttons with a ring)
-    "#bt button.pg,#run.pg{--in:rgba(18,10,34,.6);border-color:transparent!important;box-shadow:none!important;background:radial-gradient(closest-side,var(--in) 78%,transparent 79.5%)!important}" +
-    "#bt button.pg:active,#run.pg:active{--in:rgba(255,255,255,.4)}" +
-    // the circle inside is 78 % of the button: a picture with a number is smaller and both stand nearer to the middle
+    // the ring: --p = percent left. A band inside the dark circle, which goes 8 % of its radius beyond it (the user, 19.12.2026)
+    // inside the ring there is 80 % of the button: a picture with a number is smaller and both stand nearer to the middle
     ":is(#bt button,#run).pg[data-i][data-n]::after{background-size:34% 34%;background-position:50% 29%;padding-bottom:16%}" +
-    ".pg::before{content:'';position:absolute;inset:-2px;border-radius:50%;pointer-events:none;background:conic-gradient(#c8cbd2 calc(var(--p,100)*1%),rgba(20,16,40,.45) 0);" +
-    "-webkit-mask:radial-gradient(closest-side,transparent 85%,#000 86.5%);mask:radial-gradient(closest-side,transparent 85%,#000 86.5%)}" +
+    ".pg::before{content:'';position:absolute;inset:-2px;border-radius:50%;pointer-events:none;background:conic-gradient(#c8cbd2 calc(var(--p,100)*1%),rgba(200,203,210,.16) 0);" +
+    "-webkit-mask:var(--rm);mask:var(--rm);--rm:radial-gradient(closest-side,transparent 80%,#000 81.5%,#000 91%,transparent 92.5%)}" +
     "@media (max-aspect-ratio:1/1){#bt button.pg{position:relative!important}}";
   document.head.appendChild(st);
 })();

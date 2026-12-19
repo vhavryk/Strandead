@@ -1851,6 +1851,12 @@ rec.forEach((r) => {
       tl,
     ),
   );
+  // the Debug button is there only on claude.ai (the user, 19.12.2026): the address of the page, of the pages around it or of the one before
+  const at = [];
+  try {
+    at.push(location.hostname, document.referrer, ...(location.ancestorOrigins || []));
+  } catch (e) {}
+  if (!at.some((u) => /claude/i.test(u || ""))) document.body.classList.add("nodbg");
   $("dbgb").onclick = () => {
     d.style.display = d.style.display == "flex" ? "none" : "flex";
   };
@@ -2061,6 +2067,7 @@ function talkTo() {
   return e < 1.9 && e < d ? null : w;
 }
 function hit() {
+  if (WAKE.on) return;
   // (the tap that closed a dialogue used to fire the rifle at the person in front: he died and Talk became Hit)
   HOLDF = false;
   if (dlgOpen) {
@@ -2377,7 +2384,7 @@ function loop(ts) {
   }
   let ix = jx + (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0),
     iz = jz + (keys.KeyS || keys.ArrowDown ? 1 : 0) - (keys.KeyW || keys.ArrowUp ? 1 : 0);
-  if (DRIVE || FLYING) {
+  if (DRIVE || FLYING || WAKE.on) {
     ix = 0;
     iz = 0;
   }
@@ -2930,6 +2937,8 @@ function loop(ts) {
   else {
     cam.position.set(pl.position.x, pl.position.y + 1.7 - deathSink(), pl.position.z);
     cam.rotation.set(pitch + (SHK > 0 ? (R() - 0.5) * SHK : 0), yaw + (SHK > 0 ? (R() - 0.5) * SHK : 0), deathRoll());
+    wakeUpd(dtRaw); // the beginning of a new game (25t)
+    wakeLog();
   }
   if (FLYING) {
     for (const v of VEH) if (v.g && v.g.visible) v.g.visible = false;

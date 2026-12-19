@@ -73,6 +73,7 @@ function mkPad(g, x, z) {
 }
 function buildCryoIn(g) {
   hall(g, "cryoin", 12, 8, 1);
+  wakeTerm(g); // (25t)
   A(g, Bx(0.3, 1.2, 6), 0x2a6fd1, 12.4, 5.2, 0, 0x1a4a9a);
   solidDoor(g, "x", 12, "cryoin");
   for (const z of [-2.4, -1.2, 0, 1.2, 2.4]) ob(g, 12, z, 0.9, "cryoin");

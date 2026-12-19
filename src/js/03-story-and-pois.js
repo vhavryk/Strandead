@@ -29,10 +29,6 @@ function human(col, sick) {
   }
   return o;
 }
-$("intro").onpointerdown = () => {
-  $("intro").style.opacity = 0;
-  setTimeout(() => ($("intro").style.display = "none"), 2100);
-};
 $("endb").onclick = () => ($("end").style.display = "none");
 
 // named survivors
@@ -82,7 +78,7 @@ function droneDone() {
   say("New task: visit the supermarket, it has a recipe for you");
 }
 function talkLines(name, lines, cb) {
-  if (Q.s < 13 && name != "Me") {
+  if (Q.s < 13 && name != "Me" && name != "Terminal") {
     const U = window.UNL;
     U.talks = (U.talks || 0) + 1;
     if ((U.t_drone == null && U.talks >= 3) || (U.t_drone == 1 && Math.random() < 0.15)) {

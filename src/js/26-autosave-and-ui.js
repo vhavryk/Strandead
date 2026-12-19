@@ -428,15 +428,6 @@ function fadeOut(el, ms, cb) {
     if (cb) cb();
   }, ms);
 }
-function showIntro() {
-  const i = $("intro");
-  i.style.display = "flex";
-  i.style.opacity = 1;
-  setTimeout(() => {
-    i.style.opacity = 0;
-    setTimeout(() => (i.style.display = "none"), 2100);
-  }, 7000);
-}
 function startNew() {
   try {
     localStorage.removeItem(SAVEK);
@@ -445,8 +436,7 @@ function startNew() {
   MENUON = false;
   $("cfg").style.display = "flex";
   fadeOut($("mm"), 600);
-  showIntro();
-  say("New game. Find an axe near the cryo center");
+  wakeStart(); // the hero wakes in capsule 7 (25t)
 }
 function startCont(s) {
   SAVEHOLD = false;

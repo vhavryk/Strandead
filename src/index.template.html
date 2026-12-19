@@ -17,7 +17,7 @@ canvas{display:block;touch-action:none}
 #dlg{left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 10px);transform:translateX(-50%);max-height:calc(100vh - 40px);max-height:calc(100dvh - 40px);overflow-y:auto;box-sizing:border-box;width:min(560px,calc(100vw - 2*(max(10px,12.4vw - clamp(100px,max(25vh,15.6vw),228px)/2) + clamp(100px,max(25vh,15.6vw),228px) + 10px)));display:none;z-index:5;line-height:1.4}
 @media (max-width:620px){#dlg{width:92vw;bottom:calc(env(safe-area-inset-bottom,0px) + clamp(100px,max(25vh,15.6vw),228px) + 24px)}}body.dl #bt button:not(#hit),body.dl #run{visibility:hidden}
 #dt{font-size:calc(var(--tb) + 2px)}#dlg b{color:var(--ac);font-size:var(--th)} #dlg small{display:block;opacity:.6;margin-top:4px}
-#intro,#end{position:fixed;inset:0;background:#000;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;font-size:var(--th);line-height:1.6;z-index:9;transition:opacity 2s;white-space:pre-line}
+#end{position:fixed;inset:0;background:#000;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;font-size:var(--th);line-height:1.6;z-index:9;transition:opacity 2s;white-space:pre-line}
 #end{display:none;background:#0b1a0f;z-index:10}#dot{position:fixed;left:50%;top:50%;width:26px;height:26px;margin:-13px;pointer-events:none;opacity:.95;background:linear-gradient(#fff,#fff) center/3px 100% no-repeat,linear-gradient(#fff,#fff) center/100% 3px no-repeat;filter:drop-shadow(0 0 1px #000) drop-shadow(0 0 1.5px #000) drop-shadow(0 0 2px rgba(0,0,0,.6))}
 .p{position:fixed;background:var(--ui);border-radius:14px;padding:8px 12px}
 #hud{top:calc(env(safe-area-inset-top,0px) + 10px);left:10px}
@@ -115,11 +115,6 @@ button:disabled{opacity:.4;border-color:#888}
 <button id="hit" class="p">Hit</button><button id="med" class="p">Heal</button><button id="exv" class="p">Exit</button><button id="land" class="p">Land</button>
 <div id="dot"></div>
 <div id="dlg" class="p"><b id="dn"></b><div id="dt"></div><small>Tap to continue</small></div>
-<div id="intro" style="display:none">Cryo chamber #7 has lost pressure.
-Date: unknown.
-
-You were frozen so you could one day be cured of cancer.
-But the virus built for that killed the cancer — and kept going.</div>
 <div id="end">The reactor tore the alien ship apart.
 The aliens fall one by one.
 The survivors will rebuild.

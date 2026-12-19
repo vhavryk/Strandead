@@ -29,6 +29,7 @@ function stickDom(on) {
   kn.style.transform = on ? `translate(${SPT0.kx}px,${SPT0.ky}px)` : "";
 }
 function stickDraw() {
+  if (WAKE.on) return; // (25t)
   if (STKG.dom || JT.hud) return;
   if (!STKG.s) stickInit();
   if (!STKG.r || ++STKG.n > 60) {

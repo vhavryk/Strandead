@@ -996,11 +996,39 @@ let bleed = false,
   inv_t = 0,
   won = false,
   msgT = 0;
+// what the tasks cost: the user's Google Sheet "Strandead: ресурсы", tab "Задачи" (20.12.2026); the guns are in rec.
+// The talks and the texts of the tasks take their numbers from here
+const PRC = {
+  samples: { sample: 15 },
+  vaccine: { crystal: 20, gland: 20, spore: 20, sample: 20 },
+  sprayer: { wood: 20, stone: 20, crystal: 20 },
+  harv: { wood: 30, stone: 50, crystal: 20, sample: 10 },
+  saw: { wood: 20, stone: 10, crystal: 5 },
+  bomb: { wood: 50, crystal: 50, spore: 20 },
+  cloak: { wood: 10, stone: 10, crystal: 10, gland: 10, spore: 10, sample: 10 },
+  launcher: { crystal: 100, spore: 50 },
+};
+const PRN = { wood: "wood", stone: "stone", crystal: "crystals", gland: "glands", spore: "spores", sample: "tissue" };
+const prHas = (c) => Object.keys(c).every((k) => (inv[k] || 0) >= c[k]);
+const prPay = (c) => {
+  for (const k in c) inv[k] -= c[k];
+};
+// "2/20 crystals, 0/20 glands": the menu makes rows of it (mnSplit)
+const prHave = (c) =>
+  Object.keys(c)
+    .map((k) => Math.min(inv[k] || 0, c[k]) + "/" + c[k] + " " + PRN[k])
+    .join(", ");
+// "20 crystals, 20 glands and 20 tissue samples" for the talks
+const prTxt = (c) => {
+  const l = Object.keys(c).map((k) => c[k] + " " + (k == "sample" ? "tissue samples" : c[k] == 1 && k != "wood" && k != "stone" ? k : PRN[k]));
+  return l.length > 1 ? l.slice(0, -1).join(", ") + " and " + l[l.length - 1] : l[0];
+};
+const recC = (id) => rec.find((r) => r.id == id).c;
 const rec = [
-  { id: "pistol", n: "Pistol", c: { wood: 2, stone: 4, crystal: 1 }, hid: 1 },
+  { id: "pistol", n: "Pistol", c: { wood: 10, stone: 20, crystal: 5 }, hid: 1 },
   { id: "shield", n: "Shield (+5 hits, up to 20)", c: { wood: 4, stone: 4, crystal: 1 }, lock: 1 },
-  { id: "shotgun", n: "Shotgun", c: { wood: 3, stone: 5, crystal: 2, gland: 1 }, hid: 1 },
-  { id: "rifle", n: "Assault rifle", c: { wood: 4, stone: 6, crystal: 3, spore: 1 }, hid: 1 },
+  { id: "shotgun", n: "Shotgun", c: { wood: 15, stone: 25, crystal: 10, gland: 5 }, hid: 1 },
+  { id: "rifle", n: "Assault rifle", c: { wood: 20, stone: 30, crystal: 15, spore: 5 }, hid: 1 },
   { id: "medkit", n: "Medkit", c: { crystal: 2 }, lock: 1 },
   { id: "collector", n: "Crystal collector", c: { wood: 2, stone: 4, crystal: 2 }, lock: 1 },
   { id: "magcharge", n: "Magnet charge (90 s)", c: { crystal: 3 }, lock: 1 },
@@ -2155,8 +2183,7 @@ rec.forEach((r) => {
       window.UNL.bomb = 0;
       WAR.kts = 0;
       window.UNL.batt = 1;
-      inv.crystal = Math.max(inv.crystal, 5);
-      inv.wood = Math.max(inv.wood, 4);
+      for (const k in PRC.bomb) inv[k] = Math.max(inv[k] || 0, PRC.bomb[k]);
       const bp = POIS.find((q) => q.id == "base"),
         bi = POIS.find((q) => q.id == "hqin");
       if (bp && bp.g) blkSync(bp.g);
@@ -4494,7 +4521,7 @@ const VACL = {
     "Mira sent you with a dose? Then the virus really can be beaten.",
     "…It burns a little. But the cough is gone. I feel strong again.",
     "I will make you the weapons you need. Come to me whenever you have the parts.",
-    "And look at the table on my right. A rocket launcher. When the big monster hatches, only a rocket will bring it down. It costs 100 crystals. Take it when you have them.",
+    "And look at the table on my right. A rocket launcher. When the big monster hatches, only a rocket will bring it down. It costs " + prTxt(PRC.launcher) + ". Take it when you have them.",
   ],
   oleg: [
     "A dose… from Mira? Then she succeeded.",
@@ -4609,11 +4636,11 @@ function talk(n) {
         ],
         () => {
           Q.s = 2;
-          say("Task: 3 alien samples");
+          say("Task: " + prTxt(PRC.samples));
         },
       );
     else if (Q.s == 2) {
-      if (inv.sample >= 3)
+      if (prHas(PRC.samples))
         talkLines(
           N,
           [
@@ -4622,7 +4649,7 @@ function talk(n) {
             "Here are three more doses. One each for the armorer Aid, the biochemist Oleg and the engineer Tess. They can help us if they are healthy.",
           ],
           () => {
-            inv.sample -= 3;
+            prPay(PRC.samples);
             inv.dose = 3;
             PV = 1;
             Q.s = 3;
@@ -4631,7 +4658,7 @@ function talk(n) {
             setTimeout(() => unlock("medkit", "Medkit"), 2600);
           },
         );
-      else talkLines(N, ["I need three alien tissue samples. So far you have " + inv.sample + "."]);
+      else talkLines(N, ["I need " + prTxt(PRC.samples) + " from the aliens. So far you have " + inv.sample + "."]);
     } else if (Q.s == 3)
       talkLines(N, [
         "Doses left: " +
@@ -4656,7 +4683,7 @@ function talk(n) {
         "Thank you for the dose. Vaccinate the others as well; then we will make enough for everyone.",
       ]);
     else if (Q.s == 4) {
-      if (inv.crystal >= 4 && inv.gland >= 2 && inv.spore >= 2)
+      if (prHas(PRC.vaccine))
         talkLines(
           N,
           [
@@ -4665,9 +4692,7 @@ function talk(n) {
             "Take it to Tess. She is mounting a sprayer on her old plane at the workshop.",
           ],
           () => {
-            inv.crystal -= 4;
-            inv.gland -= 2;
-            inv.spore -= 2;
+            prPay(PRC.vaccine);
             Q.s = 5;
             ui();
             say("Mass vaccine ready. Take it to Tess");
@@ -4678,7 +4703,7 @@ function talk(n) {
           N,
           [
             "The vaccine works for the four of us. To cure everyone I need a mass batch that can be sprayed from the air.",
-            "I need four crystals, two brute glands and two spores. The glands and spores only come from the creatures.",
+            "I need " + prTxt(PRC.vaccine) + ". The glands, the spores and the tissue only come from the creatures.",
           ],
           () => {
             TOLD.oleg = 1;
@@ -4686,7 +4711,7 @@ function talk(n) {
         );
       else
         talkLines(N, [
-          "Needed: crystals " + inv.crystal + "/4, glands " + inv.gland + "/2, spores " + inv.spore + "/2.",
+          "You have " + prHave(PRC.vaccine) + ".",
         ]);
     } else if (REC)
       talkLines(N, ["It worked. I can hear people laughing in the street… for the first time in a year."]);
@@ -4699,17 +4724,16 @@ function talk(n) {
         "I am fixing an old crop-duster plane on the runway behind the workshop. When the mass vaccine is ready, I will mount a sprayer on it.",
       ]);
     else if (Q.s == 5) {
-      if (inv.wood >= 6 && inv.stone >= 6)
+      if (prHas(PRC.sprayer))
         talkLines(
           N,
           [
-            "Wood, stone… that will do. Give me a minute.",
+            "Wood, stone, crystals… that will do. Give me a minute.",
             "Done. The sprayer is installed. The plane is ready.",
             "Here is the first spray canister, the plane fills up from it by itself. I am also teaching you the recipe for spray canisters, so you will not have to come back to me. Climb in: stand by the plane next to the workshop and press Hit. You fly it yourself. Fly over every known place and spray it. One tank lasts a few minutes. When it runs dry, bring me materials and I will make spray canisters.",
           ],
           () => {
-            inv.wood -= 6;
-            inv.stone -= 6;
+            prPay(PRC.sprayer);
             inv.tank = (inv.tank || 0) + 1;
             Q.s = 6;
             unlock("canister", "Spray canister");
@@ -4719,11 +4743,7 @@ function talk(n) {
         );
       else
         talkLines(N, [
-          "The sprayer needs six wood and six stone. You have: wood " +
-            inv.wood +
-            ", stone " +
-            inv.stone +
-            ".",
+          "The sprayer needs " + prTxt(PRC.sprayer) + ". You have " + prHave(PRC.sprayer) + ".",
         ]);
     } else if (Q.s == 6) {
       const nn = Math.min(
@@ -4773,7 +4793,7 @@ function talk(n) {
     } else if (Q.s >= 11 && !window.UNL.clkT) {
       talkLines(N, [
         "The cloak is right here, next to me. It hides you from the ship guards.",
-        "Tuning it eats alien material: 10 crystals, 10 spores, 10 glands and 10 tissue samples. Bring them and take it - with three charges.",
+        "Tuning it eats a lot: " + prTxt(PRC.cloak) + ". Bring them and take it - with three charges.",
       ]);
     } else if (Q.s >= 12) talkLines(N, ["Stay alive out there. The cloak will not stop a monster."]);
     else talkLines(N, ["They are recovering! The plane did it. Rex knows what comes next."]);
@@ -4847,7 +4867,7 @@ function openTasks() {
   try {
     const U = window.UNL || {};
     if (Q.s >= 7 && !gear.rh)
-      L.push("Take the rock harvester at Tess's workshop: 15 wood, 10 stone, 5 crystals");
+      L.push("Take the rock harvester at Tess's workshop: " + prTxt(PRC.harv));
     if (U.t_drone == 1) L.push("Drone drill: kill 10 enemies within 1 km, then hide indoors");
     else if (U.t_drone == 2 && !U.energy) L.push("Visit the supermarket for the energy drink recipe");
     for (const id of ["pistol", "shotgun", "rifle"])
@@ -4855,7 +4875,7 @@ function openTasks() {
         const r = rec.find((q) => q.id == id);
         if (r) L.push("Bring " + armNeed(r.c) + " to Aid at the armory for the " + r.n.toLowerCase());
       }
-    if (U.t_rocket && !U.rktTaken && !gear.launcher) L.push("Collect 100 crystals for the rocket launcher next to Aid (" + Math.min(100, inv.crystal) + "/100)");
+    if (U.t_rocket && !U.rktTaken && !gear.launcher) L.push("The rocket launcher next to Aid: " + prHave(PRC.launcher));
     if (tankTask()) L.push("Craft a spray canister: " + tankNeed());
   } catch (e) {}
   return L.filter((t, i) => L.indexOf(t) == i);
@@ -4867,9 +4887,9 @@ function objStage() {
     case 1:
       return ["Go east to the hospital and find Dr. Mira", 1006, 0];
     case 2:
-      return inv.sample >= 3
-        ? ["Bring the 3 samples to Dr. Mira", 1006, 0]
-        : ["Tissue samples (crawlers and phantoms): " + inv.sample + "/3", null];
+      return prHas(PRC.samples)
+        ? ["Bring the " + PRC.samples.sample + " samples to Dr. Mira", 1006, 0]
+        : ["Kill crawlers and phantoms: tissue " + inv.sample + "/" + PRC.samples.sample, null];
     case 3: {
       const T3 = [
         ["aid", 496, 48],
@@ -4896,20 +4916,14 @@ function objStage() {
       ];
     }
     case 4:
-      return inv.crystal >= 4 && inv.gland >= 2 && inv.spore >= 2
+      return prHas(PRC.vaccine)
         ? ["Take the components to Oleg", 0, 1017]
         : [
-            "Mass vaccine: crystals " +
-              inv.crystal +
-              "/4, glands " +
-              inv.gland +
-              "/2, spores " +
-              inv.spore +
-              "/2",
+            "Mass vaccine: " + prHave(PRC.vaccine),
             null,
           ];
     case 5:
-      return ["Tess at the workshop: wood " + inv.wood + "/6, stone " + inv.stone + "/6", -83, -40];
+      return ["Tess at the workshop: " + prHave(PRC.sprayer), -83, -40];
     case 6: {
       if (tankTask()) return ["Out of spray: craft a spray canister (" + tankNeed() + ") or ask Tess", null];
       if (planeAway()) return ["The plane is not on the runway: ask Tess at the workshop", -83, -40];
@@ -4948,16 +4962,14 @@ function objStage() {
           : ["Kill brutes for Captain John: " + (WAR.jb || 0) + "/20", -385, -5062]; // the arrow points to John
     case 10:
       return [
-        "Bring Bohdan crystals " + inv.crystal + "/5 and wood " + inv.wood + "/4 (shop in Diana)",
+        "Bring to Bohdan in Diana: " + prHave(PRC.bomb),
         -540,
         1941,
       ];
     case 11:
       return [
         "Take the cloak at Tess's: " +
-          Object.keys(CLKN)
-            .map((k) => Math.min(inv[k] || 0, CLKN[k]) + "/" + CLKN[k] + " " + (k == "sample" ? "tissue" : k + "s"))
-            .join(", "),
+          prHave(CLKN),
         -83,
         -40,
       ];
@@ -6936,7 +6948,7 @@ function talkAid(n) {
       [
         "Alive and not coughing? Rare.",
         "I am Aid. Weapons are my trade. I know the recipes, you gather the materials.",
-        "The pistol is in the display case here: two wood, four stone and one crystal. Bring them and just take it.",
+        "The pistol is in the display case here: " + prTxt(recC("pistol")) + ". Bring them and just take it.",
       ],
       () => {
         AID.s = 1;
@@ -6948,7 +6960,7 @@ function talkAid(n) {
         N,
         [
           "A brute gland… sturdy. Good material for a real gun.",
-          "I can teach you the shotgun: three wood, five stone, two crystals and one gland. Devastating up close. Shells are scarce, so make them count.",
+          "I can teach you the shotgun: " + prTxt(recC("shotgun")) + ". Devastating up close. Shells are scarce, so make them count.",
         ],
         () => {
           AID.s = 2;
@@ -6962,7 +6974,7 @@ function talkAid(n) {
         N,
         [
           "Spores… there is energy in them.",
-          "And the assault rifle: four wood, six stone, three crystals and one spore. Hold the button to fire.",
+          "And the assault rifle: " + prTxt(recC("rifle")) + ". Hold the button to fire.",
         ],
         () => {
           AID.s = 3;
@@ -11567,16 +11579,16 @@ function rktNear() {
 }
 function rktTake() {
   cd = 0.5;
-  if (inv.crystal < 100) {
+  if (!prHas(PRC.launcher)) {
     window.UNL.t_rocket = 1;
     ui();
     talkLines("Armorer Aid", [
-      "The rocket launcher costs 100 crystals. You have " + inv.crystal + ".",
+      "The rocket launcher costs " + prTxt(PRC.launcher) + ". You have " + prHave(PRC.launcher) + ".",
       "Bring them and take it from the table.",
     ]);
     return;
   }
-  inv.crystal -= 100;
+  prPay(PRC.launcher);
   window.UNL.rktTaken = 1;
   gear.launcher = 1;
   inv.rkt = (inv.rkt || 0) + 3;
@@ -11928,9 +11940,9 @@ function colUpd(dt) {
     ui();
   }
 }
-// the cloak on Tess's table is taken like the chainsaw: for 10 crystals, 10 spores, 10 glands and 10 tissue samples.
+// the cloak on Tess's table is taken like the chainsaw: for PRC.cloak (01).
 // Not tied to the story stages; without enough material it simply stays on the table
-const CLKN = { crystal: 10, spore: 10, gland: 10, sample: 10 };
+const CLKN = PRC.cloak;
 function cloakWait() {
   if (Object.keys(CLKN).some((k) => (inv[k] || 0) < CLKN[k])) return true;
   for (const k in CLKN) inv[k] -= CLKN[k];
@@ -12443,7 +12455,7 @@ function talkSapper(n) {
         "Rex sent you? So that is the alien ship. A normal charge will not do.",
         "I need a special detonation magazine. The army kept them at the military base, 5 km north of the city.",
         "Take the road north past the police station and follow the signs. Captain John holds the base. He has the crate.",
-        "Then bring me the magazine, five crystals and four wood for the casing, and I will build you a bomb.",
+        "Then bring me the magazine, " + prTxt(PRC.bomb) + ", and I will build you a bomb.",
       ],
       () => {
         Q.s = 9;
@@ -12453,7 +12465,7 @@ function talkSapper(n) {
   else if (Q.s == 9)
     talkLines(N, ["The magazine is with Captain John at the military base, 5 km north past the police station. Follow the signs."]);
   else if (Q.s == 10) {
-    if (inv.mag && inv.crystal >= 5 && inv.wood >= 4)
+    if (inv.mag && prHas(PRC.bomb))
       talkLines(
         N,
         [
@@ -12464,8 +12476,7 @@ function talkSapper(n) {
         ],
         () => {
           inv.mag = 0;
-          inv.crystal -= 5;
-          inv.wood -= 4;
+          prPay(PRC.bomb);
           gear.bomb = (gear.bomb || 0) + 1;
           Q.s = 11;
           ui();
@@ -12474,13 +12485,7 @@ function talkSapper(n) {
       );
     else
       talkLines(N, [
-        "I need the magazine plus 5 crystals and 4 wood. You have: magazine " +
-          (inv.mag ? "yes" : "no") +
-          ", crystals " +
-          inv.crystal +
-          "/5, wood " +
-          inv.wood +
-          "/4.",
+        "I need the magazine plus " + prTxt(PRC.bomb) + ". You have: magazine " + (inv.mag ? "yes" : "no") + ", " + prHave(PRC.bomb) + ".",
       ]);
   } else
     talkLines(N, [
@@ -12798,7 +12803,7 @@ const BLKR = [
   ],
   BFX = -53, // fence line (local x), across the gate opening
   BSW = [-56.2, 5.9], // power switch on the south gate pillar
-  RHN = { wood: 15, stone: 10, crystal: 5 };
+  RHN = PRC.harv;
 function buildGateBlock(g) {
   const id = g.userData.id,
     U = (g.userData.blk = { rocks: [], fob: [], wires: [] });
@@ -13078,19 +13083,17 @@ function harvKey(i) {
 }
 // Tess builds the rock harvester
 // after the spraying Tess has a gift for you: the rock harvester (an angle grinder) turning in her workshop.
-// Take it once you have the 15 wood, 10 stone and 5 crystals she needs to rebuild it; with it the battery recipe and one battery
+// Take it once you have the things she needs (RHN) to rebuild it; with it the battery recipe and one battery
 const RHP = [-75.5, -112.5]; // world x/z in the workshop hall: open floor, clear of the machines
 function rhHave() {
-  return Object.keys(RHN)
-    .map((k) => Math.min(inv[k] || 0, RHN[k]) + "/" + RHN[k] + " " + k)
-    .join(", ");
+  return prHave(RHN);
 }
 function talkTessRH(n) {
   if (gear.rh || Q.s < 7) return false;
   talkLines(n.name, [
     "You sprayed the whole region - people are getting better everywhere. Thank you. The gift is over there: a rock harvester I built from an old angle grinder.",
     "Switch it on and for 45 seconds it swallows every stone you walk over, and it cuts even the hardest rock.",
-    "It still needs parts: 15 wood, 10 stone and 5 crystals. You have " + rhHave() + ". Bring them and take it.",
+    "It still needs parts: " + prTxt(RHN) + ". You have " + rhHave() + ". Bring them and take it.",
   ]);
   return true;
 }
@@ -13126,7 +13129,7 @@ function rhNear() {
 function rhTake() {
   cd = 0.5;
   if (Object.keys(RHN).some((k) => (inv[k] || 0) < RHN[k])) {
-    talkLines("Engineer Tess", ["Not yet - I still need parts for it: 15 wood, 10 stone and 5 crystals. You have " + rhHave() + "."]);
+    talkLines("Engineer Tess", ["Not yet - I still need parts for it: " + prTxt(RHN) + ". You have " + rhHave() + "."]);
     return;
   }
   for (const k in RHN) inv[k] -= RHN[k];
@@ -13185,14 +13188,14 @@ function sawNear() {
   const o = sawPrep();
   return !!(o && o.visible && Math.hypot(SAWP[0] - pl.position.x, SAWP[1] - pl.position.z) < 3.2);
 }
-const SAWN = { wood: 20, stone: 10, crystal: 5 }; // what Tess wants for the chainsaw
+const SAWN = PRC.saw; // what Tess wants for the chainsaw
 function sawTake() {
   cd = 0.5;
   const lack = Object.keys(SAWN).filter((k) => (inv[k] || 0) < SAWN[k]);
   if (lack.length) {
     talkLines("Engineer Tess", [
-      "The chainsaw is yours once I get the parts for my own work back: 20 wood, 10 stone and 5 crystals.",
-      "You have " + Object.keys(SAWN).map((k) => Math.min(inv[k] || 0, SAWN[k]) + "/" + SAWN[k] + " " + k).join(", ") + ".",
+      "The chainsaw is yours once I get the parts for my own work back: " + prTxt(SAWN) + ".",
+      "You have " + prHave(SAWN) + ".",
     ]);
     return;
   }
@@ -13333,7 +13336,7 @@ function sawFell(dt) {
   }
 }
 // ---- the invisibility cloak: turning above the floor next to Tess (once she is vaccinated).
-// Take it for 10 crystals, 10 spores, 10 glands and 10 tissue samples: 3 cloaks and the recipe ----
+// Take it for PRC.cloak: 3 cloaks and the recipe ----
 const CLKP = [-75.5, -108]; // world x/z in the workshop hall: open floor in front of the entrance, clear of the machines
 // the violet cloak on an almost invisible man: the statue by Zsky (assets/models/ic-cloak.glb), its cloth cut off
 // from the body (two materials: cloth, body)
@@ -13390,11 +13393,9 @@ function cloakTake() {
   cd = 0.5;
   if (cloakWait()) {
     talkLines("Engineer Tess", [
-      "The cloak? It hides you from their eyes. Tuning it eats alien material: 10 crystals, 10 spores, 10 glands and 10 tissue samples.",
+      "The cloak? It hides you from their eyes. Tuning it eats a lot: " + prTxt(CLKN) + ".",
       "You have " +
-        Object.keys(CLKN)
-          .map((k) => Math.min(inv[k] || 0, CLKN[k]) + "/" + CLKN[k] + " " + (k == "sample" ? "tissue" : k + "s"))
-          .join(", ") +
+        prHave(CLKN) +
         ".",
     ]);
     return;
@@ -16074,7 +16075,7 @@ function hatch() {
   say("The ground shakes: an egg cracks open and a huge dark monster hatches!");
   setTimeout(
     () =>
-      say("Rocket launcher (100 crystals) kills it fast. When it dies, a new one hatches from another nest"),
+      say("Rocket launcher (" + prTxt(PRC.launcher) + ") kills it fast. When it dies, a new one hatches from another nest"),
     3500,
   );
 }
@@ -20901,7 +20902,7 @@ function whereTxt() {
   try {
     h = location.host || location.protocol;
   } catch (e) {}
-  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build b9eb2e";
+  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build e152fb";
 }
 function steerTxt() {
   const st = Math.min(1, Math.hypot(jx, jz));
@@ -24276,7 +24277,7 @@ function mnTasks() {
       const r = rec.find((v) => v.id == id);
       L.push({ id: "arm_" + id, n: r.n + " from the armory", d: "Bring the materials to Aid at the armory.", q: mnNeed(r.c), x: 496, z: 48, s: gear[id] ? "d" : "c" });
     }
-  if (U.t_rocket && !U.rktTaken && !gear.launcher) L.push({ id: "rocket", n: "Rocket launcher", d: "It lies on the table next to Aid at the armory.", q: [["Crystals", inv.crystal, 100]], x: 496, z: 48, s: "c" });
+  if (U.t_rocket && !U.rktTaken && !gear.launcher) L.push({ id: "rocket", n: "Rocket launcher", d: "It lies on the table next to Aid at the armory.", q: mnNeed(PRC.launcher), x: 496, z: 48, s: "c" });
   if (Q.s == 6 && FLY.cells)
     for (const t of sprayOrd())
       L.push({ id: "spray_" + t.id, n: "Spray " + t.id, d: "Fly over it with the spray on, not higher than 60 m.", x: t.x, z: t.z, s: FLY.cells.has(t.id) ? "d" : t === sprayNext() ? "c" : "f" });

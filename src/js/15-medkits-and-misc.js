@@ -239,16 +239,16 @@ function rktNear() {
 }
 function rktTake() {
   cd = 0.5;
-  if (inv.crystal < 100) {
+  if (!prHas(PRC.launcher)) {
     window.UNL.t_rocket = 1;
     ui();
     talkLines("Armorer Aid", [
-      "The rocket launcher costs 100 crystals. You have " + inv.crystal + ".",
+      "The rocket launcher costs " + prTxt(PRC.launcher) + ". You have " + prHave(PRC.launcher) + ".",
       "Bring them and take it from the table.",
     ]);
     return;
   }
-  inv.crystal -= 100;
+  prPay(PRC.launcher);
   window.UNL.rktTaken = 1;
   gear.launcher = 1;
   inv.rkt = (inv.rkt || 0) + 3;
@@ -600,9 +600,9 @@ function colUpd(dt) {
     ui();
   }
 }
-// the cloak on Tess's table is taken like the chainsaw: for 10 crystals, 10 spores, 10 glands and 10 tissue samples.
+// the cloak on Tess's table is taken like the chainsaw: for PRC.cloak (01).
 // Not tied to the story stages; without enough material it simply stays on the table
-const CLKN = { crystal: 10, spore: 10, gland: 10, sample: 10 };
+const CLKN = PRC.cloak;
 function cloakWait() {
   if (Object.keys(CLKN).some((k) => (inv[k] || 0) < CLKN[k])) return true;
   for (const k in CLKN) inv[k] -= CLKN[k];

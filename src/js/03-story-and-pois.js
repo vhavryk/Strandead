@@ -140,7 +140,7 @@ const VACL = {
     "Mira sent you with a dose? Then the virus really can be beaten.",
     "…It burns a little. But the cough is gone. I feel strong again.",
     "I will make you the weapons you need. Come to me whenever you have the parts.",
-    "And look at the table on my right. A rocket launcher. When the big monster hatches, only a rocket will bring it down. It costs 100 crystals. Take it when you have them.",
+    "And look at the table on my right. A rocket launcher. When the big monster hatches, only a rocket will bring it down. It costs " + prTxt(PRC.launcher) + ". Take it when you have them.",
   ],
   oleg: [
     "A dose… from Mira? Then she succeeded.",
@@ -255,11 +255,11 @@ function talk(n) {
         ],
         () => {
           Q.s = 2;
-          say("Task: 3 alien samples");
+          say("Task: " + prTxt(PRC.samples));
         },
       );
     else if (Q.s == 2) {
-      if (inv.sample >= 3)
+      if (prHas(PRC.samples))
         talkLines(
           N,
           [
@@ -268,7 +268,7 @@ function talk(n) {
             "Here are three more doses. One each for the armorer Aid, the biochemist Oleg and the engineer Tess. They can help us if they are healthy.",
           ],
           () => {
-            inv.sample -= 3;
+            prPay(PRC.samples);
             inv.dose = 3;
             PV = 1;
             Q.s = 3;
@@ -277,7 +277,7 @@ function talk(n) {
             setTimeout(() => unlock("medkit", "Medkit"), 2600);
           },
         );
-      else talkLines(N, ["I need three alien tissue samples. So far you have " + inv.sample + "."]);
+      else talkLines(N, ["I need " + prTxt(PRC.samples) + " from the aliens. So far you have " + inv.sample + "."]);
     } else if (Q.s == 3)
       talkLines(N, [
         "Doses left: " +
@@ -302,7 +302,7 @@ function talk(n) {
         "Thank you for the dose. Vaccinate the others as well; then we will make enough for everyone.",
       ]);
     else if (Q.s == 4) {
-      if (inv.crystal >= 4 && inv.gland >= 2 && inv.spore >= 2)
+      if (prHas(PRC.vaccine))
         talkLines(
           N,
           [
@@ -311,9 +311,7 @@ function talk(n) {
             "Take it to Tess. She is mounting a sprayer on her old plane at the workshop.",
           ],
           () => {
-            inv.crystal -= 4;
-            inv.gland -= 2;
-            inv.spore -= 2;
+            prPay(PRC.vaccine);
             Q.s = 5;
             ui();
             say("Mass vaccine ready. Take it to Tess");
@@ -324,7 +322,7 @@ function talk(n) {
           N,
           [
             "The vaccine works for the four of us. To cure everyone I need a mass batch that can be sprayed from the air.",
-            "I need four crystals, two brute glands and two spores. The glands and spores only come from the creatures.",
+            "I need " + prTxt(PRC.vaccine) + ". The glands, the spores and the tissue only come from the creatures.",
           ],
           () => {
             TOLD.oleg = 1;
@@ -332,7 +330,7 @@ function talk(n) {
         );
       else
         talkLines(N, [
-          "Needed: crystals " + inv.crystal + "/4, glands " + inv.gland + "/2, spores " + inv.spore + "/2.",
+          "You have " + prHave(PRC.vaccine) + ".",
         ]);
     } else if (REC)
       talkLines(N, ["It worked. I can hear people laughing in the street… for the first time in a year."]);
@@ -345,17 +343,16 @@ function talk(n) {
         "I am fixing an old crop-duster plane on the runway behind the workshop. When the mass vaccine is ready, I will mount a sprayer on it.",
       ]);
     else if (Q.s == 5) {
-      if (inv.wood >= 6 && inv.stone >= 6)
+      if (prHas(PRC.sprayer))
         talkLines(
           N,
           [
-            "Wood, stone… that will do. Give me a minute.",
+            "Wood, stone, crystals… that will do. Give me a minute.",
             "Done. The sprayer is installed. The plane is ready.",
             "Here is the first spray canister, the plane fills up from it by itself. I am also teaching you the recipe for spray canisters, so you will not have to come back to me. Climb in: stand by the plane next to the workshop and press Hit. You fly it yourself. Fly over every known place and spray it. One tank lasts a few minutes. When it runs dry, bring me materials and I will make spray canisters.",
           ],
           () => {
-            inv.wood -= 6;
-            inv.stone -= 6;
+            prPay(PRC.sprayer);
             inv.tank = (inv.tank || 0) + 1;
             Q.s = 6;
             unlock("canister", "Spray canister");
@@ -365,11 +362,7 @@ function talk(n) {
         );
       else
         talkLines(N, [
-          "The sprayer needs six wood and six stone. You have: wood " +
-            inv.wood +
-            ", stone " +
-            inv.stone +
-            ".",
+          "The sprayer needs " + prTxt(PRC.sprayer) + ". You have " + prHave(PRC.sprayer) + ".",
         ]);
     } else if (Q.s == 6) {
       const nn = Math.min(
@@ -419,7 +412,7 @@ function talk(n) {
     } else if (Q.s >= 11 && !window.UNL.clkT) {
       talkLines(N, [
         "The cloak is right here, next to me. It hides you from the ship guards.",
-        "Tuning it eats alien material: 10 crystals, 10 spores, 10 glands and 10 tissue samples. Bring them and take it - with three charges.",
+        "Tuning it eats a lot: " + prTxt(PRC.cloak) + ". Bring them and take it - with three charges.",
       ]);
     } else if (Q.s >= 12) talkLines(N, ["Stay alive out there. The cloak will not stop a monster."]);
     else talkLines(N, ["They are recovering! The plane did it. Rex knows what comes next."]);
@@ -493,7 +486,7 @@ function openTasks() {
   try {
     const U = window.UNL || {};
     if (Q.s >= 7 && !gear.rh)
-      L.push("Take the rock harvester at Tess's workshop: 15 wood, 10 stone, 5 crystals");
+      L.push("Take the rock harvester at Tess's workshop: " + prTxt(PRC.harv));
     if (U.t_drone == 1) L.push("Drone drill: kill 10 enemies within 1 km, then hide indoors");
     else if (U.t_drone == 2 && !U.energy) L.push("Visit the supermarket for the energy drink recipe");
     for (const id of ["pistol", "shotgun", "rifle"])
@@ -501,7 +494,7 @@ function openTasks() {
         const r = rec.find((q) => q.id == id);
         if (r) L.push("Bring " + armNeed(r.c) + " to Aid at the armory for the " + r.n.toLowerCase());
       }
-    if (U.t_rocket && !U.rktTaken && !gear.launcher) L.push("Collect 100 crystals for the rocket launcher next to Aid (" + Math.min(100, inv.crystal) + "/100)");
+    if (U.t_rocket && !U.rktTaken && !gear.launcher) L.push("The rocket launcher next to Aid: " + prHave(PRC.launcher));
     if (tankTask()) L.push("Craft a spray canister: " + tankNeed());
   } catch (e) {}
   return L.filter((t, i) => L.indexOf(t) == i);
@@ -513,9 +506,9 @@ function objStage() {
     case 1:
       return ["Go east to the hospital and find Dr. Mira", 1006, 0];
     case 2:
-      return inv.sample >= 3
-        ? ["Bring the 3 samples to Dr. Mira", 1006, 0]
-        : ["Tissue samples (crawlers and phantoms): " + inv.sample + "/3", null];
+      return prHas(PRC.samples)
+        ? ["Bring the " + PRC.samples.sample + " samples to Dr. Mira", 1006, 0]
+        : ["Kill crawlers and phantoms: tissue " + inv.sample + "/" + PRC.samples.sample, null];
     case 3: {
       const T3 = [
         ["aid", 496, 48],
@@ -542,20 +535,14 @@ function objStage() {
       ];
     }
     case 4:
-      return inv.crystal >= 4 && inv.gland >= 2 && inv.spore >= 2
+      return prHas(PRC.vaccine)
         ? ["Take the components to Oleg", 0, 1017]
         : [
-            "Mass vaccine: crystals " +
-              inv.crystal +
-              "/4, glands " +
-              inv.gland +
-              "/2, spores " +
-              inv.spore +
-              "/2",
+            "Mass vaccine: " + prHave(PRC.vaccine),
             null,
           ];
     case 5:
-      return ["Tess at the workshop: wood " + inv.wood + "/6, stone " + inv.stone + "/6", -83, -40];
+      return ["Tess at the workshop: " + prHave(PRC.sprayer), -83, -40];
     case 6: {
       if (tankTask()) return ["Out of spray: craft a spray canister (" + tankNeed() + ") or ask Tess", null];
       if (planeAway()) return ["The plane is not on the runway: ask Tess at the workshop", -83, -40];
@@ -594,16 +581,14 @@ function objStage() {
           : ["Kill brutes for Captain John: " + (WAR.jb || 0) + "/20", -385, -5062]; // the arrow points to John
     case 10:
       return [
-        "Bring Bohdan crystals " + inv.crystal + "/5 and wood " + inv.wood + "/4 (shop in Diana)",
+        "Bring to Bohdan in Diana: " + prHave(PRC.bomb),
         -540,
         1941,
       ];
     case 11:
       return [
         "Take the cloak at Tess's: " +
-          Object.keys(CLKN)
-            .map((k) => Math.min(inv[k] || 0, CLKN[k]) + "/" + CLKN[k] + " " + (k == "sample" ? "tissue" : k + "s"))
-            .join(", "),
+          prHave(CLKN),
         -83,
         -40,
       ];

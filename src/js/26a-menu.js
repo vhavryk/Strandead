@@ -77,7 +77,7 @@ function mnTasks() {
       const r = rec.find((v) => v.id == id);
       L.push({ id: "arm_" + id, n: r.n + " from the armory", d: "Bring the materials to Aid at the armory.", q: mnNeed(r.c), x: 496, z: 48, s: gear[id] ? "d" : "c" });
     }
-  if (U.t_rocket && !U.rktTaken && !gear.launcher) L.push({ id: "rocket", n: "Rocket launcher", d: "It lies on the table next to Aid at the armory.", q: [["Crystals", inv.crystal, 100]], x: 496, z: 48, s: "c" });
+  if (U.t_rocket && !U.rktTaken && !gear.launcher) L.push({ id: "rocket", n: "Rocket launcher", d: "It lies on the table next to Aid at the armory.", q: mnNeed(PRC.launcher), x: 496, z: 48, s: "c" });
   if (Q.s == 6 && FLY.cells)
     for (const t of sprayOrd())
       L.push({ id: "spray_" + t.id, n: "Spray " + t.id, d: "Fly over it with the spray on, not higher than 60 m.", x: t.x, z: t.z, s: FLY.cells.has(t.id) ? "d" : t === sprayNext() ? "c" : "f" });

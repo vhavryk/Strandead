@@ -590,11 +590,39 @@ let bleed = false,
   inv_t = 0,
   won = false,
   msgT = 0;
+// what the tasks cost: the user's Google Sheet "Strandead: ресурсы", tab "Задачи" (20.12.2026); the guns are in rec.
+// The talks and the texts of the tasks take their numbers from here
+const PRC = {
+  samples: { sample: 15 },
+  vaccine: { crystal: 20, gland: 20, spore: 20, sample: 20 },
+  sprayer: { wood: 20, stone: 20, crystal: 20 },
+  harv: { wood: 30, stone: 50, crystal: 20, sample: 10 },
+  saw: { wood: 20, stone: 10, crystal: 5 },
+  bomb: { wood: 50, crystal: 50, spore: 20 },
+  cloak: { wood: 10, stone: 10, crystal: 10, gland: 10, spore: 10, sample: 10 },
+  launcher: { crystal: 100, spore: 50 },
+};
+const PRN = { wood: "wood", stone: "stone", crystal: "crystals", gland: "glands", spore: "spores", sample: "tissue" };
+const prHas = (c) => Object.keys(c).every((k) => (inv[k] || 0) >= c[k]);
+const prPay = (c) => {
+  for (const k in c) inv[k] -= c[k];
+};
+// "2/20 crystals, 0/20 glands": the menu makes rows of it (mnSplit)
+const prHave = (c) =>
+  Object.keys(c)
+    .map((k) => Math.min(inv[k] || 0, c[k]) + "/" + c[k] + " " + PRN[k])
+    .join(", ");
+// "20 crystals, 20 glands and 20 tissue samples" for the talks
+const prTxt = (c) => {
+  const l = Object.keys(c).map((k) => c[k] + " " + (k == "sample" ? "tissue samples" : c[k] == 1 && k != "wood" && k != "stone" ? k : PRN[k]));
+  return l.length > 1 ? l.slice(0, -1).join(", ") + " and " + l[l.length - 1] : l[0];
+};
+const recC = (id) => rec.find((r) => r.id == id).c;
 const rec = [
-  { id: "pistol", n: "Pistol", c: { wood: 2, stone: 4, crystal: 1 }, hid: 1 },
+  { id: "pistol", n: "Pistol", c: { wood: 10, stone: 20, crystal: 5 }, hid: 1 },
   { id: "shield", n: "Shield (+5 hits, up to 20)", c: { wood: 4, stone: 4, crystal: 1 }, lock: 1 },
-  { id: "shotgun", n: "Shotgun", c: { wood: 3, stone: 5, crystal: 2, gland: 1 }, hid: 1 },
-  { id: "rifle", n: "Assault rifle", c: { wood: 4, stone: 6, crystal: 3, spore: 1 }, hid: 1 },
+  { id: "shotgun", n: "Shotgun", c: { wood: 15, stone: 25, crystal: 10, gland: 5 }, hid: 1 },
+  { id: "rifle", n: "Assault rifle", c: { wood: 20, stone: 30, crystal: 15, spore: 5 }, hid: 1 },
   { id: "medkit", n: "Medkit", c: { crystal: 2 }, lock: 1 },
   { id: "collector", n: "Crystal collector", c: { wood: 2, stone: 4, crystal: 2 }, lock: 1 },
   { id: "magcharge", n: "Magnet charge (90 s)", c: { crystal: 3 }, lock: 1 },
@@ -1749,8 +1777,7 @@ rec.forEach((r) => {
       window.UNL.bomb = 0;
       WAR.kts = 0;
       window.UNL.batt = 1;
-      inv.crystal = Math.max(inv.crystal, 5);
-      inv.wood = Math.max(inv.wood, 4);
+      for (const k in PRC.bomb) inv[k] = Math.max(inv[k] || 0, PRC.bomb[k]);
       const bp = POIS.find((q) => q.id == "base"),
         bi = POIS.find((q) => q.id == "hqin");
       if (bp && bp.g) blkSync(bp.g);

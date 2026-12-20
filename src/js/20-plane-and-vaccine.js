@@ -691,7 +691,7 @@ function hatch() {
   say("The ground shakes: an egg cracks open and a huge dark monster hatches!");
   setTimeout(
     () =>
-      say("Rocket launcher (100 crystals) kills it fast. When it dies, a new one hatches from another nest"),
+      say("Rocket launcher (" + prTxt(PRC.launcher) + ") kills it fast. When it dies, a new one hatches from another nest"),
     3500,
   );
 }

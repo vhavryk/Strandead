@@ -71,7 +71,7 @@ function talkSapper(n) {
         "Rex sent you? So that is the alien ship. A normal charge will not do.",
         "I need a special detonation magazine. The army kept them at the military base, 5 km north of the city.",
         "Take the road north past the police station and follow the signs. Captain John holds the base. He has the crate.",
-        "Then bring me the magazine, five crystals and four wood for the casing, and I will build you a bomb.",
+        "Then bring me the magazine, " + prTxt(PRC.bomb) + ", and I will build you a bomb.",
       ],
       () => {
         Q.s = 9;
@@ -81,7 +81,7 @@ function talkSapper(n) {
   else if (Q.s == 9)
     talkLines(N, ["The magazine is with Captain John at the military base, 5 km north past the police station. Follow the signs."]);
   else if (Q.s == 10) {
-    if (inv.mag && inv.crystal >= 5 && inv.wood >= 4)
+    if (inv.mag && prHas(PRC.bomb))
       talkLines(
         N,
         [
@@ -92,8 +92,7 @@ function talkSapper(n) {
         ],
         () => {
           inv.mag = 0;
-          inv.crystal -= 5;
-          inv.wood -= 4;
+          prPay(PRC.bomb);
           gear.bomb = (gear.bomb || 0) + 1;
           Q.s = 11;
           ui();
@@ -102,13 +101,7 @@ function talkSapper(n) {
       );
     else
       talkLines(N, [
-        "I need the magazine plus 5 crystals and 4 wood. You have: magazine " +
-          (inv.mag ? "yes" : "no") +
-          ", crystals " +
-          inv.crystal +
-          "/5, wood " +
-          inv.wood +
-          "/4.",
+        "I need the magazine plus " + prTxt(PRC.bomb) + ". You have: magazine " + (inv.mag ? "yes" : "no") + ", " + prHave(PRC.bomb) + ".",
       ]);
   } else
     talkLines(N, [
@@ -426,7 +419,7 @@ const BLKR = [
   ],
   BFX = -53, // fence line (local x), across the gate opening
   BSW = [-56.2, 5.9], // power switch on the south gate pillar
-  RHN = { wood: 15, stone: 10, crystal: 5 };
+  RHN = PRC.harv;
 function buildGateBlock(g) {
   const id = g.userData.id,
     U = (g.userData.blk = { rocks: [], fob: [], wires: [] });
@@ -706,19 +699,17 @@ function harvKey(i) {
 }
 // Tess builds the rock harvester
 // after the spraying Tess has a gift for you: the rock harvester (an angle grinder) turning in her workshop.
-// Take it once you have the 15 wood, 10 stone and 5 crystals she needs to rebuild it; with it the battery recipe and one battery
+// Take it once you have the things she needs (RHN) to rebuild it; with it the battery recipe and one battery
 const RHP = [-75.5, -112.5]; // world x/z in the workshop hall: open floor, clear of the machines
 function rhHave() {
-  return Object.keys(RHN)
-    .map((k) => Math.min(inv[k] || 0, RHN[k]) + "/" + RHN[k] + " " + k)
-    .join(", ");
+  return prHave(RHN);
 }
 function talkTessRH(n) {
   if (gear.rh || Q.s < 7) return false;
   talkLines(n.name, [
     "You sprayed the whole region - people are getting better everywhere. Thank you. The gift is over there: a rock harvester I built from an old angle grinder.",
     "Switch it on and for 45 seconds it swallows every stone you walk over, and it cuts even the hardest rock.",
-    "It still needs parts: 15 wood, 10 stone and 5 crystals. You have " + rhHave() + ". Bring them and take it.",
+    "It still needs parts: " + prTxt(RHN) + ". You have " + rhHave() + ". Bring them and take it.",
   ]);
   return true;
 }
@@ -754,7 +745,7 @@ function rhNear() {
 function rhTake() {
   cd = 0.5;
   if (Object.keys(RHN).some((k) => (inv[k] || 0) < RHN[k])) {
-    talkLines("Engineer Tess", ["Not yet - I still need parts for it: 15 wood, 10 stone and 5 crystals. You have " + rhHave() + "."]);
+    talkLines("Engineer Tess", ["Not yet - I still need parts for it: " + prTxt(RHN) + ". You have " + rhHave() + "."]);
     return;
   }
   for (const k in RHN) inv[k] -= RHN[k];
@@ -813,14 +804,14 @@ function sawNear() {
   const o = sawPrep();
   return !!(o && o.visible && Math.hypot(SAWP[0] - pl.position.x, SAWP[1] - pl.position.z) < 3.2);
 }
-const SAWN = { wood: 20, stone: 10, crystal: 5 }; // what Tess wants for the chainsaw
+const SAWN = PRC.saw; // what Tess wants for the chainsaw
 function sawTake() {
   cd = 0.5;
   const lack = Object.keys(SAWN).filter((k) => (inv[k] || 0) < SAWN[k]);
   if (lack.length) {
     talkLines("Engineer Tess", [
-      "The chainsaw is yours once I get the parts for my own work back: 20 wood, 10 stone and 5 crystals.",
-      "You have " + Object.keys(SAWN).map((k) => Math.min(inv[k] || 0, SAWN[k]) + "/" + SAWN[k] + " " + k).join(", ") + ".",
+      "The chainsaw is yours once I get the parts for my own work back: " + prTxt(SAWN) + ".",
+      "You have " + prHave(SAWN) + ".",
     ]);
     return;
   }
@@ -961,7 +952,7 @@ function sawFell(dt) {
   }
 }
 // ---- the invisibility cloak: turning above the floor next to Tess (once she is vaccinated).
-// Take it for 10 crystals, 10 spores, 10 glands and 10 tissue samples: 3 cloaks and the recipe ----
+// Take it for PRC.cloak: 3 cloaks and the recipe ----
 const CLKP = [-75.5, -108]; // world x/z in the workshop hall: open floor in front of the entrance, clear of the machines
 // the violet cloak on an almost invisible man: the statue by Zsky (assets/models/ic-cloak.glb), its cloth cut off
 // from the body (two materials: cloth, body)
@@ -1018,11 +1009,9 @@ function cloakTake() {
   cd = 0.5;
   if (cloakWait()) {
     talkLines("Engineer Tess", [
-      "The cloak? It hides you from their eyes. Tuning it eats alien material: 10 crystals, 10 spores, 10 glands and 10 tissue samples.",
+      "The cloak? It hides you from their eyes. Tuning it eats a lot: " + prTxt(CLKN) + ".",
       "You have " +
-        Object.keys(CLKN)
-          .map((k) => Math.min(inv[k] || 0, CLKN[k]) + "/" + CLKN[k] + " " + (k == "sample" ? "tissue" : k + "s"))
-          .join(", ") +
+        prHave(CLKN) +
         ".",
     ]);
     return;

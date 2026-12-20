@@ -841,7 +841,7 @@ function talkAid(n) {
       [
         "Alive and not coughing? Rare.",
         "I am Aid. Weapons are my trade. I know the recipes, you gather the materials.",
-        "The pistol is in the display case here: two wood, four stone and one crystal. Bring them and just take it.",
+        "The pistol is in the display case here: " + prTxt(recC("pistol")) + ". Bring them and just take it.",
       ],
       () => {
         AID.s = 1;
@@ -853,7 +853,7 @@ function talkAid(n) {
         N,
         [
           "A brute gland… sturdy. Good material for a real gun.",
-          "I can teach you the shotgun: three wood, five stone, two crystals and one gland. Devastating up close. Shells are scarce, so make them count.",
+          "I can teach you the shotgun: " + prTxt(recC("shotgun")) + ". Devastating up close. Shells are scarce, so make them count.",
         ],
         () => {
           AID.s = 2;
@@ -867,7 +867,7 @@ function talkAid(n) {
         N,
         [
           "Spores… there is energy in them.",
-          "And the assault rifle: four wood, six stone, three crystals and one spore. Hold the button to fire.",
+          "And the assault rifle: " + prTxt(recC("rifle")) + ". Hold the button to fire.",
         ],
         () => {
           AID.s = 3;

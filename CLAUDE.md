@@ -24,7 +24,7 @@ Published as claude.ai artifact slug `7910a6fc-c3a0-4c1e-8f2c-8eb72bd895de`: pub
 
 ## Map of the code (where to look)
 - `00-core` state, helpers, ground material (GMAT), floorCol (old ground colour, only tints trees now)
-- `LOOK` (00) = the colour grade of the whole picture (tone mapping inside each material; fog colours go through `lookHex`; the HUD in WebGL is drawn without it) and the light outdoors (sun x1.5, sky x0.72, 25d); the patches of the grass are in `fldC` (17b); the striped fields stay (user, 20.12.2026), no grass tufts, blob shadows only
+- `LOOK` (00) = the colour grade of the whole picture, pastel, yellow-green most of all (user, 20.12.2026) (tone mapping inside each material; fog colours go through `lookHex`; the HUD in WebGL is drawn without it) and the light outdoors (sun x1.5, sky x0.72, 25d); the patches of the grass are in `fldC` (17b); the striped fields stay (user, 20.12.2026), no grass tufts, blob shadows only
 - `01-prefabs` crafting recipes (`rec`), enemy AI main loop, camera, HUD message (`msgT`)
 - speeds on foot: `HWALK` 9, `HRUN` 18 m/s, `FOEK` 1.5 = all aliens (01-prefabs)
 - `02-world-chunks` chunk streaming (CHQ, chunkScan, streamMore), culling (`cull`), decor

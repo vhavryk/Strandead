@@ -230,7 +230,8 @@ vec3 fldC(vec2 p,vec2 fw){
  vec4 A=floor(bk(c,0.)*255.+.5);float g=A.z,gr=step(7.5,g);g-=gr*8.;float no=step(3.5,g);g-=no*4.;float we=step(1.5,g);float al=g-we*2.;
  // grass
  float nz=sin(p.x*.071+p.y*.039)*sin(p.y*.064-p.x*.031);
- vec3 gs=vec3(.35,.46,.24)*(1.+.03*nz),col=gs;
+ // broad bands of two greens, twice as wide as those of the fields (FURW), the same way everywhere, so there are no seams
+ vec3 gs=vec3(.35,.46,.24)*(1.+.03*nz+.15*clamp(5.*sin(p.x*3.1416/FURW),-1.,1.)*(1.-smoothstep(FURW*.44,FURW,fw.x))),col=gs;
  vec2 bt=vec2(we,no)*(1.-gr);
  // the fields: distance to the block's own edges
  vec2 lo=a-(11.+25.*bt),hi=b-11.;vec2 sz=vec2(X.y-X.x,Z.y-Z.x)-22.-25.*bt;

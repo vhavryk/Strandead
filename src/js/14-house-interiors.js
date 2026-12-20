@@ -58,6 +58,13 @@ function mkHouseEnt(g, d, id, side, t, lx, lz, face, inf) {
   hs.push(e);
   HPADS.push(e);
 }
+// a medkit lies in every third house by chance; in each town, village and park at least in 2 (in 1 if there are fewer
+// than 4 houses). Which houses get the missing ones is always the same for a place
+function medMin(g) {
+  const hs = g.userData.hs || [],
+    no = hs.filter((e) => !e.med).sort((a, b) => (a.seed >>> 0) - (b.seed >>> 0));
+  for (let n = Math.min(hs.length, hs.length < 4 ? 1 : 2) - (hs.length - no.length); n > 0; n--) no.shift().med = true;
+}
 function assignLoot(g, d) {
   if (d.noWeap) return;
   const hs = g.userData.hs || [];
@@ -502,6 +509,7 @@ function buildTown(g, d) {
       bld(g, NG[Math.floor(rnd() * 3)], ax ? t : side * 34, ax ? side * 34 : t, [0, 1], 4.5, 0);
     }
   assignLoot(g, d);
+  medMin(g);
 }
 // ---- when the streets are cleared (only bosses left) people come out and cheer by their houses ----
 const HCEL = new Map(),

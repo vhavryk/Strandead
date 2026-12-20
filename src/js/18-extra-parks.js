@@ -187,5 +187,6 @@ function buildPark(g, id, dz, k) {
         if (!onRoad(gx + cx, gz + cz)) carAt(g, cn, cx, cz, sx ? Math.PI / 2 : 0);
       }
     });
+  later(() => medMin(g));
   if (far) later(() => carsClear("poi:" + id)); // (poiBuild ran it before these cars existed)
 }

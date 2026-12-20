@@ -232,7 +232,7 @@ vec3 fldC(vec2 p,vec2 fw){
  float nz=sin(p.x*.071+p.y*.039)*sin(p.y*.064-p.x*.031);
  // a smooth gradient between a dark cool green and a light warm one, about 25 m from one to the other, in soft waves
  float gw=.5+.5*sin(p.x*.1257+1.5*sin(p.y*.083))*(1.-smoothstep(6.,25.,max(fw.x,fw.y)));
- vec3 gs=mix(vec3(.27,.41,.22),vec3(.40,.535,.265),gw)*(1.+.03*nz),col=gs;
+ vec3 gs=mix(vec3(.27,.41,.22),vec3(.348,.465,.23),gw)*(1.+.03*nz),col=gs;
  vec2 bt=vec2(we,no)*(1.-gr);
  // the fields: distance to the block's own edges
  vec2 lo=a-(11.+25.*bt),hi=b-11.;vec2 sz=vec2(X.y-X.x,Z.y-Z.x)-22.-25.*bt;

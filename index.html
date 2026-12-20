@@ -14019,7 +14019,7 @@ vec3 fldC(vec2 p,vec2 fw){
  float v=mix(lo.x,lo.y,al),w=mix(p.y,p.x,al),wd=mix(sz.x,sz.y,al),f=mix(fw.x,fw.y,al),c1=A.x/255.*wd,c2=A.y/255.*wd;
  vec4 k=bk(c,v<c1?1.:v<c2?2.:3.); // (the jump lies under the grass strip)
  float fr=0.;
- // a furrow each FURW metres (18 underfoot, 9 from the plane): broad flat bands with soft edges
+ // a furrow each FURW metres (18 underfoot, 4.5 from the plane): broad flat bands with soft edges
  if(f<FURW*.5)fr=.22*clamp(1.7*sin(v*6.2832/FURW),-1.,1.)*(1.-smoothstep(FURW*.22,FURW*.5,f));
  if(f<.1){ // seen from close: a narrow dark groove and a light rim along the edges of the bands
  float u=fract(v/FURW*2.+.004*sin(w*1.9))*FURW*.5,fu=f+.05,q=1.-smoothstep(.05,.1,f);
@@ -20917,7 +20917,7 @@ function whereTxt() {
   try {
     h = location.host || location.protocol;
   } catch (e) {}
-  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build 8632d1";
+  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build 18046a";
 }
 function steerTxt() {
   const st = Math.min(1, Math.hypot(jx, jz));
@@ -21704,7 +21704,7 @@ function fgMat() {
     vertexShader: "void main(){gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
     fragmentShader: `precision highp float;
 uniform vec2 uRes,uFD;uniform vec3 uEnv,uHz,uO,uF,uX,uY,uL,uFC;
-#define FURW 9.
+#define FURW 4.5
 #define FLYG
 ${FLDGL}
 void main(){

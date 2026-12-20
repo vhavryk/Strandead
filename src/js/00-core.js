@@ -32,7 +32,36 @@ var AQS = 1,
   AQE = 0,
   AQN = 0,
   AQC = 0;
+// the colour grade of the whole picture, worked out inside each material (no extra pass): LOOK.c contrast, LOOK.s saturation,
+// cool shadows (LOOK.lo) and warm lights (LOOK.hi). lookHex: the same for one colour (the fog, which is added after it)
+const LOOK = { c: 0.42, s: 1.22, lo: [0.9, 0.97, 1.12], hi: [1.05, 1, 0.93], sun: 1.5, sky: 0.72 };
+{
+  const k = "tonemapping_pars_fragment",
+    v = (a) => "vec3(" + a.map((x) => x.toFixed(3)).join() + ")";
+  THREE.ShaderChunk[k] = THREE.ShaderChunk[k].replace(
+    "vec3 CustomToneMapping( vec3 color ) { return color; }",
+    `vec3 CustomToneMapping( vec3 c ) { c=clamp(c,0.,1.);c=mix(c,c*c*(3.-2.*c),${LOOK.c.toFixed(3)});float l=dot(c,vec3(.3,.59,.11));c=mix(vec3(l),c,${LOOK.s.toFixed(3)});return clamp(c*mix(${v(LOOK.lo)},${v(LOOK.hi)},smoothstep(.12,.75,l)),0.,1.); }`,
+  );
+}
+const LOOKH = new Map();
+function lookHex(h) {
+  let r = LOOKH.get(h);
+  if (r !== undefined) return r;
+  const c = [(h >> 16) & 255, (h >> 8) & 255, h & 255].map((x) => ((x /= 255), x + (x * x * (3 - 2 * x) - x) * LOOK.c)),
+    l = c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11,
+    q = Math.min(1, Math.max(0, (l - 0.12) / 0.63)),
+    t = q * q * (3 - 2 * q);
+  r = 0;
+  for (let i = 0; i < 3; i++) {
+    const x = (l + (c[i] - l) * LOOK.s) * (LOOK.lo[i] + (LOOK.hi[i] - LOOK.lo[i]) * t);
+    r = r * 256 + Math.round(255 * Math.min(1, Math.max(0, x)));
+  }
+  if (LOOKH.size > 500) LOOKH.clear();
+  LOOKH.set(h, r);
+  return r;
+}
 const ren = new THREE.WebGLRenderer({ antialias: true });
+ren.toneMapping = THREE.CustomToneMapping;
 ren.info.autoReset = false; // the debug counters add up the world pass and the weapon pass (reset before each frame)
 ren.setPixelRatio(Math.min(devicePixelRatio, 3));
 ren.setSize(innerWidth, innerHeight);

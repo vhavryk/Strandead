@@ -44,7 +44,7 @@ function envAt(p) {
 }
 // the horizon / fog colour for flyFxOff (which sets fog and background on foot)
 function envHz(def) {
-  return ENV.hz || def;
+  return lookHex(ENV.hz || def);
 }
 function envUpd(dt) {
   if (!ENV.hemi) {
@@ -82,6 +82,13 @@ function envUpd(dt) {
   sun.color.copy(_esun);
   sun.intensity = ENVS.si * (1 - 0.5 * r);
   ENV.hemi.intensity = ENVS.hi * (1 - 0.15 * r);
+  // outdoors: a stronger sun and a weaker, cooler sky (LOOK, 00); the halls keep their own light
+  if (!indoor) {
+    sun.intensity *= LOOK.sun;
+    ENV.hemi.intensity *= LOOK.sky + 0.6 * Math.min(1, Math.max(0, (0.95 - ENVS.hi) / 0.33)); // (the contrast would make the dusk too dark)
+  }
+  ENV.hemi.color.setHex(indoor ? 0xfff0f8 : 0xbcd4ff);
+  ENV.hemi.groundColor.setHex(indoor ? 0x6a4a8a : 0x8c7a5c);
   // the fog colour only changes in small steps (it is compared and set by flyFxOff)
   ENV.hz = plain ? 0 : _ehz.getHex() & 0xfcfcfc;
   // rain closes the far haze in a little: stream() (02-world-chunks.js) owns the fog distances and reads this

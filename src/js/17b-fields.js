@@ -225,12 +225,21 @@ float in1(float d,float f){return clamp(d/f+.5,0.,1.);}
 float fur(float v,float w,float f){return sin(v*6.2832/w)*(1.-smoothstep(.22,.5,f/w));}
 // distance to the middle of the river
 float rvD(vec2 p){float q=.3125*cos(p.y/160.)+.3333*cos(p.y/60.);return abs(p.x-288.-50.*sin(p.y/160.)-20.*sin(p.y/60.))/sqrt(1.+q*q);}
+// soft noise for the patches of the grass (the lattice repeats every 64 cells: exact far from the city too)
+float zh(vec2 p){p=mod(p,64.);vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
+float zn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(zh(i),zh(i+vec2(1.,0.)),f.x),mix(zh(i+vec2(0.,1.)),zh(i+vec2(1.,1.)),f.x),f.y);}
 vec3 fldC(vec2 p,vec2 fw){
  vec3 X=ln(p.x,.25),Z=ln(p.y,.75);vec2 c=vec2(X.z,Z.z),a=p-vec2(X.x,Z.x),b=vec2(X.y,Z.y)-p;
  vec4 A=floor(bk(c,0.)*255.+.5);float g=A.z,gr=step(7.5,g);g-=gr*8.;float no=step(3.5,g);g-=no*4.;float we=step(1.5,g);float al=g-we*2.;
  // grass
  float nz=sin(p.x*.071+p.y*.039)*sin(p.y*.064-p.x*.031);
- vec3 gs=vec3(.35,.46,.24)*(1.+.03*nz),col=gs;
+ vec3 gs=vec3(.35,.46,.24)*(1.+.03*nz);
+ // patches: lighter and darker, dry, lush; the small ones only from close. The fields keep their own colours
+ float zf=max(fw.x,fw.y),z1=1.-smoothstep(1.5,6.,zf);
+ if(z1>0.){float za=zn(p*.045),z2=1.-smoothstep(.15,.6,zf),zb=.5,zd=.5;if(z2>0.){zb=mix(.5,zn(p*.55),z2);zd=mix(.5,zn(p*2.3),z2);}
+ vec3 g1=gs*(.76+.48*za);g1=mix(g1,g1*vec3(1.28,1.1,.72),.45*smoothstep(.45,.8,(zb+za)*.5));g1=mix(g1,g1*vec3(.68,.86,.72),.4*smoothstep(.5,.78,zd*.45+zb*.55));
+ gs=mix(gs,g1*(1.+.1*(zd-.5)),z1);}
+ vec3 col=gs;
  vec2 bt=vec2(we,no)*(1.-gr);
  // the fields: distance to the block's own edges
  vec2 lo=a-(11.+25.*bt),hi=b-11.;vec2 sz=vec2(X.y-X.x,Z.y-Z.x)-22.-25.*bt;

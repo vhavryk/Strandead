@@ -22,14 +22,15 @@ function impInit(K) {
   if (!IMPS.sc) {
     // the studio: the day's two lights, and a fog that does nothing (so the models use the shader programs already made)
     const s = (IMPS.sc = new THREE.Scene());
-    s.add(new THREE.HemisphereLight(0xfff0f8, 0x6a4a8a, 0.95));
-    const l = new THREE.DirectionalLight(0xffe2b0, 0.8);
+    s.add(new THREE.HemisphereLight(0xbcd4ff, 0x8c7a5c, 0.95 * LOOK.sky));
+    const l = new THREE.DirectionalLight(0xffe2b0, 0.8 * LOOK.sun);
     l.position.set(30, 50, 20);
     s.add(l);
     s.fog = new THREE.Fog(0xffffff, 1e6, 2e6);
     IMPS.oc = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01, 1000);
   }
   const m = (K.mat = new THREE.MeshBasicMaterial({ map: K.rt.texture, vertexColors: true, alphaTest: 0.4, side: THREE.DoubleSide }));
+  m.toneMapped = false; // the pictures have the grade already
   m.customProgramCacheKey = () => "imp" + [K.N, K.T, K.W, K.H, K.hz, K.near, K.far, K.yaw].join("_");
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uCam = IMPC;

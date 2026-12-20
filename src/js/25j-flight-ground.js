@@ -25,9 +25,6 @@ void main(){
  vec2 p=uO.xz+d.xz*t;float ds=t*length(d);vec2 fw=max(fwidth(p),.01);
  vec3 col=fldC(p,fw);
  col*=.80*uL;
-#ifdef TONE_MAPPING
- col=toneMapping(col);
-#endif
  // paler with distance, then into the haze
  col=mix(col,vec3(.66,.76,.58)*uEnv,.06+.26*smoothstep(150.,1300.,ds));
  col=mix(col,vec3(.78,.87,.7)*uEnv,.45*smoothstep(1100.,1900.,ds));

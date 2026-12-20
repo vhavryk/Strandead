@@ -57,7 +57,6 @@ wc*=.9+.25*dot(n,L);
 wc+=vec3(1.,.95,.85)*pow(max(dot(reflect(-L,n),V),0.),60.)*.7;
 float al=mix(.92,.6,smoothstep(.4,1.,t));al=max(al,fo*.85);al*=1.-smoothstep(.985,1.,t);
 gl_FragColor=vec4(wc,al);
-#include <tonemapping_fragment>
 #include <fog_fragment>
 }`,
   });

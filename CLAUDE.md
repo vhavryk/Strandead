@@ -9,6 +9,7 @@ concatenated in file-name order by `tools/build.py` into the single file `index.
 - Give explicit numbers; if the user gives none, pick one and say it. «Верни как было» = revert that change.
 - Push only when the user says «запушь»: `git -c push.negotiate=true push origin main`.
 - Prices: Google Sheet "Strandead: ресурсы" (id 1qDL8NcVYBKnG7JDfn5D0V5UuSrnKaXtq5eHhU_44Tzo, tabs "Задачи" and "Крафт", column K = id). The user edits it; read it only when asked («прочитай таблицу»), do not write to it unless asked; show what differs from the code before changing the prices. In the code: `PRC` (01) = the tasks (t_samples … t_launcher, the chainsaw t_saw), `rec` (01) = recipes and the three guns, `TKC` (20) = canister in `rec`; the talks and the tasks take their numbers from there (prTxt, prHave, prHas, prPay).
+- Tried and taken back by the user (20.12.2026): another light, colour grade, pastel colours, patches in the grass (commits 31094fe and the one after it). He also wants no grass tufts, the blob shadows and the striped fields as they are.
 - Unity port only when the web version is final.
 - Never use the `low-detail-building-*` models (Kenney City Kit Commercial); the towers are `com-tower-e` = building-skyscraper-e.
 - Text has two sizes only: headings `var(--th)` (Small 20 px, Large 26) and plain text `var(--tb)` (14 / 19), set by Settings → Text size (`body.dbig`, src/index.template.html). New UI text uses these variables, never px. Exceptions: the STRANDEAD logo, YOU DIED, icons, the small lines of the menu `var(--ts)` (11 / 16), the number under a picture on a button (17 / 23 % of the button, pictures 46 %, 34 % with a ring and a number: all goes with the size of the button), the text of the next task `.now`, the next task in the TASK COMPLETE banner `#tcb i`, the description in the recipe window `.rc-d` and the text of dialogues `#dt` = `calc(var(--tb) + 2px)` (16 / 21).
@@ -24,7 +25,6 @@ Published as claude.ai artifact slug `7910a6fc-c3a0-4c1e-8f2c-8eb72bd895de`: pub
 
 ## Map of the code (where to look)
 - `00-core` state, helpers, ground material (GMAT), floorCol (old ground colour, only tints trees now)
-- `LOOK` (00) = the colour grade of the whole picture, pastel, yellow-green most of all (user, 20.12.2026) (tone mapping inside each material; fog colours go through `lookHex`; the HUD in WebGL is drawn without it) and the light outdoors (sun x1.5, sky x0.72, 25d); the patches of the grass are in `fldC` (17b); the striped fields stay (user, 20.12.2026), no grass tufts, blob shadows only
 - `01-prefabs` crafting recipes (`rec`), enemy AI main loop, camera, HUD message (`msgT`)
 - speeds on foot: `HWALK` 9, `HRUN` 18 m/s, `FOEK` 1.5 = all aliens (01-prefabs)
 - `02-world-chunks` chunk streaming (CHQ, chunkScan, streamMore), culling (`cull`), decor

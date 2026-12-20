@@ -55,8 +55,6 @@ function stickDraw() {
   popsUpd(); // (25a)
   thrDraw(); // the arrows to the enemies out of view (06)
   ren.autoClear = false;
-  ren.toneMapping = THREE.NoToneMapping; // the HUD keeps its own colours
   ren.render(STKG.s, c);
-  ren.toneMapping = THREE.CustomToneMapping;
   ren.autoClear = true;
 }

@@ -72,6 +72,7 @@ function farPass() {
   const rk = 1 - 0.45 * (ENV.fogK || 0); // rain brings the far haze closer too (25d)
   fg.near = FAR.F0 * rk;
   fg.far = FAR.F1 * rk;
+  if (FARG && FARG.visible) fgUpd(); // the ground's camera ray, light and haze (25j: it takes the far fog set just now)
   ren.render(scene, c);
   ren.autoClear = true;
   scene.background = bg;
@@ -79,4 +80,35 @@ function farPass() {
   fg.far = f0;
   ren.clearDepth();
   return true;
+}
+
+// each frame (24): on foot the rows of trees between the fields (25k) and the trees and big things of the parks (25p) are
+// in the far pass too, so far towns stand behind trees; in flight they go back to the plane's pass
+function farUpd() {
+  for (const o of FTR.m.values()) if (o.m) farLay(o.m);
+  for (const m of [PKF.t, PKF.o, FARG]) if (m) farLay(m);
+  if (FLYING || !farOk() || !IMT.n) return;
+  // the plane's flat ground with the fields (25j) under the far trees and places: past the near view there was only the pale sky
+  if (!FARG) {
+    const gg = new THREE.PlaneGeometry(6000, 6000);
+    gg.rotateX(-Math.PI / 2);
+    FARG = new THREE.Mesh(gg, fgMat());
+    FARG.frustumCulled = false;
+    FARG.renderOrder = GORD;
+    scene.add(FARG);
+    farLay(FARG);
+  }
+  FARG.visible = true;
+  FARG.position.set(Math.round(pl.position.x / 100) * 100, -0.3, Math.round(pl.position.z / 100) * 100);
+  ftUpd();
+  for (const o of FTR.m.values()) if (o.m && !o.m.visible) o.m.visible = true;
+  if (!PKF.t || Math.hypot(pl.position.x - PKF.x, pl.position.z - PKF.z) > 600) {
+    try {
+      pkMake(); // (the real big things of the parks, PKF.R, are only put in by pkUpd in flight)
+    } catch (e) {
+      (window.ERRL = window.ERRL || []).push("parks: " + e.message);
+    }
+    for (const m of [PKF.t, PKF.o]) if (m) farLay(m);
+  }
+  for (const m of [PKF.t, PKF.o]) if (m && !m.parent) scene.add(m);
 }

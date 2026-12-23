@@ -202,6 +202,7 @@ function storyUpd(dt) {
   stageWatch();
   faceUpd(dt); // the aliens' faces (25v)
   pfaceUpd(dt); // and the people's
+  farUpd(); // the far trees on foot (25x)
   nodeWobUpd(dt);
   sporeUpd(dt);
   envUpd(dt);

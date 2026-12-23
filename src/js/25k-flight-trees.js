@@ -3,7 +3,7 @@
 const FTR = { B: 2, R: 1500, m: new Map(), q: [] };
 // once a frame in flight
 function ftUpd() {
-  if (!FLYING || !IMT.n || (JT.on && JT.still)) return;
+  if (!(FLYING || farOk()) || !IMT.n || (JT.on && JT.still)) return; // (on foot too: the far view, 25x)
   const S = FLD.S * FTR.B,
     px = pl.position.x,
     pz = pl.position.z,
@@ -54,6 +54,7 @@ function ftStep(o) {
   if (o.m) {
     WS.tg.push("trees");
     scene.add(o.m);
+    farLay(o.m); // (25x)
   }
 }
 // in the plane they are shown, elsewhere the real ones stand there

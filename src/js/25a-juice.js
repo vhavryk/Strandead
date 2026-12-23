@@ -180,7 +180,10 @@ function hitStop(dtRaw) {
 // ---- a killed alien does not vanish at once: for DZ.T s it squashes flat and wide and sinks a little, then it is
 // hidden (the user, 24.12.2026). Seen from the change dead/alive, so every way of killing gets it; not the bosses (their own
 // clip). Runs right before the picture is drawn, after everything that hides the dead ----
-const DZ = { T: 0.45 };
+// a killed alien goes down into the ground (the user, 24.12.2026; it used to squash flat): T seconds, a little shaking,
+// as deep as it is tall (H = its height, measured once at the kill)
+const DZ = { T: 0.7, SH: 0.06 };
+const DZB = new THREE.Box3();
 function dzUpd(dt) {
   for (const f of foes) {
     const dead = f.dead > 0;
@@ -188,6 +191,11 @@ function dzUpd(dt) {
       f.dz = DZ.T;
       f._dzs = f.m.scale.x;
       f._dzy = f.m.position.y;
+      f.m.updateMatrixWorld(true);
+      DZB.setFromObject(f.m);
+      f._dzh = Math.max(1, DZB.max.y - f._dzy) + 0.2;
+      f._dzx = f.m.position.x;
+      f._dzz = f.m.position.z;
     }
     f._wd = dead;
     if (f.dz > 0) {
@@ -195,7 +203,7 @@ function dzUpd(dt) {
       if (f.dz <= 0 || !dead) {
         f.dz = 0;
         f.m.scale.setScalar(f._dzs);
-        f.m.position.y = f._dzy;
+        f.m.position.set(f._dzx, f._dzy, f._dzz);
         if (dead) f.m.visible = false;
       } else {
         const k = 1 - f.dz / DZ.T,
@@ -203,8 +211,8 @@ function dzUpd(dt) {
           s = f._dzs;
         f.m.visible = true;
         f.sk.visible = true;
-        f.m.scale.set(s * (1 + 0.4 * e), s * (1 - 0.88 * e), s * (1 + 0.4 * e));
-        f.m.position.y = f._dzy - 0.15 * e;
+        const w = DZ.SH * s * (1 - k);
+        f.m.position.set(f._dzx + w * Math.sin(T * 61), f._dzy - f._dzh * e, f._dzz + w * Math.cos(T * 53));
       }
     }
     f._wv = f.m.visible && !dead;

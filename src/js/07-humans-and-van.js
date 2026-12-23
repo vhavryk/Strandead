@@ -13,6 +13,7 @@ function survH(a, b) {
 function hum(k, h, anim, ts) {
   h *= 1.3; // every person in the game is 30% taller
   const c = THREE.SkeletonUtils ? THREE.SkeletonUtils.clone(kmodels[k]) : kmodels[k].clone(true);
+  if (typeof pfaceAdd == "function") pfaceAdd(c); // a scared mouth, shown when aliens are near (25v)
   c.traverse((o) => {
     if (o.isMesh) {
       o.frustumCulled = false;

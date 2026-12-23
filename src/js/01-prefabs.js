@@ -2190,6 +2190,7 @@ function hit() {
   swing = 1;
   meleeDmg();
 }
+const FOEMIN = 2.1; // m, for an alien of the usual size (brutes in proportion)
 function meleeDmg() {
   sfx("chop");
   if (typeof blkHit == "function" && blkHit()) return;
@@ -2907,6 +2908,13 @@ function loop(ts) {
       const st = Math.min(Math.abs(da) * Math.min(1, dt * 4), (f.boss ? 2 : 3.5) * dt);
       f.m.rotation.y += Math.sign(da) * st;
     }
+    // not closer than FOEMIN to the hero: closer, a helmet filled the whole screen (or the camera was inside it)
+    const fmin = FOEMIN * Math.max(1, f.m.scale.x / 1.5 || 1);
+    if (!f.boss && !DRIVE && d < fmin && d > 0.01) {
+      const k = (fmin - d) / d;
+      p.x -= dx * k;
+      p.z -= dz * k;
+    }
     if (
       !INF &&
       !DRIVE &&
@@ -2942,9 +2950,13 @@ function loop(ts) {
   if (FLYING) flyCam();
   else flyFxOff();
   if (FLYING);
-  else if (DRIVE) driveCam(dt);
+  else if (DRIVE) {
+    runView(dt, false); // (back to 70 if he got in while running)
+    driveCam(dt);
+  }
   else {
-    cam.position.set(pl.position.x, pl.position.y + 1.7 - deathSink(), pl.position.z);
+    cam.position.set(pl.position.x, pl.position.y + 1.7 - deathSink() + stepBob(), pl.position.z);
+    runView(dt, EN > 0 && BOB.a > 0.01); // (25a)
     KICK.p *= Math.exp(-dt * KICK.BACK); // the kick of a shot dies away (25a)
     cam.rotation.set(pitch + KICK.p + (SHK > 0 ? (R() - 0.5) * SHK : 0), yaw + (SHK > 0 ? (R() - 0.5) * SHK : 0), deathRoll());
     wakeUpd(dtRaw); // the beginning of a new game (25t)
@@ -2991,6 +3003,7 @@ function loop(ts) {
     pageProbe();
     return; // jerk test: the picture is not drawn
   }
+  dzUpd(dt); // a killed alien squashes into the ground instead of vanishing (25a)
   UMWS = !UMWOFF;
   try {
     scene.updateMatrixWorld();

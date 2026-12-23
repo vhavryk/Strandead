@@ -5,6 +5,8 @@
 <meta name="claude:search" content="Strandead: a low-poly 3D survival game for phones and tablets. Gather and craft, fight aliens, drive cars, fly a crop-duster plane over farm fields and towns, follow the story from the cryo center. Bright, flat-shaded open world.">
 
 <style>
+/* the sunset scene of the game, once in the file: behind the loading screen and the start menu */
+:root{--mbg:url(@@MENUBG@@)}
 /* the two text sizes of the whole game: --th headings, --tb plain text. Settings -> Text size: Large puts .dbig on body */
 :root{--th:20px;--tb:14px}body.dbig{--th:26px;--tb:19px;font-size:var(--tb)}small{font-size:1em}
 :root{--ui:rgba(30,18,50,.74);--tx:#fff;--ac:#ffcf5a;--bg:#2a1b45;box-sizing:border-box}
@@ -37,11 +39,11 @@ button:disabled{opacity:.4;border-color:#888}
 #msg{left:50%;top:auto;bottom:calc(env(safe-area-inset-bottom,0px) + 160px);transform:translateX(-50%);max-width:86vw}
 @media (min-width:820px){#msg{bottom:calc(env(safe-area-inset-bottom,0px) + 40px);max-width:calc(100vw - 480px)}}
 #ld,#mm,#st{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:#eaf8ff;font-family:system-ui,sans-serif;transition:opacity .7s}
-#ld{z-index:50;background:radial-gradient(ellipse at 50% 38%,#2a2160 0,#150f33 55%,#07061a 100%)}
+#ld{z-index:50;background:radial-gradient(ellipse at 50% 42%,rgba(20,14,48,.55) 0,rgba(8,6,24,.88) 75%),var(--mbg) 70% 50%/cover no-repeat #07061a} /* the same scene as the menu, darker (the user, 24.12.2026) */
 #mm{z-index:45;display:none;opacity:0;background:#07061a;transition:opacity .8s}
 #st{z-index:60;display:none;background:rgba(5,4,18,.82);backdrop-filter:blur(4px)}
 /* the start menu shows a scene of the game at sunset (assets/menu-bg.jpg), slowly coming closer (the user, 23.12.2026) */
-#mmbg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:70% 50%;transform-origin:72% 55%;animation:mmzoom 28s ease-in-out infinite alternate}
+#mmbg{position:absolute;inset:0;width:100%;height:100%;background:var(--mbg) 70% 50%/cover no-repeat;transform-origin:72% 55%;animation:mmzoom 28s ease-in-out infinite alternate}
 @keyframes mmzoom{from{transform:scale(1.02)}to{transform:scale(1.1)}}@media (prefers-reduced-motion:reduce){#mmbg{animation:none}}
 #mm:after{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 45%,transparent 45%,rgba(3,2,12,.65) 100%),linear-gradient(to top,rgba(5,3,16,.8),transparent 38%)}
 .mmc{position:relative;z-index:2;display:flex;flex-direction:column;align-items:center;gap:12px;padding:20px;width:min(380px,92vw)}
@@ -117,7 +119,9 @@ button:disabled{opacity:.4;border-color:#888}
 @keyframes ddin{from{letter-spacing:.5em;opacity:0;filter:blur(10px)}to{letter-spacing:.12em;opacity:1;filter:none}}
 .dd-c{font:600 var(--th) system-ui,sans-serif;opacity:.95}.dd-st{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-top:4px}.dd-st div{background:#ffffff12;border:1px solid #ff5a6a55;border-radius:12px;padding:8px 16px;font:500 var(--tb) system-ui,sans-serif;opacity:.92}.dd-st b{display:block;font:800 var(--th) system-ui,sans-serif;color:#ffd0d6}
 @media (max-height:780px){#dead{gap:min(10px,1.6vh);padding:10px;overflow:auto;justify-content:center}.dd-t{font-size:clamp(30px,min(13vw,15vh),96px)}.dd-c{font-size:var(--th)}.dd-st div{padding:5px 12px;font-size:var(--tb)}.dd-st b{font-size:var(--th)}#dead .dd-k{font-size:var(--tb)}#dead .dd-b{flex-direction:row;flex-wrap:wrap;justify-content:center;width:min(640px,94vw);margin-top:2px;gap:8px}#dead .dd-b .mb{width:auto;flex:1 1 150px;font-size:var(--th)!important;padding:6px 14px!important;min-height:50px!important}}
-.adi{display:inline-block;background:#ffcf5a;color:#2a1b45;border-radius:8px;padding:2px 8px;margin-right:10px;font:900 var(--tb) system-ui,sans-serif;letter-spacing:.04em;vertical-align:middle}#dd-rev{border-color:#6aff9a;color:#d4ffe2}#adov{position:fixed;inset:0;z-index:90;display:none;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:#000d;color:#fff;font:700 var(--th) system-ui,sans-serif}
+.adi{display:inline-block;background:#ffcf5a;color:#2a1b45;border-radius:8px;padding:2px 8px;margin-right:10px;font:900 var(--tb) system-ui,sans-serif;letter-spacing:.04em;vertical-align:middle}#dd-rev{border-color:transparent;color:#d4ffe2}
+/* yellow = the action: Try again is filled, the other two are dark (the user, 24.12.2026) */
+#dd-again{background:#ffcf5a;border-color:#ffcf5a;color:#2a1b45}#dd-menu{border-color:transparent}#adov{position:fixed;inset:0;z-index:90;display:none;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:#000d;color:#fff;font:700 var(--th) system-ui,sans-serif}
 .dd-k{font:500 var(--tb) system-ui,sans-serif;opacity:.65;max-width:min(380px,86vw)}.dd-b{display:flex;flex-direction:column;gap:10px;width:min(300px,84vw);margin-top:10px}
 #bhd{display:none;margin-top:6px;width:fit-content;background:#b0182ccc;border:1px solid #ff8a98;border-radius:10px;padding:4px 10px;font:700 var(--tb) system-ui,sans-serif;color:#fff;text-shadow:0 1px 2px #000;animation:bhp .8s ease-in-out infinite alternate}@keyframes bhp{from{opacity:.75}to{opacity:1}}
 .ttl,.dd-t,.rc-t,#tcb b{font-family:"Russo One",system-ui,sans-serif!important;font-weight:400!important}
@@ -145,7 +149,7 @@ End of the story.<button id="endb" style="margin-top:20px">Keep playing</button>
 
 <div id="ld"><div class="snow" id="ld-snow"></div><div class="ttl" style="font-size:clamp(40px,10vw,84px)">STRANDEAD</div><div class="sub">Low-poly survival</div>
 <div class="lbar"><div id="ld-bar"></div></div><div id="ld-pc">0%</div><div id="ld-tip"></div></div>
-<div id="mm"><img id="mmbg" alt="" src="@@MENUBG@@"><div class="snow" id="mm-snow"></div>
+<div id="mm"><div id="mmbg"></div><div class="snow" id="mm-snow"></div>
 <div class="mmsh"></div><div class="mmc"><div class="ttl">STRANDEAD</div><div class="sub">Low-poly survival</div>
 <button class="mmb pri" id="mm-c"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor"/></svg><span>Continue<i id="mm-sub"></i><u><s id="mm-pg"></s></u></span></button>
 <div class="mm2"><button class="mmb" id="mm-n"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="3" stroke-linecap="round" fill="none"/></svg>New game</button><button class="mmb" id="mm-s"><svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-linecap="round"><path d="M4 7h9M17 7h3M4 17h3M11 17h9" stroke-width="2.6"/><circle cx="15" cy="7" r="2.6" stroke-width="2.4"/><circle cx="9" cy="17" r="2.6" stroke-width="2.4"/></g></svg>Settings</button></div></div><div class="ver">v1.0</div></div>
@@ -155,6 +159,7 @@ End of the story.<button id="endb" style="margin-top:20px">Keep playing</button>
 <div id="cf"><div class="card"><h2>Start a new game?</h2><div style="opacity:.85;font:500 var(--tb)/1.4 system-ui,sans-serif">Your saved game will be deleted and a new one will begin. This cannot be undone.</div><button class="mb pri" id="cf-y">Delete save and start new</button><button class="mb" id="cf-n">Cancel</button></div></div>
 <div id="st"><div class="card cwc"><div class="tabs"><button id="st-tab" class="on">Settings</button><button id="st-x">✕</button></div><div class="ml ms">
 <div class="row">Sound<div class="seg"><button id="s-on">On</button><button id="s-off">Off</button></div></div>
+<div class="row">Music<div class="seg"><button id="s-mon">On</button><button id="s-moff">Off</button></div></div>
 <div class="row">Graphics quality<div class="seg"><button id="q-hi">High</button><button id="q-lo">Low</button></div></div>
 <div class="row">Text size<div class="seg"><button id="d-sm">Small</button><button id="d-lg">Large</button></div></div>
 <div class="row">Auto fire<div class="seg"><button id="af-on">On</button><button id="af-off">Off</button></div></div>

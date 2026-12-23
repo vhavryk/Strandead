@@ -52,7 +52,7 @@ function assignType(f, i) {
     dmg: d.dmg,
     agro: d.agro,
     hold: d.hold || 0,
-    reach: (d.reach || 1.4) * 1.5,
+    reach: (d.reach || 1.4) * 1.8, // (1.8, was 1.5: they bite from a little farther, so a face does not fill the screen; the user 24.12.2026)
   });
   f.bsc = d.sc * 1.5;
   f.m.scale.setScalar(f.bsc);

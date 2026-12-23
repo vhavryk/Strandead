@@ -196,10 +196,12 @@ function storyUpd(dt) {
   gshUpd();
   fadeWatch();
   audUpd();
+  musUpd(dt); // music and birds (25w)
   resWatch();
   deathFxUpd(dt);
   stageWatch();
   faceUpd(dt); // the aliens' faces (25v)
+  pfaceUpd(dt); // and the people's
   nodeWobUpd(dt);
   sporeUpd(dt);
   envUpd(dt);

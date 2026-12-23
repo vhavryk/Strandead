@@ -103,6 +103,15 @@ function intGlowMat(op) {
     }))
   );
 }
+let INTWARM = null;
+function intWarm() {
+  if (!INTWARM) {
+    INTWARM = intGlowMat(0.12).clone();
+    INTWARM.opacity = 0.34;
+    INTWARM.color.setHex(0xffd9a6);
+  }
+  return INTWARM;
+}
 // floor of a hall: hx x hz half-sizes, tiles about 1.6 m (boards for houses)
 function intFloor(g, id, hx, hz) {
   const L = intLook(id),
@@ -131,11 +140,11 @@ function intCeiling(g, id, hx, hz) {
   halo.rotateX(Math.PI / 2);
   pool.rotateX(-Math.PI / 2);
   for (let x = -hx + 4; x < hx; x += 6) {
-    A(g, Bx(1.6, 0.15, 0.6), 0xffffff, x, INTH - 0.05, 0, 0xdfe9ff);
+    A(g, Bx(1.6, 0.15, 0.6), 0xffffff, x, INTH - 0.05, 0, 0xfff0d6); // warm lamps (was a cold 0xdfe9ff; the user, 24.12.2026)
     const h = new THREE.Mesh(halo, intGlowMat(0.3));
     h.position.set(x, INTH - 0.14, 0);
     g.add(h);
-    const p = new THREE.Mesh(pool, intGlowMat(0.12));
+    const p = new THREE.Mesh(pool, intWarm()); // a warm pool of light under each lamp
     p.position.set(x, 0.115, 0);
     g.add(p);
   }

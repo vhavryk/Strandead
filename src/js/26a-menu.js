@@ -263,7 +263,7 @@ function cwTab(t, keep) {
       mnSide(mnHead(/^</.test(c[0]) ? c[0] : "<i>" + c[0] + "</i>", c[1], "have " + (c[2] || 0)) + "<p>" + (MNR[c[1]] || "") + "</p>" + (use.length ? "<p>Needed for: " + use.join(", ") + "</p>" : "") + (bleed ? "<p>You are bleeding. Use a medkit.</p>" : ""));
   } else {
     b.innerHTML =
-      '<div class="ml ms"><div class="row">Sound<div class="seg"><button id="c-son">On</button><button id="c-soff">Off</button></div></div><div class="row">Graphics quality<div class="seg"><button id="c-hi">High</button><button id="c-lo">Low</button></div></div><div class="row">Text size<div class="seg"><button id="c-ds">Small</button><button id="c-dl">Large</button></div></div><div class="row">Auto fire<div class="seg"><button id="c-afon">On</button><button id="c-afoff">Off</button></div></div><div class="row"><span>Look sensitivity <b id="c-sv"></b></span><input type="range" id="c-sens" min="0.4" max="2" step="0.1"></div><div class="row"><button class="mb" id="c-del">Delete saved game</button></div></div>';
+      '<div class="ml ms"><div class="row">Sound<div class="seg"><button id="c-son">On</button><button id="c-soff">Off</button></div></div><div class="row">Music<div class="seg"><button id="c-mon">On</button><button id="c-moff">Off</button></div></div><div class="row">Graphics quality<div class="seg"><button id="c-hi">High</button><button id="c-lo">Low</button></div></div><div class="row">Text size<div class="seg"><button id="c-ds">Small</button><button id="c-dl">Large</button></div></div><div class="row">Auto fire<div class="seg"><button id="c-afon">On</button><button id="c-afoff">Off</button></div></div><div class="row"><span>Look sensitivity <b id="c-sv"></b></span><input type="range" id="c-sens" min="0.4" max="2" step="0.1"></div><div class="row"><button class="mb" id="c-del">Delete saved game</button></div></div>';
     const qh = $("c-hi"),
       ql = $("c-lo"),
       sl = $("c-sens"),
@@ -278,9 +278,13 @@ function cwTab(t, keep) {
         $("c-sv").textContent = SENS.toFixed(1) + "x";
         $("c-son").classList.toggle("on", AUD.on);
         $("c-soff").classList.toggle("on", !AUD.on);
+        $("c-mon").classList.toggle("on", MUS.on);
+        $("c-moff").classList.toggle("on", !MUS.on);
       };
     $("c-son").onclick = () => (audSet(true), sync());
     $("c-soff").onclick = () => (audSet(false), sync());
+    $("c-mon").onclick = () => (musSet(true), sync());
+    $("c-moff").onclick = () => (musSet(false), sync());
     $("c-ds").onclick = () => setDBig(false, sync);
     $("c-dl").onclick = () => setDBig(true, sync);
     $("c-afon").onclick = () => setAutoF(true, sync);

@@ -605,7 +605,7 @@ function muzzleFlash(t) {
     tw.add(fl);
     tw.userData.fl = fl;
   }
-  const k = lh * 0.04 * (t == "shotgun" ? 1.7 : t == "pistol" ? 5 : 1);
+  const k = lh * 0.04 * (t == "shotgun" ? 1.7 : t == "pistol" ? 5 : 1) * 1.6; // (1.6: bigger, the user 24.12.2026)
   fl.scale.set(k / tw.scale.x, k / tw.scale.y, k / tw.scale.z);
   fl.rotation.z = Math.random() * 6.28;
   fl.visible = true;

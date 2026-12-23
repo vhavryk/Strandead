@@ -53,7 +53,7 @@ function faceUpd(dt) {
     const F = f.face;
     if (!F) continue;
     if (f.ouch > 0) f.ouch -= dt;
-    let s = 0;
+    let s = f.dz > 0 ? 2 : 0; // dying: in pain (25a)
     if (!f.dead && f.sk && f.sk.visible) {
       const dx = f.m.position.x - px,
         dz = f.m.position.z - pz,
@@ -62,4 +62,76 @@ function faceUpd(dt) {
     }
     if (s != F.s) faceSet(F, s);
   }
+}
+// ---- people: a scared "O" mouth on the head when an alien is within 15 m of them (the user, 24.12.2026). The mouth is a
+// piece of the person like the others, so it is drawn in the people's batches (25u): no draw call of its own ----
+// (var and made on first use: people are made by hum (07) while the game loads, before this file has run)
+var PFACE = PFACE || pfaceNew();
+function pfaceNew() {
+  return { L: [], R: 15, t: 0, mat: null, geo: {} };
+}
+function pfaceAdd(c) {
+  if (!PFACE) PFACE = pfaceNew();
+  let hd = null;
+  c.traverse((o) => {
+    if (!hd && o.isMesh && /head/i.test(o.name)) hd = o;
+  });
+  if (!hd) return;
+  const k = hd.geometry.uuid;
+  if (!PFACE.geo[k]) {
+    hd.geometry.computeBoundingBox();
+    const b = hd.geometry.boundingBox,
+      w = b.max.x - b.min.x,
+      h = b.max.y - b.min.y,
+      g = new THREE.BoxGeometry(w * 0.46, h * 0.21, w * 0.04); // (wide: it covers the smile drawn on the head)
+    g.translate((b.min.x + b.max.x) / 2, b.min.y + h * 0.25, b.max.z + w * 0.01);
+    PFACE.geo[k] = g;
+  }
+  if (!PFACE.mat) PFACE.mat = new THREE.MeshBasicMaterial({ color: 0x2a1a1a });
+  const m = new THREE.Mesh(PFACE.geo[k], PFACE.mat);
+  m.visible = false;
+  hd.add(m);
+  PFACE.L.push(m);
+}
+function pfaceUpd(dt) {
+  if ((PFACE.t -= dt) > 0) return;
+  PFACE.t = 0.3;
+  const px = pl.position.x,
+    pz = pl.position.z,
+    F = [];
+  for (const f of foes) {
+    if (f.dead || !f.m.visible) continue;
+    const x = f.m.position.x,
+      z = f.m.position.z;
+    if (Math.abs(x - px) < 80 && Math.abs(z - pz) < 80) F.push(x, z);
+  }
+  const L = PFACE.L,
+    v = new THREE.Vector3(),
+    R2 = PFACE.R * PFACE.R;
+  let w = 0;
+  for (let i = 0; i < L.length; i++) {
+    const m = L[i];
+    let r = m;
+    while (r.parent) r = r.parent;
+    if (r !== scene) {
+      // not in the scene: kept a while (it may come back), dropped after 30 s
+      if ((m.__pf = (m.__pf || 0) + 0.3) > 30) continue;
+      L[w++] = m;
+      continue;
+    }
+    m.__pf = 0;
+    L[w++] = m;
+    let on = false;
+    if (F.length) {
+      m.parent.getWorldPosition(v);
+      if (Math.abs(v.x - px) < 70 && Math.abs(v.z - pz) < 70)
+        for (let j = 0; j < F.length && !on; j += 2) {
+          const dx = F[j] - v.x,
+            dz = F[j + 1] - v.z;
+          on = dx * dx + dz * dz < R2;
+        }
+    }
+    m.visible = on;
+  }
+  L.length = w;
 }

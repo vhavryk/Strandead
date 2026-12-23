@@ -155,13 +155,60 @@ function juiceHit(f, kill) {
 const KICK = { p: 0, BACK: 14, pistol: 0.022, shotgun: 0.06, rifle: 0.011, MAX: 0.08 };
 function kickShot(t) {
   KICK.p = Math.min(KICK.MAX, KICK.p + (KICK[t] || 0.02));
+  KICK.lt = KICK.LT; // the shot lights up the place for a moment (envUpd, 25d: the sky light, no extra lamp)
 }
+KICK.LT = 0.07;
+KICK.lt = 0;
+// ---- running: the view widens a little; walking: the camera goes up and down with the steps (the user, 24.12.2026) ----
+const RUNV = { fov: 70, RUN: 6, BOB: 1.5 };
+function runView(dt, running) {
+  const want = 70 + (running ? RUNV.RUN : 0);
+  if (Math.abs(RUNV.fov - want) < 0.02 && cam.fov == RUNV.fov) return;
+  RUNV.fov += (want - RUNV.fov) * Math.min(1, dt * 6);
+  if (Math.abs(RUNV.fov - want) < 0.02) RUNV.fov = want;
+  cam.fov = RUNV.fov;
+  cam.updateProjectionMatrix();
+}
+const stepBob = () => -Math.abs(Math.cos(BOB.p)) * BOB.a * RUNV.BOB;
 // ---- hit stop: for HSTOP.t seconds the world runs at HSTOP.K of its speed (the shake goes on) ----
 const HSTOP = { t: 0, BIG: 0.07, BOSS: 0.12, K: 0.05 };
 function hitStop(dtRaw) {
   if (HSTOP.t <= 0) return 1;
   HSTOP.t -= Math.min(dtRaw, 0.1);
   return HSTOP.K;
+}
+// ---- a killed alien does not vanish at once: for DZ.T s it squashes flat and wide and sinks a little, then it is
+// hidden (the user, 24.12.2026). Seen from the change dead/alive, so every way of killing gets it; not the bosses (their own
+// clip). Runs right before the picture is drawn, after everything that hides the dead ----
+const DZ = { T: 0.45 };
+function dzUpd(dt) {
+  for (const f of foes) {
+    const dead = f.dead > 0;
+    if (dead && !f._wd && f._wv && !f.boss && f.sk && !FLYING) {
+      f.dz = DZ.T;
+      f._dzs = f.m.scale.x;
+      f._dzy = f.m.position.y;
+    }
+    f._wd = dead;
+    if (f.dz > 0) {
+      f.dz -= dt;
+      if (f.dz <= 0 || !dead) {
+        f.dz = 0;
+        f.m.scale.setScalar(f._dzs);
+        f.m.position.y = f._dzy;
+        if (dead) f.m.visible = false;
+      } else {
+        const k = 1 - f.dz / DZ.T,
+          e = k * k,
+          s = f._dzs;
+        f.m.visible = true;
+        f.sk.visible = true;
+        f.m.scale.set(s * (1 + 0.4 * e), s * (1 - 0.88 * e), s * (1 + 0.4 * e));
+        f.m.position.y = f._dzy - 0.15 * e;
+      }
+    }
+    f._wv = f.m.visible && !dead;
+  }
 }
 function juiceHurt(n) {
   sfx("hurt");
@@ -252,7 +299,8 @@ const RESN = { wood: "Wood", stone: "Stone", crystal: "Crystal", sample: "Sample
   const st = document.createElement("style");
   st.textContent =
     ".rpop{position:fixed;left:50%;top:58%;z-index:4;pointer-events:none;font:800 var(--th)/1 system-ui,sans-serif;" +
-    "text-shadow:0 0 3px #000,0 2px 4px #000;white-space:nowrap;transform:translateX(-50%);animation:rpop 1.1s ease-out forwards}" +
+    "text-shadow:-2px 0 #1a1030,2px 0 #1a1030,0 -2px #1a1030,0 2px #1a1030,-1px -1px #1a1030,1px 1px #1a1030,-1px 1px #1a1030,1px -1px #1a1030,0 3px 6px #000;" + // a dark rim: readable on a bright sky too (the user, 24.12.2026)
+    "white-space:nowrap;transform:translateX(-50%);animation:rpop 1.1s ease-out forwards}" +
     "@keyframes rpop{0%{opacity:0;translate:0 10px;scale:.8}15%{opacity:1;translate:0 0;scale:1.1}30%{scale:1}100%{opacity:0;translate:0 -38px}}";
   document.head.appendChild(st);
 })();

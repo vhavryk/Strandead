@@ -237,7 +237,40 @@ function studioPut(g) {
   for (const [w, p] of L.w) stOnWall(Q, L, w, p, K, 1);
   for (const [w, p] of L.p) stOnWall(Q, L, w, p, K, 0);
   stMesh(g, Q);
+  stSun(g, L);
   return true;
+}
+// warm sunlight on the floor in front of each window (the user, 24.12.2026): one mesh of soft patches, added light
+const STSUN = { W: 3.4, D: 4.6, OUT: 2.6, mat: null };
+function stSun(g, L) {
+  if (!L.w.length) return;
+  const P = [],
+    U = [],
+    I = [];
+  for (const [w, p] of L.w) {
+    const v = STSUN.OUT,
+      x = w == "W" ? -L.hx + 0.25 + v : p,
+      z = w == "W" ? p : w == "N" ? -L.hz + 0.25 + v : L.hz - 0.25 - v,
+      a = w == "W" ? STSUN.D / 2 : STSUN.W / 2, // half size along x
+      b = w == "W" ? STSUN.W / 2 : STSUN.D / 2, // and along z
+      n = P.length / 3;
+    P.push(x - a, 0.14, z - b, x + a, 0.14, z - b, x + a, 0.14, z + b, x - a, 0.14, z + b);
+    U.push(0, 0, 1, 0, 1, 1, 0, 1);
+    I.push(n, n + 2, n + 1, n, n + 3, n + 2);
+  }
+  const o = new THREE.BufferGeometry();
+  o.setAttribute("position", new THREE.Float32BufferAttribute(P, 3));
+  o.setAttribute("uv", new THREE.Float32BufferAttribute(U, 2));
+  o.setIndex(I);
+  if (!STSUN.mat) {
+    STSUN.mat = intGlowMat(0.3).clone();
+    STSUN.mat.opacity = 0.55;
+    STSUN.mat.color.setHex(0xffc27a);
+  }
+  const m = new THREE.Mesh(o, STSUN.mat);
+  m.userData.st = 1;
+  m.renderOrder = 2;
+  g.add(m);
 }
 // the piles as meshes in group g
 function stMesh(g, Q) {

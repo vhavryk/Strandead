@@ -503,7 +503,11 @@ function wireMenu() {
     dl.textContent = da ? "Tap again to delete" : "Delete saved game";
     $("s-on").classList.toggle("on", AUD.on);
     $("s-off").classList.toggle("on", !AUD.on);
+    $("s-mon").classList.toggle("on", MUS.on);
+    $("s-moff").classList.toggle("on", !MUS.on);
   };
+  $("s-mon").onclick = () => (musSet(true), sync());
+  $("s-moff").onclick = () => (musSet(false), sync());
   $("s-on").onclick = () => (audSet(true), sync());
   $("s-off").onclick = () => (audSet(false), sync());
   $("mm-s").onclick = () => {
@@ -956,7 +960,6 @@ function wireCfg() {
 function bootFlow() {
   applyQ();
   wireCfg();
-  mkSnow($("ld-snow"), 40);
   mkStars();
   wireMenu();
   let auto = false;

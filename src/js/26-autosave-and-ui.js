@@ -500,7 +500,11 @@ function wireMenu() {
     $("sensv").textContent = SENS.toFixed(1) + "x";
     dl.disabled = !peekSave();
     dl.textContent = da ? "Tap again to delete" : "Delete saved game";
+    $("s-on").classList.toggle("on", AUD.on);
+    $("s-off").classList.toggle("on", !AUD.on);
   };
+  $("s-on").onclick = () => (audSet(true), sync());
+  $("s-off").onclick = () => (audSet(false), sync());
   $("mm-s").onclick = () => {
     da = 0;
     sync();

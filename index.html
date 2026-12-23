@@ -126,7 +126,8 @@ button:disabled{opacity:.4;border-color:#888}
 /* the words on the round buttons one under another */
 #bt #med,.dbig #bt #hit{word-spacing:100vw}
 /* low screens: the settings card in two columns, so Back stays on the screen */
-@media (max-height:520px){#st .card{width:min(640px,94vw);display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:14px 18px}#st h2{grid-column:1/-1}#st .mb{padding:6px 8px!important}}
+/* the Settings of the start screen look like the Settings tab of the game menu (the user, 23.12.2026): .cwc, .tabs, .ms in 26a */
+#st .tabs #st-tab{flex:0 1 auto;padding:6px 18px;pointer-events:none}#st .tabs{justify-content:space-between}#st .tabs #st-x{flex:0 0 54px;padding:0;background:#ffffff14}#st .ms{text-align:left}
 </style></head><body>
 <div id="hud" class="p"><div id="hrow"><div id="bar"><div id="hp"></div></div><div id="hpn"></div><div id="hdir"></div><div id="hmode"></div></div><div id="bhd"></div><div id="inv"></div><div id="cmp"></div></div>
 <div id="top"><button id="cfg" aria-label="Menu" style="display:none"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M4 6.5h16M4 12h16M4 17.5h16"/></svg></button><button id="cb">Craft</button><div id="craft" class="p"></div><button id="dbgb">Debug</button><div id="dbg" class="p"></div></div>
@@ -170,12 +171,13 @@ End of the story.<button id="endb" style="margin-top:20px">Keep playing</button>
 <div id="rc"><div class="card" id="rc-card"><div class="rc-t">NEW RECIPE</div><div class="rc-i" id="rc-i"></div><h2 id="rc-n"></h2><div class="rc-d" id="rc-d"></div><button class="mb" id="rc-x" style="padding:11px">Got it</button></div></div>
 <div id="dead"><div class="dd-t">YOU DIED</div><div class="dd-c" id="dd-cause"></div><div class="dd-st"><div><b id="dd-time">0:00</b>survived</div><div><b id="dd-kills">0</b>enemies killed</div></div><div class="dd-k" id="dd-task"></div><div class="dd-b"><button class="mb" id="dd-rev"><span class="adi">&#9654; AD</span>Revive</button><button class="mb pri" id="dd-again">Try again</button><button class="mb" id="dd-menu" style="padding:12px">Main menu</button></div></div>
 <div id="cf"><div class="card"><h2>Start a new game?</h2><div style="opacity:.85;font:500 var(--tb)/1.4 system-ui,sans-serif">Your saved game will be deleted and a new one will begin. This cannot be undone.</div><button class="mb pri" id="cf-y">Delete save and start new</button><button class="mb" id="cf-n">Cancel</button></div></div>
-<div id="st"><div class="card"><h2>Settings</h2>
+<div id="st"><div class="card cwc"><div class="tabs"><button id="st-tab" class="on">Settings</button><button id="st-x">✕</button></div><div class="ml ms">
+<div class="row">Sound<div class="seg"><button id="s-on">On</button><button id="s-off">Off</button></div></div>
 <div class="row">Graphics quality<div class="seg"><button id="q-hi">High</button><button id="q-lo">Low</button></div></div>
 <div class="row">Text size<div class="seg"><button id="d-sm">Small</button><button id="d-lg">Large</button></div></div>
 <div class="row">Auto fire<div class="seg"><button id="af-on">On</button><button id="af-off">Off</button></div></div>
 <div class="row"><span>Look sensitivity <b id="sensv"></b></span><input type="range" id="sens" min="0.4" max="2" step="0.1"></div>
-<button id="st-del" class="mb" style="padding:11px">Delete saved game</button><button id="st-x" class="mb pri" style="padding:11px">Back</button><div style="opacity:.6;grid-column:1/-1;margin-top:8px;font:500 var(--tb)/1.4 system-ui,sans-serif">Credits: "Weapon racks (Low-poly)" by Saucy (sketchfab.com/saucy), CC BY 4.0, changed</div></div></div>
+<div class="row"><button id="st-del" class="mb">Delete saved game</button></div><div class="mo">Credits: "Weapon racks (Low-poly)" by Saucy (sketchfab.com/saucy), CC BY 4.0, changed</div></div></div></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/utils/SkeletonUtils.js"></script>
@@ -20959,7 +20961,7 @@ function whereTxt() {
   try {
     h = location.host || location.protocol;
   } catch (e) {}
-  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build 2341a8";
+  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build 6f5691";
 }
 function steerTxt() {
   const st = Math.min(1, Math.hypot(jx, jz));
@@ -23686,7 +23688,11 @@ function wireMenu() {
     $("sensv").textContent = SENS.toFixed(1) + "x";
     dl.disabled = !peekSave();
     dl.textContent = da ? "Tap again to delete" : "Delete saved game";
+    $("s-on").classList.toggle("on", AUD.on);
+    $("s-off").classList.toggle("on", !AUD.on);
   };
+  $("s-on").onclick = () => (audSet(true), sync());
+  $("s-off").onclick = () => (audSet(false), sync());
   $("mm-s").onclick = () => {
     da = 0;
     sync();
@@ -24351,6 +24357,8 @@ const mnSvg = (k) => '<svg viewBox="0 0 24 24">' + MNI[k] + "</svg>";
   document.head.appendChild(st);
   for (const b of document.querySelectorAll(".tabs button[data-t]")) b.innerHTML = mnSvg(b.dataset.t) + "<span>" + b.textContent + "</span>";
   $("cw-x").innerHTML = mnSvg("x");
+  $("st-x").innerHTML = mnSvg("x"); // the Settings of the start screen: the same window (26)
+  $("st-tab").innerHTML = mnSvg("s") + "<span>Settings</span>";
 }
 // "wood 0/6, stone 2/6" in a task's text -> the text without it and the rows [name, have, of]
 function mnSplit(t) {

@@ -32,6 +32,8 @@ const mnSvg = (k) => '<svg viewBox="0 0 24 24">' + MNI[k] + "</svg>";
   document.head.appendChild(st);
   for (const b of document.querySelectorAll(".tabs button[data-t]")) b.innerHTML = mnSvg(b.dataset.t) + "<span>" + b.textContent + "</span>";
   $("cw-x").innerHTML = mnSvg("x");
+  $("st-x").innerHTML = mnSvg("x"); // the Settings of the start screen: the same window (26)
+  $("st-tab").innerHTML = mnSvg("s") + "<span>Settings</span>";
 }
 // "wood 0/6, stone 2/6" in a task's text -> the text without it and the rows [name, have, of]
 function mnSplit(t) {

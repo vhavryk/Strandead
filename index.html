@@ -86,7 +86,7 @@ button:disabled{opacity:.4;border-color:#888}
 .card{position:relative;z-index:2;width:min(400px,92vw);background:rgba(20,14,48,.92);border:2px solid rgba(160,220,255,.35);border-radius:18px;padding:20px;display:flex;flex-direction:column;gap:14px;text-align:left}
 .card h2{margin:0;font:800 var(--th) system-ui,sans-serif;letter-spacing:.08em}
 .row{display:flex;flex-direction:column;gap:6px;font:600 var(--tb) system-ui,sans-serif}
-.seg{display:flex;gap:8px}.seg button{flex:1;padding:10px;border-radius:12px}.seg button.on{background:#ffffff3a;color:#fff;border-color:#ffffff66}
+.seg{display:flex;gap:8px}.seg button{flex:1;padding:10px;border-radius:12px}.seg button.on{background:#e9ebf1;color:#2a1b45;border-color:#e9ebf1}
 .row input[type=range]{width:100%;accent-color:#ffcf5a}
 
 #cfg{width:50px;height:50px;padding:0;align-items:center;justify-content:center;border-radius:14px}#cfg svg{display:block}
@@ -102,10 +102,12 @@ button:disabled{opacity:.4;border-color:#888}
 #cf{position:fixed;inset:0;z-index:60;display:none;align-items:center;justify-content:center;background:rgba(5,4,18,.82);backdrop-filter:blur(4px);color:#eaf8ff;font-family:system-ui,sans-serif}#cf h2{margin:0}
 #cb{display:none!important}#cw-body #craft{display:flex;position:static}
 #rc{position:fixed;inset:0;z-index:60;display:none;align-items:center;justify-content:center;background:rgba(5,4,18,.8);backdrop-filter:blur(4px);color:#eaf8ff;font-family:system-ui,sans-serif}
-#rc-card{text-align:center;align-items:stretch;max-height:92vh;overflow:auto;animation:rcpop .45s cubic-bezier(.2,1.4,.4,1);border-color:#ffcf5a;box-shadow:0 0 40px #ffcf5a55}
+#rc-card{text-align:center;align-items:stretch;max-height:92vh;overflow:auto;animation:rcpop .45s cubic-bezier(.2,1.4,.4,1)}
+/* yellow = only an action: the recipe window keeps the light rim of all windows, its one button is yellow (the user, 23.12.2026) */
+#rc-x{background:#ffcf5a;border-color:#ffcf5a;color:#2a1b45}
 @media (max-height:780px){#rc-card{max-height:96vh;max-height:96dvh;padding:12px 16px;gap:min(8px,1.4vh);width:min(560px,94vw)}.rc-i{font-size:clamp(34px,10vh,72px)}#rc-card h2{font-size:var(--th)}.rc-d{font-size:calc(var(--tb) + 2px);line-height:1.35}.ig{padding:5px 10px;font-size:var(--tb)}#rc-x{font-size:var(--th)!important;padding:6px!important}}
 @keyframes rcpop{from{transform:scale(.6);opacity:0}to{transform:scale(1);opacity:1}}
-.wi{width:34px;height:34px;object-fit:contain;vertical-align:middle;margin-right:6px}.rc-i .wi{width:clamp(64px,16vh,120px);height:clamp(64px,16vh,120px);margin:0}.rt .wi{width:30px;height:30px;margin:0}.mb .wi{width:30px;height:30px}.rc-t{font:800 var(--tb) system-ui,sans-serif;letter-spacing:.3em;color:#ffcf5a}.rc-i{font-size:72.5px;line-height:1;filter:drop-shadow(0 0 14px #ffcf5a)}#rc-card h2{margin:0;font-size:var(--th)}
+.wi{width:34px;height:34px;object-fit:contain;vertical-align:middle;margin-right:6px}.rc-i .wi{width:clamp(64px,16vh,120px);height:clamp(64px,16vh,120px);margin:0}.rt .wi{width:30px;height:30px;margin:0}.mb .wi{width:30px;height:30px}.rc-t{font:800 var(--tb) system-ui,sans-serif;letter-spacing:.3em;color:#c8cbd2}.rc-i{font-size:72.5px;line-height:1;filter:drop-shadow(0 0 14px #ffcf5a)}#rc-card h2{margin:0;font-size:var(--th)}
 .rc-d{font:500 calc(var(--tb) + 2px)/1.45 system-ui,sans-serif;opacity:.88}.rc-h{font:700 var(--tb) system-ui,sans-serif;letter-spacing:.2em;text-transform:uppercase;opacity:.6;margin-top:2px}
 #rc-ing{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}.ig{background:#ffffff14;border:1px solid #ffffff25;border-radius:12px;padding:8px 12px;font:600 var(--tb) system-ui,sans-serif;display:flex;gap:6px;align-items:center}.ig.ok{border-color:#6aff9a;color:#b8ffd0}.ig.no{border-color:#ff6b8a;color:#ffc0cc}.ig small{opacity:.75;font-weight:500}
 #dead{position:fixed;inset:0;z-index:70;display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;color:#fff;font-family:system-ui,sans-serif;background:radial-gradient(ellipse at 50% 45%,rgba(90,6,14,.8) 0,rgba(30,2,6,.94) 60%,#050103 100%);opacity:0;transition:opacity 1.2s;padding:20px}
@@ -20957,7 +20959,7 @@ function whereTxt() {
   try {
     h = location.host || location.protocol;
   } catch (e) {}
-  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build 1f3440";
+  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build 2341a8";
 }
 function steerTxt() {
   const st = Math.min(1, Math.hypot(jx, jz));
@@ -24345,7 +24347,7 @@ const mnSvg = (k) => '<svg viewBox="0 0 24 24">' + MNI[k] + "</svg>";
     ".mi .tg{position:static;transform:none;flex:none;width:44px;height:42px;border:0;color:#c8cbd2;opacity:1}.mi .tg.on{color:#2a1b45;background:#e9ebf1!important}.mi .tg svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2.2}" +
     ".md{flex:none;opacity:.6;background:none;border:0!important;text-align:left;padding:8px 12px;min-height:40px;font:600 var(--tb) system-ui,sans-serif;color:#c8cbd2}.mo{opacity:.5;padding:0 12px;font:500 var(--tb)/1.5 system-ui,sans-serif}" +
     "#cw .dr{margin:0;color:inherit;font-size:1em}#cw .stp{margin:0;padding:2px 4px}" +
-    ".ms .row{flex:none;flex-direction:row;align-items:center;justify-content:space-between;gap:14px;background:#ffffff12;border-radius:13px;padding:8px 8px 8px 14px;margin:0;min-height:58px;box-sizing:border-box}.ms .row>.seg,.ms .row>input{flex:0 0 52%;width:52%;box-sizing:border-box;margin:0}.ms .mb,.ms>div{flex:none}.ms .seg button.on{background:#ffffff3a!important;color:#fff!important;border-color:transparent!important}.ms .seg button:not(.on){border-color:transparent!important;background:#ffffff14!important}.ms .mb{font-size:var(--tb)!important;border-color:transparent;background:#ffffff14;width:100%}";
+    ".ms .row{flex:none;flex-direction:row;align-items:center;justify-content:space-between;gap:14px;background:#ffffff12;border-radius:13px;padding:8px 8px 8px 14px;margin:0;min-height:58px;box-sizing:border-box}.ms .row>.seg,.ms .row>input{flex:0 0 52%;width:52%;box-sizing:border-box;margin:0}.ms .mb,.ms>div{flex:none}.ms .seg button.on{background:#e9ebf1!important;color:#2a1b45!important;border-color:transparent!important}.ms .seg button:not(.on){border-color:transparent!important;background:#ffffff14!important}.ms .mb{font-size:var(--tb)!important;border-color:transparent;background:#ffffff14;width:100%}";
   document.head.appendChild(st);
   for (const b of document.querySelectorAll(".tabs button[data-t]")) b.innerHTML = mnSvg(b.dataset.t) + "<span>" + b.textContent + "</span>";
   $("cw-x").innerHTML = mnSvg("x");

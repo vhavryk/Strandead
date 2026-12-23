@@ -8,9 +8,7 @@
     "#bt button{opacity:1!important}" +
     // no light rims on the buttons and the panels, only the windows (menu, recipe) have one (the user, 19.12.2026)
     // the panel with the health: the colours of the buttons. Only the heart has a colour (the user, 19.12.2026)
-    "#hud{background:rgba(18,10,34,.6)!important;box-shadow:none!important}#hdir,#hmode{color:#c8cbd2}" +
-    // the health: a bigger heart, its empty part visible, the number white and big (the user, 23.12.2026)
-    "#hud #bar{width:46px;height:46px;background:#ffffff55}#hud #hpn{color:#fff;font:800 var(--th)/46px system-ui,sans-serif;min-width:1.9em}#hud #hpn.lo{color:#ff7d93}" +
+    "#hud{background:rgba(18,10,34,.6)!important;box-shadow:none!important}#hud #hpn,#hdir,#hmode{color:#c8cbd2}" +
     R.replace(/(button|run)/g, "$1:active") + "," + T.replace(/(button|fsb)/g, "$1:active") + "{background:rgba(255,255,255,.4)!important}" +
     "#top>button svg,#fsb svg{filter:drop-shadow(0 0 1.5px #000)}" +
     // pictures instead of words (the user, 18.12.2026): data-i = which one, data-n = the number under it. The word stays in the

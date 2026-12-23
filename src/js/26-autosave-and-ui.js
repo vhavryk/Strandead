@@ -88,6 +88,7 @@ function saveGame(dead) {
 function applySave(s) {
   try {
     Q.s = s.Q;
+    STG.s = null; // (25a) no TASK COMPLETE for the stage the save starts at
     if (s.SWK) SWKILL = s.SWK;
     PKILL = s.PK || 0;
     if (s.NST)

@@ -914,6 +914,11 @@ function flightUpd(dt) {
         FLY.cells.add(t.id);
         FLY.area = FLY.cells.size;
         say("Sprayed: " + t.id + " (" + FLY.area + "/" + NEED + ")");
+        // the banner with the next place to spray (the last one: the stage's own TASK COMPLETE comes on landing)
+        if (FLY.area < NEED) {
+          const nx = sprayOrd().find((q) => !FLY.cells.has(q.id));
+          tcbShow(t.id.toUpperCase() + " SPRAYED", (nx ? "Next: Spray " + nx.id + ". " : "") + FLY.area + " of " + NEED + " places done");
+        }
       }
     if (FLY.tank <= 0) {
       FLY.tank = 0;

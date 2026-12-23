@@ -320,7 +320,7 @@ function deathFxUpd(dt) {
   }
 }
 // ---- "TASK COMPLETE" banner when the story moves on: slides in at the top centre with the next task, 5 s or until it is touched ----
-const STG = { s: null, wall: 0, e: null };
+const STG = { s: null, wall: 0, e: null, fr: 0 };
 (function () {
   const st = document.createElement("style");
   st.textContent =
@@ -334,14 +334,26 @@ const STG = { s: null, wall: 0, e: null };
   document.head.appendChild(st);
 })();
 function stageWatch() {
+  // just loaded or back from a menu (frames went by without this check, or a long pause): no banner for a stage that
+  // was already reached. One slow frame is no gap: the end of the spraying lets out 1000 aliens and took the banner away
   const now = performance.now(),
-    gap = now - STG.wall > 400; // just loaded or back from a menu: no banner for a stage that was already reached
+    gap = FRN - STG.fr > 2 || now - STG.wall > 3000;
   STG.wall = now;
+  STG.fr = FRN;
   if (STG.s === null || gap || !(Q.s > STG.s)) {
     STG.s = Q.s;
     return;
   }
   STG.s = Q.s;
+  let next = "";
+  try {
+    const o = obj0();
+    if (o && o[0]) next = o[0];
+  } catch (e) {}
+  tcbShow("TASK COMPLETE", next ? "Next: " + next : "");
+}
+// the banner at the top: a title and the next task under it (a stage done, a place sprayed...)
+function tcbShow(title, line) {
   if (!STG.e) {
     STG.e = document.createElement("div");
     STG.e.id = "tcb";
@@ -354,12 +366,7 @@ function stageWatch() {
     STG.e.addEventListener("animationend", off);
     document.body.appendChild(STG.e);
   }
-  let next = "";
-  try {
-    const o = obj0();
-    if (o && o[0]) next = o[0];
-  } catch (e) {}
-  STG.e.innerHTML = "<b>TASK COMPLETE</b>" + (next ? "<i>Next: " + next.replace(/</g, "&lt;") + "</i>" : "");
+  STG.e.innerHTML = "<b>" + title + "</b>" + (line ? "<i>" + line.replace(/</g, "&lt;") + "</i>" : "");
   STG.e.classList.remove("on");
   void STG.e.offsetWidth;
   STG.e.classList.add("on");

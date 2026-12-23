@@ -485,7 +485,7 @@ function shUI() {
     const sv =
       "url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 22' preserveAspectRatio='none'><path d='M10 1L18 4V11C18 16 14 19.5 10 21C6 19.5 2 16 2 11V4Z'/></svg>\")";
     st.textContent =
-      "#bar.sh{width:40px;margin:0 -3px;-webkit-mask:" +
+      "#bar.sh{width:52px;margin:0 -4px;-webkit-mask:" +
       sv +
       " center/100% 100% no-repeat;mask:" +
       sv +

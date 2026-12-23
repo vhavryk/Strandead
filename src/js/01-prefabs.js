@@ -1313,10 +1313,12 @@ function setCl(e, c, on) {
 function hpBar() {
   const e = $("hp"),
     k = hp <= 0 ? 0 : Math.min(100, Math.ceil((hp / MAXHP) * 33.4) * 3),
-    c = bleed ? "#a45bff" : "#ff6b8a";
+    c = bleed ? "#b06bff" : "#ff3d5e";
   if (e._k !== k) e.style.height = (e._k = k) + "%";
   if (e._c !== c) e.style.background = e._c = c;
   setTx($("hpn"), Math.max(0, Math.ceil(hp)));
+  const lo = hp > 0 && hp < MAXHP * 0.3; // the number turns red under 30 %, as the violet strips come (lowEdge, 25s)
+  if (e._lo !== lo) $("hpn").classList.toggle("lo", (e._lo = lo));
 }
 function say(t) {
   if (!/^Debug/.test(t)) return;

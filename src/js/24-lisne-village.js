@@ -145,6 +145,7 @@ function poiIdle(p, px, pz) {
     ez = p.pair.z - pz;
   return ex * ex + ez * ez >= R;
 }
+const NPCV = new THREE.Vector3();
 function storyUpd(dt) {
   planeObs();
   if (PLANE.g && PLANE.g.userData.fb && kmodels["ap-plane"]) {
@@ -322,7 +323,7 @@ function storyUpd(dt) {
       nd = d;
       near = n;
     }
-    const v = new THREE.Vector3(n.x, n.m.position.y + 2.6, n.z).project(cam),
+    const v = NPCV.set(n.x, n.m.position.y + 2.6, n.z).project(cam), // (one vector reused for every name tag)
       s = n.tag.style;
     if (n.m.visible && v.z < 1 && d < 14) {
       s.display = "block";

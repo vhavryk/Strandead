@@ -980,18 +980,21 @@ function lodMake(w, sx, sy, sz, d1, d2) {
   L.addLevel(new THREE.Group(), d2);
   return L;
 }
+const KCB = new THREE.Box3(),
+  KCS = new THREE.Vector3(),
+  KCM = new THREE.Vector3();
 function kc(n, w) {
   const c = kmodels[n].clone(true);
   c.updateMatrixWorld(true);
-  let b = new THREE.Box3().setFromObject(c),
-    s = b.getSize(new THREE.Vector3());
+  const b = KCB.setFromObject(c), // (KCB, KCS, KCM: reused, kc runs for every model put in the world)
+    s = b.getSize(KCS);
   if (s.z > s.x * 1.2) {
     c.rotation.y = Math.PI / 2;
     c.updateMatrixWorld(true);
-    b = new THREE.Box3().setFromObject(c);
-    s = b.getSize(new THREE.Vector3());
+    b.setFromObject(c);
+    b.getSize(s);
   }
-  const m = b.getCenter(new THREE.Vector3());
+  const m = b.getCenter(KCM);
   c.position.x -= m.x;
   c.position.z -= m.z;
   c.position.y -= b.min.y;

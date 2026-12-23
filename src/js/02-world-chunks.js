@@ -212,6 +212,7 @@ function deco(ch) {
   const pl3 = ["flowers", "flowers-tall", "plant", "mushrooms"];
   for (let i = 0; i < 3; i++) put(pl3[Math.floor(r() * 4)], 1.3);
 }
+const CHC = new THREE.Color(); // (genChunk: reused)
 function genChunk(cx, cz, defer) {
   const tg0 = performance.now();
   const key = cx + "," + cz,
@@ -226,6 +227,7 @@ function genChunk(cx, cz, defer) {
         2,
     SG = LT ? 3 : 20;
   let g = new THREE.PlaneGeometry(CS, CS, SG, SG);
+  const _chC = CHC;
   g.rotateX(-Math.PI / 2);
   g = g.toNonIndexed();
   const p = g.attributes.position,
@@ -246,7 +248,8 @@ function genChunk(cx, cz, defer) {
         const wx = lx + x0 + CS / 2,
           wz = lz + z0 + CS / 2,
           dp = riverDepth(wx, wz),
-          c = new THREE.Color().copy(SANDC); // (the fields are painted by the material, GMAT; here only the river's bed)
+          c = _chC.copy(SANDC); // (one colour reused for every point, not a new one each time)
+          // (the fields are painted by the material, GMAT; here only the river's bed)
         // far (lite) chunks have a coarse 13 m grid: carving the river bed there gave olive blotches along the banks,
         // so they stay flat; the flat water strip covers the river anyway
         if (dp > 0 && !LT) {

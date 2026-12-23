@@ -175,9 +175,10 @@ function zoneTint(d, y) {
     b = 1 - dd * 0.4;
   return [r + (1 - r) * yy, g + (0.92 - g) * yy, b + (0.45 - b) * yy];
 }
+const TTC = new THREE.Color(); // (treeTint: reused)
 function treeTint(x, z) {
   const q = zoneOf(x, z);
-  return new THREE.Color(...zoneTint(Math.round(q.d * 4), Math.round(q.y * 4))).getHex();
+  return TTC.setRGB(...zoneTint(Math.round(q.d * 4), Math.round(q.y * 4))).getHex();
 }
 const TINTC = new Map();
 function tintObj(o, x, z) {

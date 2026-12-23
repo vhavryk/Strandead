@@ -92,6 +92,7 @@ function pkShow(on) {
 // ---- the bridges from the plane: the real model for all within 2.3 km, one draw call (6 copies at most) ----
 // (not a picture: a flat picture of a long bridge seen along the road would be wrong.) The chunks' own bridges are hidden in flight
 const BRF = { m: null };
+const BRFM = new THREE.Matrix4(); // (brFly: reused each frame)
 function brFly() {
   if (!BRP.g) {
     if (!kmodels["rd-slab"] || !kmodels["rd-lamp"]) return;
@@ -122,7 +123,7 @@ function brFly() {
     BRF.m.renderOrder = 0.7;
     scene.add(BRF.m);
   }
-  const M = new THREE.Matrix4(),
+  const M = BRFM,
     px = pl.position.x,
     pz = pl.position.z;
   let n = 0;

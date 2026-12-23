@@ -3642,6 +3642,7 @@ function deco(ch) {
   const pl3 = ["flowers", "flowers-tall", "plant", "mushrooms"];
   for (let i = 0; i < 3; i++) put(pl3[Math.floor(r() * 4)], 1.3);
 }
+const CHC = new THREE.Color(); // (genChunk: reused)
 function genChunk(cx, cz, defer) {
   const tg0 = performance.now();
   const key = cx + "," + cz,
@@ -3656,6 +3657,7 @@ function genChunk(cx, cz, defer) {
         2,
     SG = LT ? 3 : 20;
   let g = new THREE.PlaneGeometry(CS, CS, SG, SG);
+  const _chC = CHC;
   g.rotateX(-Math.PI / 2);
   g = g.toNonIndexed();
   const p = g.attributes.position,
@@ -3676,7 +3678,8 @@ function genChunk(cx, cz, defer) {
         const wx = lx + x0 + CS / 2,
           wz = lz + z0 + CS / 2,
           dp = riverDepth(wx, wz),
-          c = new THREE.Color().copy(SANDC); // (the fields are painted by the material, GMAT; here only the river's bed)
+          c = _chC.copy(SANDC); // (one colour reused for every point, not a new one each time)
+          // (the fields are painted by the material, GMAT; here only the river's bed)
         // far (lite) chunks have a coarse 13 m grid: carving the river bed there gave olive blotches along the banks,
         // so they stay flat; the flat water strip covers the river anyway
         if (dp > 0 && !LT) {
@@ -13693,9 +13696,10 @@ function zoneTint(d, y) {
     b = 1 - dd * 0.4;
   return [r + (1 - r) * yy, g + (0.92 - g) * yy, b + (0.45 - b) * yy];
 }
+const TTC = new THREE.Color(); // (treeTint: reused)
 function treeTint(x, z) {
   const q = zoneOf(x, z);
-  return new THREE.Color(...zoneTint(Math.round(q.d * 4), Math.round(q.y * 4))).getHex();
+  return TTC.setRGB(...zoneTint(Math.round(q.d * 4), Math.round(q.y * 4))).getHex();
 }
 const TINTC = new Map();
 function tintObj(o, x, z) {
@@ -17719,6 +17723,7 @@ function poiIdle(p, px, pz) {
     ez = p.pair.z - pz;
   return ex * ex + ez * ez >= R;
 }
+const NPCV = new THREE.Vector3();
 function storyUpd(dt) {
   planeObs();
   if (PLANE.g && PLANE.g.userData.fb && kmodels["ap-plane"]) {
@@ -17896,7 +17901,7 @@ function storyUpd(dt) {
       nd = d;
       near = n;
     }
-    const v = new THREE.Vector3(n.x, n.m.position.y + 2.6, n.z).project(cam),
+    const v = NPCV.set(n.x, n.m.position.y + 2.6, n.z).project(cam), // (one vector reused for every name tag)
       s = n.tag.style;
     if (n.m.visible && v.z < 1 && d < 14) {
       s.display = "block";
@@ -19326,18 +19331,21 @@ function lodMake(w, sx, sy, sz, d1, d2) {
   L.addLevel(new THREE.Group(), d2);
   return L;
 }
+const KCB = new THREE.Box3(),
+  KCS = new THREE.Vector3(),
+  KCM = new THREE.Vector3();
 function kc(n, w) {
   const c = kmodels[n].clone(true);
   c.updateMatrixWorld(true);
-  let b = new THREE.Box3().setFromObject(c),
-    s = b.getSize(new THREE.Vector3());
+  const b = KCB.setFromObject(c), // (KCB, KCS, KCM: reused, kc runs for every model put in the world)
+    s = b.getSize(KCS);
   if (s.z > s.x * 1.2) {
     c.rotation.y = Math.PI / 2;
     c.updateMatrixWorld(true);
-    b = new THREE.Box3().setFromObject(c);
-    s = b.getSize(new THREE.Vector3());
+    b.setFromObject(c);
+    b.getSize(s);
   }
-  const m = b.getCenter(new THREE.Vector3());
+  const m = b.getCenter(KCM);
   c.position.x -= m.x;
   c.position.z -= m.z;
   c.position.y -= b.min.y;
@@ -20923,7 +20931,7 @@ function whereTxt() {
   try {
     h = location.host || location.protocol;
   } catch (e) {}
-  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build bc05a9";
+  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build ed5b2d";
 }
 function steerTxt() {
   const st = Math.min(1, Math.hypot(jx, jz));
@@ -22436,6 +22444,7 @@ function pkShow(on) {
 // ---- the bridges from the plane: the real model for all within 2.3 km, one draw call (6 copies at most) ----
 // (not a picture: a flat picture of a long bridge seen along the road would be wrong.) The chunks' own bridges are hidden in flight
 const BRF = { m: null };
+const BRFM = new THREE.Matrix4(); // (brFly: reused each frame)
 function brFly() {
   if (!BRP.g) {
     if (!kmodels["rd-slab"] || !kmodels["rd-lamp"]) return;
@@ -22466,7 +22475,7 @@ function brFly() {
     BRF.m.renderOrder = 0.7;
     scene.add(BRF.m);
   }
-  const M = new THREE.Matrix4(),
+  const M = BRFM,
     px = pl.position.x,
     pz = pl.position.z;
   let n = 0;

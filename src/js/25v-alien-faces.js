@@ -2,7 +2,7 @@
 // with teeth), in pain when hit (brows up in the middle, an "O" mouth); calm otherwise (nothing added: the model's own
 // smile). The five models have different eyes but the same small smile, so the brows and the mouth are drawn over all
 // of them at the same place, fixed to the torso bone (the head is part of it). Shared geometry, 2-3 small meshes a face ----
-const FACE = { NEAR: 10, OUCH: 0.45, FAR: 40, g: null };
+const FACE = { NEAR: 10, OUCH: 0.45, FAR: 40, g: null, BY: 0.555, UP: { "character-oobi": 0.625, "character-oodi": 0.625 } }; // the brows' height; higher over the top eye of the purple (3 eyes) and the pink (1 eye) (the user, 24.12.2026)
 function faceKit() {
   if (FACE.g) return FACE.g;
   const dk = new THREE.MeshBasicMaterial({ color: 0x241c2c }),
@@ -11,7 +11,7 @@ function faceKit() {
   return (FACE.g = { dk, wt, brow: new THREE.BoxGeometry(0.075, 0.017, 0.012), mo, teeth: new THREE.BoxGeometry(0.062, 0.011, 0.004) });
 }
 // c: the model just cloned (bind pose, matrices up to date); the model's own units: 0.91 tall, the face at z 0.26-0.28
-function faceAdd(f, c) {
+function faceAdd(f, c, en) {
   let tb = null;
   c.traverse((o) => {
     if (o.isBone && o.name == "torso") tb = o;
@@ -25,8 +25,9 @@ function faceAdd(f, c) {
       G.add(m);
       return m;
     };
-  const bl = at(new THREE.Mesh(k.brow, k.dk), -0.075, 0.555, 0.276),
-    br = at(new THREE.Mesh(k.brow, k.dk), 0.075, 0.555, 0.276),
+  const by = FACE.UP[en] || FACE.BY,
+    bl = at(new THREE.Mesh(k.brow, k.dk), -0.075, by, 0.272),
+    br = at(new THREE.Mesh(k.brow, k.dk), 0.075, by, 0.272),
     mo = at(new THREE.Mesh(k.mo, k.dk), 0, 0.398, 0.292),
     te = at(new THREE.Mesh(k.teeth, k.wt), 0, 0.409, 0.294);
   tb.add(G);

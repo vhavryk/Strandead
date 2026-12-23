@@ -1045,6 +1045,7 @@ function skinFoe(f) {
     }
   });
   c.updateMatrixWorld(true);
+  faceAdd(f, c); // brows and a mouth that change with the mood (25v)
   const b = new THREE.Box3().setFromObject(c),
     hh = b.getSize(new THREE.Vector3()).y,
     g = new THREE.Group();

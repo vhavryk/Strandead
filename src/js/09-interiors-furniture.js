@@ -478,6 +478,7 @@ function hitFx(f, kill) {
     }
   });
   f.fl = 0.18;
+  f.ouch = FACE.OUCH; // the face in pain for a moment (25v)
   sparks(f.m.position.x, 1.1 * (f.m.scale.x || 1), f.m.position.z, EBC[f.type] || 0xffa040, kill ? 20 : 10);
   juiceHit(f, kill); // damage number, and a small camera kick + buzz on a kill
 }
@@ -683,6 +684,7 @@ function shoot() {
   const n = sh ? 5 : 1;
   const tw = TOOLX[t];
   muzzleFlash(t);
+  kickShot(t); // (25a)
   tw.updateMatrixWorld(true);
   cam.updateMatrixWorld(true);
   const MZ = tw

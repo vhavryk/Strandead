@@ -2364,8 +2364,9 @@ function loop(ts) {
   wsFrame();
   stickUpd();
   const dtRaw = clock.getDelta(),
-    dt = Math.min(0.05, dtRaw),
-    dtM = Math.min(0.1, dtRaw); // walking uses real time: at low fps (outdoors) the hero was slower than indoors
+    hk = hitStop(dtRaw), // the world almost stops for a moment when a big one dies (25a)
+    dt = Math.min(0.05, dtRaw) * hk,
+    dtM = Math.min(0.1, dtRaw) * hk; // walking uses real time: at low fps (outdoors) the hero was slower than indoors
   T += dt;
   MOVC = !!(DRIVE && VAN && Math.abs(VAN.v) > 0.5);
   fxUpd(dt);
@@ -2944,7 +2945,8 @@ function loop(ts) {
   else if (DRIVE) driveCam(dt);
   else {
     cam.position.set(pl.position.x, pl.position.y + 1.7 - deathSink(), pl.position.z);
-    cam.rotation.set(pitch + (SHK > 0 ? (R() - 0.5) * SHK : 0), yaw + (SHK > 0 ? (R() - 0.5) * SHK : 0), deathRoll());
+    KICK.p *= Math.exp(-dt * KICK.BACK); // the kick of a shot dies away (25a)
+    cam.rotation.set(pitch + KICK.p + (SHK > 0 ? (R() - 0.5) * SHK : 0), yaw + (SHK > 0 ? (R() - 0.5) * SHK : 0), deathRoll());
     wakeUpd(dtRaw); // the beginning of a new game (25t)
     wakeLog();
   }

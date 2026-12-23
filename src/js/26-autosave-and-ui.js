@@ -957,7 +957,6 @@ function bootFlow() {
   applyQ();
   wireCfg();
   mkSnow($("ld-snow"), 40);
-  mkSnow($("mm-snow"), 50);
   mkStars();
   wireMenu();
   let auto = false;

@@ -40,7 +40,9 @@ button:disabled{opacity:.4;border-color:#888}
 #ld{z-index:50;background:radial-gradient(ellipse at 50% 38%,#2a2160 0,#150f33 55%,#07061a 100%)}
 #mm{z-index:45;display:none;opacity:0;background:#07061a;transition:opacity .8s}
 #st{z-index:60;display:none;background:rgba(5,4,18,.82);backdrop-filter:blur(4px)}
-#mmbg{position:absolute;inset:0;width:100%;height:100%}
+/* the start menu shows a scene of the game at sunset (assets/menu-bg.jpg), slowly coming closer (the user, 23.12.2026) */
+#mmbg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:70% 50%;transform-origin:72% 55%;animation:mmzoom 28s ease-in-out infinite alternate}
+@keyframes mmzoom{from{transform:scale(1.02)}to{transform:scale(1.1)}}@media (prefers-reduced-motion:reduce){#mmbg{animation:none}}
 #mm:after{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 45%,transparent 45%,rgba(3,2,12,.65) 100%),linear-gradient(to top,rgba(5,3,16,.8),transparent 38%)}
 .mmc{position:relative;z-index:2;display:flex;flex-direction:column;align-items:center;gap:12px;padding:20px;width:min(380px,92vw)}
 .ttl{font:800 clamp(34px,min(11vw,14vh),96px)/1 system-ui,sans-serif;letter-spacing:.14em;margin:0 0 2px .14em;color:#f2fbff;text-shadow:0 0 18px #4fd8ff,0 0 48px #2a7bff88,0 4px 0 #0b1a3a}
@@ -143,27 +145,7 @@ End of the story.<button id="endb" style="margin-top:20px">Keep playing</button>
 
 <div id="ld"><div class="snow" id="ld-snow"></div><div class="ttl" style="font-size:clamp(40px,10vw,84px)">STRANDEAD</div><div class="sub">Low-poly survival</div>
 <div class="lbar"><div id="ld-bar"></div></div><div id="ld-pc">0%</div><div id="ld-tip"></div></div>
-<div id="mm"><svg id="mmbg" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
-<defs>
-<linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#070819"/><stop offset=".42" stop-color="#1f1747"/><stop offset=".72" stop-color="#6e2b64"/><stop offset="1" stop-color="#ff9462"/></linearGradient>
-<radialGradient id="mg"><stop offset="0" stop-color="#cfe6ff" stop-opacity=".45"/><stop offset="1" stop-color="#cfe6ff" stop-opacity="0"/></radialGradient>
-<linearGradient id="beam" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8affc8" stop-opacity=".6"/><stop offset="1" stop-color="#8affc8" stop-opacity="0"/></linearGradient>
-<linearGradient id="hull" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#56627f"/><stop offset="1" stop-color="#1c2236"/></linearGradient>
-<radialGradient id="podg"><stop offset="0" stop-color="#b8f6ff"/><stop offset="1" stop-color="#2a7bd0" stop-opacity=".25"/></radialGradient>
-<radialGradient id="lamp"><stop offset="0" stop-color="#ffc864" stop-opacity=".8"/><stop offset="1" stop-color="#ffc864" stop-opacity="0"/></radialGradient>
-</defs>
-<rect width="1600" height="900" fill="url(#sky)"/><g id="stars"></g>
-<circle cx="1390" cy="235" r="150" fill="url(#mg)"/><circle cx="1390" cy="235" r="70" fill="#f1e8d2"/><circle cx="1367" cy="217" r="13" fill="#d9ceb4"/><circle cx="1416" cy="255" r="9" fill="#d9ceb4"/><circle cx="1398" cy="197" r="7" fill="#d9ceb4"/>
-<g class="ship"><polygon points="1050,300 880,780 1220,780" fill="url(#beam)"/>
-<path d="M950 270 Q1050 140 1150 270Z" fill="#33466e"/><ellipse cx="1050" cy="276" rx="230" ry="48" fill="url(#hull)"/><ellipse cx="1050" cy="262" rx="230" ry="20" fill="#7886a8" opacity=".35"/>
-<g fill="#7affd0"><circle cx="900" cy="286" r="7"/><circle cx="950" cy="299" r="7"/><circle cx="1005" cy="306" r="7"/><circle cx="1050" cy="308" r="7"/><circle cx="1095" cy="306" r="7"/><circle cx="1150" cy="299" r="7"/><circle cx="1200" cy="286" r="7"/></g></g>
-<path d="M0 650 L110 560 L230 620 L370 520 L480 610 L610 540 L730 630 L870 530 L990 620 L1130 548 L1260 632 L1390 540 L1500 610 L1600 560 L1600 900 L0 900Z" fill="#3a2863"/>
-<path d="M0 730 L140 640 L260 700 L420 610 L540 690 L700 620 L830 710 L990 630 L1120 706 L1280 632 L1420 700 L1600 640 L1600 900 L0 900Z" fill="#241a48"/>
-<path d="M0 800 L180 740 L330 790 L520 730 L700 790 L900 745 L1100 795 L1300 740 L1450 780 L1600 750 L1600 900 L0 900Z" fill="#130d28"/>
-<g fill="#0c0820"><polygon points="70,820 110,700 150,820"/><polygon points="85,770 110,690 135,770"/><polygon points="170,830 205,730 240,830"/><polygon points="1400,830 1440,712 1480,830"/><polygon points="1415,775 1440,700 1465,775"/><polygon points="1500,835 1535,740 1570,835"/><polygon points="330,845 360,775 390,845"/></g>
-<g transform="translate(1210 742) rotate(-7)"><ellipse cx="60" cy="38" rx="96" ry="30" fill="url(#lamp)" opacity=".0"/><rect x="0" y="0" width="124" height="56" rx="28" fill="#223a60" stroke="#8fe8ff" stroke-width="3"/><ellipse cx="62" cy="26" rx="46" ry="16" fill="url(#podg)"/><polygon points="-6,34 -18,40 -4,44" fill="#cfefff"/><polygon points="128,30 142,22 130,40" fill="#cfefff"/></g>
-<circle cx="1062" cy="772" r="58" fill="url(#lamp)"/><g fill="#0a0618"><circle cx="1062" cy="748" r="7"/><path d="M1052 756 L1072 756 L1076 792 L1048 792Z"/></g><circle cx="1084" cy="770" r="4" fill="#ffd27a"/>
-</svg><div class="snow" id="mm-snow"></div>
+<div id="mm"><img id="mmbg" alt="" src="@@MENUBG@@"><div class="snow" id="mm-snow"></div>
 <div class="mmsh"></div><div class="mmc"><div class="ttl">STRANDEAD</div><div class="sub">Low-poly survival</div>
 <button class="mmb pri" id="mm-c"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor"/></svg><span>Continue<i id="mm-sub"></i><u><s id="mm-pg"></s></u></span></button>
 <div class="mm2"><button class="mmb" id="mm-n"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="3" stroke-linecap="round" fill="none"/></svg>New game</button><button class="mmb" id="mm-s"><svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-linecap="round"><path d="M4 7h9M17 7h3M4 17h3M11 17h9" stroke-width="2.6"/><circle cx="15" cy="7" r="2.6" stroke-width="2.4"/><circle cx="9" cy="17" r="2.6" stroke-width="2.4"/></g></svg>Settings</button></div></div><div class="ver">v1.0</div></div>

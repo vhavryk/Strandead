@@ -50,9 +50,12 @@ assert game.count('"@@FURN@@"') == 1
 game = game.replace('"@@FURN@@"', furn)
 # the build's own short code (from the sources), shown in the stats dump
 assert game.count('@@BUILD@@') == 1
-game = game.replace('@@BUILD@@', hashlib.sha256((game + open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'src', 'index.template.html')).read()).encode()).hexdigest()[:6])
+mbg = open(P('assets', 'menu-bg.jpg'), 'rb').read()  # the picture behind the start menu (a scene of the game at sunset)
+game = game.replace('@@BUILD@@', hashlib.sha256((game + open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'src', 'index.template.html')).read()).encode() + mbg).hexdigest()[:6])
 assert game.count('"@@MODELS@@"') == 1
 game = game.replace('"@@MODELS@@"', models)
-html = open(P('src', 'index.template.html'), encoding='utf-8').read().replace('/*@GAME@*/', game)
+html = open(P('src', 'index.template.html'), encoding='utf-8').read()
+assert html.count('@@MENUBG@@') == 1
+html = html.replace('@@MENUBG@@', 'data:image/jpeg;base64,' + base64.b64encode(mbg).decode()).replace('/*@GAME@*/', game)
 open(P('index.html'), 'w', encoding='utf-8').write(html)
 print('index.html', len(html) // 1024, 'KB from', len(glob.glob(P('src', 'js', '*.js'))), 'source files')

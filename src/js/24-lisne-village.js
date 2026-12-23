@@ -199,6 +199,7 @@ function storyUpd(dt) {
   resWatch();
   deathFxUpd(dt);
   stageWatch();
+  faceUpd(dt); // the aliens' faces (25v)
   nodeWobUpd(dt);
   sporeUpd(dt);
   envUpd(dt);

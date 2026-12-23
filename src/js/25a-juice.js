@@ -142,8 +142,26 @@ function juiceHit(f, kill) {
     deathFx(f);
     SHK = Math.max(SHK, JUICE.SHAKE_KILL);
     vib(JUICE.VIB_KILL);
+    if (f.type == "brute" || f.boss) {
+      // a big one: the world stops for a moment and the view shakes harder (the user, 23.12.2026)
+      HSTOP.t = f.boss ? HSTOP.BOSS : HSTOP.BIG;
+      SHK = Math.max(SHK, f.boss ? 0.09 : 0.06);
+      vib(60);
+    }
     f._lh = undefined;
   }
+}
+// ---- the kick of a shot: the view jumps up a little and comes back (the user, 23.12.2026); the aim itself (pitch) stays ----
+const KICK = { p: 0, BACK: 14, pistol: 0.022, shotgun: 0.06, rifle: 0.011, MAX: 0.08 };
+function kickShot(t) {
+  KICK.p = Math.min(KICK.MAX, KICK.p + (KICK[t] || 0.02));
+}
+// ---- hit stop: for HSTOP.t seconds the world runs at HSTOP.K of its speed (the shake goes on) ----
+const HSTOP = { t: 0, BIG: 0.07, BOSS: 0.12, K: 0.05 };
+function hitStop(dtRaw) {
+  if (HSTOP.t <= 0) return 1;
+  HSTOP.t -= Math.min(dtRaw, 0.1);
+  return HSTOP.K;
 }
 function juiceHurt(n) {
   sfx("hurt");

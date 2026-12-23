@@ -232,7 +232,8 @@ vec3 fldC(vec2 p,vec2 fw){
  float nz=sin(p.x*.071+p.y*.039)*sin(p.y*.064-p.x*.031);
  // a smooth gradient between a dark cool green and a light warm one, about 25 m from one to the other, in soft waves
 #ifdef FLYG
- float gw=.5; // from the plane one even green, the middle of the two
+ // from the plane: wide bands of the two greens, 2 to 4 wingspans each (the plane spans 19 m), their own width and way in each block
+ float gu=75.+75.*fract(sin(dot(c,vec2(39.31,11.73)))*43758.5453),gw=.5+.5*clamp(6.*sin(mix(p.x,p.y,al)*6.2832/gu),-1.,1.);
 #else
  float gw=.5+.5*sin(p.x*.1257+1.5*sin(p.y*.083))*(1.-smoothstep(6.,25.,max(fw.x,fw.y)));
 #endif

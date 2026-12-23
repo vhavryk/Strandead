@@ -247,12 +247,16 @@ vec3 fldC(vec2 p,vec2 fw){
  // v: across the strips, w: along them
  float v=mix(lo.x,lo.y,al),w=mix(p.y,p.x,al),wd=mix(sz.x,sz.y,al),f=mix(fw.x,fw.y,al),c1=A.x/255.*wd,c2=A.y/255.*wd;
  vec4 k=bk(c,v<c1?1.:v<c2?2.:3.); // (the jump lies under the grass strip)
- float fr=0.;
- // a furrow each FURW metres (18 underfoot, 4.5 from the plane): broad flat bands with soft edges
- if(f<FURW*.5)fr=.22*clamp(1.7*sin(v*6.2832/FURW),-1.,1.)*(1.-smoothstep(FURW*.22,FURW*.5,f));
+ float fr=0.,FU=FURW,FS=1.7;
+#ifdef FLYG
+ // from the plane: each band 2 to 4 wingspans wide (the plane spans 19 m), its own width on each field
+ FU=75.+75.*fract(sin(dot(c,vec2(12.9898,78.233))+7.31*(v<c1?1.:v<c2?2.:3.))*43758.5453);FS=6.; // (sharper edges: the wide bands looked like a gradient)
+#endif
+ // a furrow each FURW metres (18 underfoot; from the plane see FLYG): broad flat bands with soft edges
+ if(f<FU*.5)fr=.22*clamp(FS*sin(v*6.2832/FU),-1.,1.)*(1.-smoothstep(FU*.22,FU*.5,f));
  if(f<.1){ // seen from close: a narrow dark groove and a light rim along the edges of the bands
- float u=fract(v/FURW*2.+.004*sin(w*1.9))*FURW*.5,fu=f+.05,q=1.-smoothstep(.05,.1,f);
- fr+=q*(.13*(in1(u-FURW*.5+.7,fu)-in1(u-FURW*.5+.35,fu))-.2*in1(u-FURW*.5+.35,fu));}
+ float u=fract(v/FU*2.+.004*sin(w*1.9))*FU*.5,fu=f+.05,q=1.-smoothstep(.05,.1,f);
+ fr+=q*(.13*(in1(u-FU*.5+.7,fu)-in1(u-FU*.5+.35,fu))-.2*in1(u-FU*.5+.35,fu));}
  vec3 fc=k.rgb*(1.+k.a*fr);
  // tracks of the tractor in the crops
  if(f<2.2&&k.a<.95){float tr=abs(mod(v,36.)-18.);tr=in1(.5-abs(tr-1.6),max(f,.4))*(1.-smoothstep(.6,2.2,f));fc*=1.-.25*tr*(1.-k.a);}

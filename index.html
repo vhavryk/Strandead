@@ -14003,8 +14003,9 @@ vec3 fldC(vec2 p,vec2 fw){
  float nz=sin(p.x*.071+p.y*.039)*sin(p.y*.064-p.x*.031);
  // a smooth gradient between a dark cool green and a light warm one, about 25 m from one to the other, in soft waves
 #ifdef FLYG
- // from the plane: wide bands of the two greens, 2 to 4 wingspans each (the plane spans 19 m), their own width and way in each block
- float gu=75.+75.*fract(sin(dot(c,vec2(39.31,11.73)))*43758.5453),gw=.5+.5*clamp(6.*sin(mix(p.x,p.y,al)*6.2832/gu),-1.,1.);
+ // from the plane: a block that is all grass gets wide bands of the two greens, 2 to 4 wingspans each (the plane spans 19 m),
+ // its own width and way; the grass round houses and between the fields stays one even green
+ float gw=.5;if(gr>.5){float gu=75.+75.*fract(sin(dot(c,vec2(39.31,11.73)))*43758.5453);gw+=.5*clamp(6.*sin(mix(p.x,p.y,al)*6.2832/gu),-1.,1.);}
 #else
  float gw=.5+.5*sin(p.x*.1257+1.5*sin(p.y*.083))*(1.-smoothstep(6.,25.,max(fw.x,fw.y)));
 #endif
@@ -14021,8 +14022,9 @@ vec3 fldC(vec2 p,vec2 fw){
  vec4 k=bk(c,v<c1?1.:v<c2?2.:3.); // (the jump lies under the grass strip)
  float fr=0.,FU=FURW,FS=1.7;
 #ifdef FLYG
- // from the plane: each band 2 to 4 wingspans wide (the plane spans 19 m), its own width on each field
- FU=75.+75.*fract(sin(dot(c,vec2(12.9898,78.233))+7.31*(v<c1?1.:v<c2?2.:3.))*43758.5453);FS=6.; // (sharper edges: the wide bands looked like a gradient)
+ // from the plane: on a big field (one strip over the whole block, no place in it) each band is 2 to 4 wingspans wide
+ // (the plane spans 19 m), its own width on each field; the small fields keep the furrows of FURW
+ if(A.x<1.&&A.w<9.){FU=75.+75.*fract(sin(dot(c,vec2(12.9898,78.233))+7.31*(v<c1?1.:v<c2?2.:3.))*43758.5453);FS=6.;} // (sharper edges: the wide bands looked like a gradient)
 #endif
  // a furrow each FURW metres (18 underfoot; from the plane see FLYG): broad flat bands with soft edges
  if(f<FU*.5)fr=.22*clamp(FS*sin(v*6.2832/FU),-1.,1.)*(1.-smoothstep(FU*.22,FU*.5,f));
@@ -20922,7 +20924,7 @@ function whereTxt() {
   try {
     h = location.host || location.protocol;
   } catch (e) {}
-  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build da5823";
+  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build e1b376";
 }
 function steerTxt() {
   const st = Math.min(1, Math.hypot(jx, jz));

@@ -251,9 +251,8 @@ vec3 fldC(vec2 p,vec2 fw){
  vec4 k=bk(c,v<c1?1.:v<c2?2.:3.); // (the jump lies under the grass strip)
  float fr=0.,FU=FURW,FS=1.7;
 #ifdef FLYG
- // from the plane: on a big field (one strip over the whole block, no place in it) each band is 2 to 4 wingspans wide
- // (the plane spans 19 m), its own width on each field; the small fields keep the furrows of FURW
- if(A.x<1.&&A.w<9.){FU=75.+75.*fract(sin(dot(c,vec2(12.9898,78.233))+7.31*(v<c1?1.:v<c2?2.:3.))*43758.5453);FS=6.;} // (sharper edges: the wide bands looked like a gradient)
+ // from the plane: on every field each band is 2 to 4 wingspans wide (the plane spans 19 m), its own width on each field
+ {FU=75.+75.*fract(sin(dot(c,vec2(12.9898,78.233))+7.31*(v<c1?1.:v<c2?2.:3.))*43758.5453);FS=6.;} // (sharper edges: the wide bands looked like a gradient)
 #endif
  // a furrow each FURW metres (18 underfoot; from the plane see FLYG): broad flat bands with soft edges
  if(f<FU*.5)fr=.22*clamp(FS*sin(v*6.2832/FU),-1.,1.)*(1.-smoothstep(FU*.22,FU*.5,f));

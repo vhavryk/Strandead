@@ -136,7 +136,7 @@ function survGoal(s) {
 // a place with nothing built and too far away to be built: nothing to do for it this frame (nearly all of the ~460 places)
 function poiIdle(p, px, pz) {
   if (p.g || p.fp || p.pair === undefined) return false;
-  const R = FLYING ? 5760000 : 90000,
+  const R = FLYING ? 5760000 : farOk() ? FAR.D * FAR.D : 90000, // (on foot the far mockups to FAR.D, 25x)
     dx = p.x - px,
     dz = p.z - pz;
   if (dx * dx + dz * dz < R) return false;
@@ -240,7 +240,7 @@ function storyUpd(dt) {
     }
     // real group first, mockup removed after it has been on screen for ~20 frames (no gap in between)
     p._vt = p.g && p.g.visible ? (p._vt || 0) + 1 : 0;
-    if (FLYING && (!(p.g && p.g.visible) || p._vt < 20) && !p.dead && !/in$/.test(p.id) && d < 2300) {
+    if ((FLYING || farOk()) && (!FLYING || !(p.g && p.g.visible) || p._vt < 20) && !p.dead && !/in$/.test(p.id) && d < (FLYING ? 2300 : FAR.D)) {
       if (p.fp === undefined) {
         try {
           p.fp = poiFar(p);
@@ -252,6 +252,7 @@ function storyUpd(dt) {
       if (p.fp) {
         p.fp.visible = true;
         if (!p.fp.parent) scene.add(p.fp);
+        farLay(p.fp); // its layer: the far pass on foot, the single pass in flight (25x)
       }
     } else if (p.fp) p.fp.visible = false;
     if (p.g && p.g.visible && (FLYING ? !p.g._fl : p.g._fl)) {

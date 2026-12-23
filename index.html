@@ -3426,7 +3426,16 @@ function loop(ts) {
   }
   pbUpd(dt); // the people's pieces into their batches (25u)
   roomWarm(); // (25g)
-  ren.render(scene, cam);
+  if (farPass()) {
+    // the far places are drawn already (25x): the near world goes over them without clearing the picture
+    // (a colour background makes three clear the picture even then: it is taken away for this pass)
+    const bg = scene.background;
+    scene.background = null;
+    ren.autoClear = false;
+    ren.render(scene, cam);
+    ren.autoClear = true;
+    scene.background = bg;
+  } else ren.render(scene, cam);
   if (ROOMW.l.length) roomWarmEnd();
   if (JT.on && JT.step) ren.getContext().readPixels(0, 0, 1, 1, 6408, 5121, JTPX); // jerk test: wait until the GPU is done
   if (tool.visible && !INSIDE) {
@@ -17763,7 +17772,7 @@ function survGoal(s) {
 // a place with nothing built and too far away to be built: nothing to do for it this frame (nearly all of the ~460 places)
 function poiIdle(p, px, pz) {
   if (p.g || p.fp || p.pair === undefined) return false;
-  const R = FLYING ? 5760000 : 90000,
+  const R = FLYING ? 5760000 : farOk() ? FAR.D * FAR.D : 90000, // (on foot the far mockups to FAR.D, 25x)
     dx = p.x - px,
     dz = p.z - pz;
   if (dx * dx + dz * dz < R) return false;
@@ -17867,7 +17876,7 @@ function storyUpd(dt) {
     }
     // real group first, mockup removed after it has been on screen for ~20 frames (no gap in between)
     p._vt = p.g && p.g.visible ? (p._vt || 0) + 1 : 0;
-    if (FLYING && (!(p.g && p.g.visible) || p._vt < 20) && !p.dead && !/in$/.test(p.id) && d < 2300) {
+    if ((FLYING || farOk()) && (!FLYING || !(p.g && p.g.visible) || p._vt < 20) && !p.dead && !/in$/.test(p.id) && d < (FLYING ? 2300 : FAR.D)) {
       if (p.fp === undefined) {
         try {
           p.fp = poiFar(p);
@@ -17879,6 +17888,7 @@ function storyUpd(dt) {
       if (p.fp) {
         p.fp.visible = true;
         if (!p.fp.parent) scene.add(p.fp);
+        farLay(p.fp); // its layer: the far pass on foot, the single pass in flight (25x)
       }
     } else if (p.fp) p.fp.visible = false;
     if (p.g && p.g.visible && (FLYING ? !p.g._fl : p.g._fl)) {
@@ -21061,7 +21071,7 @@ function whereTxt() {
   try {
     h = location.host || location.protocol;
   } catch (e) {}
-  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build 3f59c9";
+  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build daccb3";
 }
 function steerTxt() {
   const st = Math.min(1, Math.hypot(jx, jz));
@@ -23578,6 +23588,89 @@ function musUpd(dt) {
     MUS.bird = 4 + Math.random() * 7;
     if (!INSIDE && !FLYING && !n && (p < 0.6 || p > 0.86) && !ENV.rainOn) musBird(t + 0.05);
   }
+}
+
+// ---- the far view on foot and in the car (the user, 24.12.2026): the world itself is seen to 105 m (160 in the car), then
+// fog. The far mockups of the places that the plane uses (poiFar: merged boxes and house impostors, 25i) are shown on foot
+// too, out to FAR.D, in a pass of their own drawn first: the sky, the clouds, the sun and the far places, with a fog of
+// their own (FAR.F0..F1: a third hazy just past the near view, 95 % at 1400 m), and nothing nearer than FAR.NEAR of the
+// near view (so a mockup never doubles the real houses: on foot it stays on even where the real place is loaded). Then the near world is drawn over it as before (depth cleared). Both passes see what they draw
+// by layer: 3 = the sky pass, 2 = the far pass, 0 = the near one. Not indoors and not in flight (the plane sees all of it anyway) ----
+const FAR = { D: 1400, F0: -600, F1: 1500, NEAR: 0.92, on: false, cam: null, sky: -1 };
+function farOk() {
+  return !FLYING && !INSIDE && !(typeof WAKE != "undefined" && WAKE.on);
+}
+// the layer of a far mockup: 2 on foot (the far pass), 0 in flight (the plane's single pass)
+function farLay(o) {
+  const L = FLYING ? 0 : 2;
+  if (o.__fl === L) return;
+  o.__fl = L;
+  o.traverse((c) => c.layers.set(L));
+}
+// the sky dome, the sun and the clouds stand close round the camera (inside the near view), so they get a pass of
+// their own first, with the ordinary camera, on layer 3
+function farSky(on) {
+  const L = on ? 3 : 0;
+  if (FAR.sky === L) return;
+  FAR.sky = L;
+  for (const o of [FSKY, SUN.m, ...(FCL || [])]) if (o) o.traverse((c) => c.layers.set(L));
+  scene.traverse((o) => {
+    if (o.isLight) o.layers.enable(2), o.layers.enable(3);
+  });
+}
+// draws the far pass when it has something to show; true = the near pass must not clear the picture
+function farPass() {
+  let any = false;
+  if (farOk())
+    for (const p of POIS)
+      if (p.fp && p.fp.visible && p.fp.parent && p.fp.__fl === 2) {
+        any = true;
+        break;
+      }
+  FAR.on = any;
+  farSky(any);
+  if (!any) return false;
+  if (!FAR.cam) {
+    FAR.cam = new THREE.PerspectiveCamera(70, 1, 2, FAR.F1 + 100);
+    FAR.cam.layers.set(2);
+  }
+  const c = FAR.cam,
+    fg = scene.fog,
+    n0 = fg.near,
+    f0 = fg.far;
+  c.position.copy(cam.position);
+  const nr = cam.far * FAR.NEAR;
+  if (c.near !== nr) {
+    c.near = nr;
+    c.fov = 0; // (the projection is made again below)
+  }
+  c.quaternion.copy(cam.quaternion);
+  if (c.fov !== cam.fov || c.aspect !== cam.aspect) {
+    c.fov = cam.fov;
+    c.aspect = cam.aspect;
+    c.updateProjectionMatrix();
+  }
+  c.updateMatrixWorld();
+  // 1. the sky (clears the picture to the haze colour first, as before)
+  cam.layers.set(3);
+  ren.render(scene, cam);
+  cam.layers.set(0);
+  ren.clearDepth();
+  // 2. the far places
+  const bg = scene.background;
+  scene.background = null;
+  ren.autoClear = false;
+  if (typeof impUpd == "function") impUpd(); // the house pictures turn to the camera (25i)
+  const rk = 1 - 0.45 * (ENV.fogK || 0); // rain brings the far haze closer too (25d)
+  fg.near = FAR.F0 * rk;
+  fg.far = FAR.F1 * rk;
+  ren.render(scene, c);
+  ren.autoClear = true;
+  scene.background = bg;
+  fg.near = n0;
+  fg.far = f0;
+  ren.clearDepth();
+  return true;
 }
 
 // ---- autosave (localStorage) ----

@@ -3012,7 +3012,16 @@ function loop(ts) {
   }
   pbUpd(dt); // the people's pieces into their batches (25u)
   roomWarm(); // (25g)
-  ren.render(scene, cam);
+  if (farPass()) {
+    // the far places are drawn already (25x): the near world goes over them without clearing the picture
+    // (a colour background makes three clear the picture even then: it is taken away for this pass)
+    const bg = scene.background;
+    scene.background = null;
+    ren.autoClear = false;
+    ren.render(scene, cam);
+    ren.autoClear = true;
+    scene.background = bg;
+  } else ren.render(scene, cam);
   if (ROOMW.l.length) roomWarmEnd();
   if (JT.on && JT.step) ren.getContext().readPixels(0, 0, 1, 1, 6408, 5121, JTPX); // jerk test: wait until the GPU is done
   if (tool.visible && !INSIDE) {

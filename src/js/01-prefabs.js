@@ -2995,6 +2995,7 @@ function loop(ts) {
   } finally {
     UMWS = false;
   }
+  pbUpd(dt); // the people's pieces into their batches (25u)
   roomWarm(); // (25g)
   ren.render(scene, cam);
   if (ROOMW.l.length) roomWarmEnd();

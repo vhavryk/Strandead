@@ -3,7 +3,8 @@ let DRIVE = false,
   VAN = null,
   nearVanV = false,
   NEARV = null;
-const VEH = [];
+const VEH = [],
+  PB = { L: [], M: new Map() }; // the pieces of all people, drawn in batches (25u-people-batch.js)
 // survivor height 1.75..2.2 m from a position/seed hash (no world RNG used)
 function survH(a, b) {
   const v = Math.sin(a * 12.9898 + (b || 0) * 78.233 + 1.7) * 43758.5453;
@@ -13,7 +14,14 @@ function hum(k, h, anim, ts) {
   h *= 1.3; // every person in the game is 30% taller
   const c = THREE.SkeletonUtils ? THREE.SkeletonUtils.clone(kmodels[k]) : kmodels[k].clone(true);
   c.traverse((o) => {
-    if (o.isMesh) o.frustumCulled = false;
+    if (o.isMesh) {
+      o.frustumCulled = false;
+      if (!o.isSkinnedMesh && !Array.isArray(o.material)) {
+        o.layers.set(31); // drawn by the batches, not on its own (25u)
+        o.__pb = 0;
+        PB.L.push(o);
+      }
+    }
   });
   c.updateMatrixWorld(true);
   const b = new THREE.Box3().setFromObject(c),

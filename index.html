@@ -3401,6 +3401,7 @@ function loop(ts) {
   } finally {
     UMWS = false;
   }
+  pbUpd(dt); // the people's pieces into their batches (25u)
   roomWarm(); // (25g)
   ren.render(scene, cam);
   if (ROOMW.l.length) roomWarmEnd();
@@ -6996,7 +6997,8 @@ let DRIVE = false,
   VAN = null,
   nearVanV = false,
   NEARV = null;
-const VEH = [];
+const VEH = [],
+  PB = { L: [], M: new Map() }; // the pieces of all people, drawn in batches (25u-people-batch.js)
 // survivor height 1.75..2.2 m from a position/seed hash (no world RNG used)
 function survH(a, b) {
   const v = Math.sin(a * 12.9898 + (b || 0) * 78.233 + 1.7) * 43758.5453;
@@ -7006,7 +7008,14 @@ function hum(k, h, anim, ts) {
   h *= 1.3; // every person in the game is 30% taller
   const c = THREE.SkeletonUtils ? THREE.SkeletonUtils.clone(kmodels[k]) : kmodels[k].clone(true);
   c.traverse((o) => {
-    if (o.isMesh) o.frustumCulled = false;
+    if (o.isMesh) {
+      o.frustumCulled = false;
+      if (!o.isSkinnedMesh && !Array.isArray(o.material)) {
+        o.layers.set(31); // drawn by the batches, not on its own (25u)
+        o.__pb = 0;
+        PB.L.push(o);
+      }
+    }
   });
   c.updateMatrixWorld(true);
   const b = new THREE.Box3().setFromObject(c),
@@ -20931,7 +20940,7 @@ function whereTxt() {
   try {
     h = location.host || location.protocol;
   } catch (e) {}
-  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build ed5b2d";
+  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build d38377";
 }
 function steerTxt() {
   const st = Math.min(1, Math.hypot(jx, jz));
@@ -23097,6 +23106,63 @@ function wakeLog() {
     ["Chamber log 7. You were frozen so you could one day be cured of cancer.", "The virus built for that killed the cancer. Then it kept going.", "Staff on duty: no reply. Date: unknown.", "To leave, step on the glowing pad by the door. There is an axe somewhere near the center."],
     () => {},
   );
+}
+
+// ---- people in batches: the same piece (one geometry and material: a left leg, a head...) of all people is one InstancedMesh,
+// one draw call. In the car 276 of ~400 draw calls were the 6 pieces of 46 people. The pieces stay in the scene and keep
+// their animation, but on layer 31, which the camera does not draw; right before drawing (after scene.updateMatrixWorld,
+// 01) their world matrices are copied into the batches. A piece out of the scene for 10 s is given back to normal drawing
+// and forgotten (if it comes back later it is simply drawn on its own) ----
+function pbUpd(dt) {
+  const L = PB.L,
+    M = PB.M;
+  for (const b of M.values()) b.n = 0;
+  let w = 0;
+  for (let i = 0; i < L.length; i++) {
+    const o = L[i];
+    let p = o,
+      vis = true;
+    while (p.parent) {
+      if (!p.visible) vis = false;
+      p = p.parent;
+    }
+    if (p !== scene) {
+      if ((o.__pb += dt) > 10) {
+        o.layers.set(0);
+        continue; // (dropped from the list)
+      }
+      L[w++] = o;
+      continue;
+    }
+    o.__pb = 0;
+    L[w++] = o;
+    if (!vis) continue;
+    const k = o.geometry.id * 65536 + o.material.id;
+    let b = M.get(k);
+    if (!b || b.n >= b.cap) {
+      const cap = b ? b.cap * 2 : 32,
+        m = new THREE.InstancedMesh(o.geometry, o.material, cap);
+      m.frustumCulled = false;
+      m.matrixAutoUpdate = false;
+      m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      if (b) {
+        m.instanceMatrix.array.set(b.m.instanceMatrix.array.subarray(0, b.n * 16));
+        scene.remove(b.m);
+        b.m.dispose();
+      }
+      scene.add(m);
+      b = { m, cap, n: b ? b.n : 0 };
+      M.set(k, b);
+    }
+    b.m.instanceMatrix.array.set(o.matrixWorld.elements, b.n * 16);
+    b.n++;
+  }
+  L.length = w;
+  for (const b of M.values()) {
+    b.m.count = b.n;
+    b.m.visible = b.n > 0;
+    if (b.n) b.m.instanceMatrix.needsUpdate = true;
+  }
 }
 
 // ---- autosave (localStorage) ----

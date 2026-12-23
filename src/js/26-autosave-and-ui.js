@@ -447,10 +447,14 @@ function startCont(s) {
 }
 function menuState() {
   const s = peekSave();
+  // no save: no Continue, New game is the yellow button. With one: Continue shows the chapter, its task and how far along
+  const n = MSTAGE.length + 1,
+    i = s ? (s.gear && s.gear.pipe ? Math.min(n - 1, (s.Q | 0) + 1) : 0) : 0;
+  $("mm").classList.toggle("nos", !s);
   $("mm-c").disabled = !s;
-  $("mm-sub").textContent = s
-    ? "Saved: " + (s.gear && s.gear.pipe ? MSTAGE[s.Q] || "In progress" : "Find the axe")
-    : "No saved game yet";
+  $("mm-n").classList.toggle("pri", !s);
+  $("mm-sub").textContent = s ? "Chapter " + (i + 1) + " of " + n + ": " + (i ? MSTAGE[i - 1] : "Find the axe") : "";
+  $("mm-pg").style.width = Math.max(4, Math.round((i / (n - 1)) * 100)) + "%";
   return s;
 }
 function showMenu() {

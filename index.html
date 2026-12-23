@@ -52,6 +52,23 @@ button:disabled{opacity:.4;border-color:#888}
 .ver{position:absolute;bottom:calc(env(safe-area-inset-bottom,0px) + 10px);z-index:2;font:500 var(--tb) system-ui,sans-serif;opacity:.5;letter-spacing:.1em}
 @media (max-height:780px){.mmc{gap:min(10px,1.4vh);padding:8px;box-sizing:border-box;justify-content:center}.ttl{margin-bottom:0;letter-spacing:.1em}.sub{font-size:var(--tb);margin-bottom:4px;letter-spacing:.24em}.mb{font-size:var(--th);padding:6px 16px;min-height:50px}.mbs{font-size:var(--tb);margin:-2px 0 0;min-height:0}.ver{display:none}}
 .card{max-height:100dvh;overflow:auto}
+/* the start menu: title and chunky buttons on the left (the user, 23.12.2026); a button sinks 5 px when pressed */
+.mmsh{position:absolute;inset:0;z-index:1;pointer-events:none;background:linear-gradient(90deg,#070616d0,#07061600 62%)}
+#mm .mmc{position:absolute;left:max(28px,calc(env(safe-area-inset-left,0px) + 16px));top:0;bottom:0;width:min(400px,50vw);padding:0;align-items:stretch;justify-content:center;gap:clamp(8px,2.4vh,16px)}
+#mm .ttl{text-align:left;margin:0;letter-spacing:.06em;font-size:clamp(34px,min(8vw,13vh),78px);white-space:nowrap}
+#mm .sub{text-align:left;margin:0 0 clamp(4px,2.4vh,16px) .25em;letter-spacing:.28em}
+.mmb{display:flex;align-items:center;gap:12px;width:100%;min-height:clamp(48px,13vh,58px);padding:0 18px;border:0;border-radius:16px;color:#fff;font:700 var(--th) system-ui,sans-serif;text-align:left;cursor:pointer;background:linear-gradient(#4a4380,#352e63);box-shadow:inset 0 2px 0 #ffffff38,0 6px 0 #1a1538,0 12px 20px #0008;transition:transform .08s,box-shadow .08s;-webkit-tap-highlight-color:transparent}
+.mmb:active{transform:translateY(5px);box-shadow:inset 0 2px 0 #ffffff38,0 1px 0 #1a1538,0 4px 10px #0008}
+.mmb:focus-visible{outline:3px solid #8fe8ff;outline-offset:3px}
+.mmb svg{width:1.25em;height:1.25em;flex:none}
+.mmb.pri{min-height:clamp(64px,19vh,84px);margin-bottom:6px;color:#2c1a00;background:linear-gradient(#ffe08a,#ffbe3d);box-shadow:inset 0 2px 0 #fff9,0 7px 0 #b36f0c,0 14px 24px #0009}
+.mmb.pri:active{box-shadow:inset 0 2px 0 #fff9,0 2px 0 #b36f0c,0 5px 12px #0009}
+.mmb.pri svg{width:1.6em;height:1.6em}
+.mmb span{display:flex;flex-direction:column;flex:1;min-width:0}
+.mmb i{font:600 var(--tb) system-ui,sans-serif;font-style:normal;opacity:.8;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mmb u{display:block;height:6px;border-radius:3px;background:#0003;margin-top:6px;overflow:hidden}.mmb u s{display:block;height:100%;border-radius:3px;background:#5a3a00}
+.mm2{display:flex;gap:12px}.mm2 .mmb{flex:1;justify-content:center;padding:0 12px}
+#mm.nos #mm-c{display:none}#mm.nos #mm-n{flex:1.6}
 .snow{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:1}
 .snow i{position:absolute;top:-12px;border-radius:50%;background:#dff3ff;animation:fall linear infinite}
 @keyframes fall{to{transform:translate(var(--dx),108vh)}}
@@ -133,7 +150,7 @@ End of the story.<button id="endb" style="margin-top:20px">Keep playing</button>
 <radialGradient id="lamp"><stop offset="0" stop-color="#ffc864" stop-opacity=".8"/><stop offset="1" stop-color="#ffc864" stop-opacity="0"/></radialGradient>
 </defs>
 <rect width="1600" height="900" fill="url(#sky)"/><g id="stars"></g>
-<circle cx="260" cy="200" r="170" fill="url(#mg)"/><circle cx="260" cy="200" r="86" fill="#f1e8d2"/><circle cx="232" cy="178" r="16" fill="#d9ceb4"/><circle cx="292" cy="224" r="11" fill="#d9ceb4"/><circle cx="270" cy="156" r="8" fill="#d9ceb4"/>
+<circle cx="1390" cy="235" r="150" fill="url(#mg)"/><circle cx="1390" cy="235" r="70" fill="#f1e8d2"/><circle cx="1367" cy="217" r="13" fill="#d9ceb4"/><circle cx="1416" cy="255" r="9" fill="#d9ceb4"/><circle cx="1398" cy="197" r="7" fill="#d9ceb4"/>
 <g class="ship"><polygon points="1050,300 880,780 1220,780" fill="url(#beam)"/>
 <path d="M950 270 Q1050 140 1150 270Z" fill="#33466e"/><ellipse cx="1050" cy="276" rx="230" ry="48" fill="url(#hull)"/><ellipse cx="1050" cy="262" rx="230" ry="20" fill="#7886a8" opacity=".35"/>
 <g fill="#7affd0"><circle cx="900" cy="286" r="7"/><circle cx="950" cy="299" r="7"/><circle cx="1005" cy="306" r="7"/><circle cx="1050" cy="308" r="7"/><circle cx="1095" cy="306" r="7"/><circle cx="1150" cy="299" r="7"/><circle cx="1200" cy="286" r="7"/></g></g>
@@ -144,9 +161,9 @@ End of the story.<button id="endb" style="margin-top:20px">Keep playing</button>
 <g transform="translate(1210 742) rotate(-7)"><ellipse cx="60" cy="38" rx="96" ry="30" fill="url(#lamp)" opacity=".0"/><rect x="0" y="0" width="124" height="56" rx="28" fill="#223a60" stroke="#8fe8ff" stroke-width="3"/><ellipse cx="62" cy="26" rx="46" ry="16" fill="url(#podg)"/><polygon points="-6,34 -18,40 -4,44" fill="#cfefff"/><polygon points="128,30 142,22 130,40" fill="#cfefff"/></g>
 <circle cx="1062" cy="772" r="58" fill="url(#lamp)"/><g fill="#0a0618"><circle cx="1062" cy="748" r="7"/><path d="M1052 756 L1072 756 L1076 792 L1048 792Z"/></g><circle cx="1084" cy="770" r="4" fill="#ffd27a"/>
 </svg><div class="snow" id="mm-snow"></div>
-<div class="mmc"><div class="ttl">STRANDEAD</div><div class="sub">Low-poly survival</div>
-<button class="mb pri" id="mm-c">Continue</button><div class="mbs" id="mm-sub"></div>
-<button class="mb" id="mm-n">New game</button><button class="mb" id="mm-s">Settings</button></div><div class="ver">v1.0</div></div>
+<div class="mmsh"></div><div class="mmc"><div class="ttl">STRANDEAD</div><div class="sub">Low-poly survival</div>
+<button class="mmb pri" id="mm-c"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor"/></svg><span>Continue<i id="mm-sub"></i><u><s id="mm-pg"></s></u></span></button>
+<div class="mm2"><button class="mmb" id="mm-n"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="3" stroke-linecap="round" fill="none"/></svg>New game</button><button class="mmb" id="mm-s"><svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-linecap="round"><path d="M4 7h9M17 7h3M4 17h3M11 17h9" stroke-width="2.6"/><circle cx="15" cy="7" r="2.6" stroke-width="2.4"/><circle cx="9" cy="17" r="2.6" stroke-width="2.4"/></g></svg>Settings</button></div></div><div class="ver">v1.0</div></div>
 <div id="cw"><div class="card cwc"><div class="tabs"><button data-t="t">Tasks</button><button data-t="r">Resources</button><button data-t="c">Craft</button><button data-t="e">Enemies</button><button data-t="s">Settings</button><button id="cw-x">✕</button></div><div id="cw-body"></div></div></div>
 <div id="rc"><div class="card" id="rc-card"><div class="rc-t">NEW RECIPE</div><div class="rc-i" id="rc-i"></div><h2 id="rc-n"></h2><div class="rc-d" id="rc-d"></div><button class="mb" id="rc-x" style="padding:11px">Got it</button></div></div>
 <div id="dead"><div class="dd-t">YOU DIED</div><div class="dd-c" id="dd-cause"></div><div class="dd-st"><div><b id="dd-time">0:00</b>survived</div><div><b id="dd-kills">0</b>enemies killed</div></div><div class="dd-k" id="dd-task"></div><div class="dd-b"><button class="mb" id="dd-rev"><span class="adi">&#9654; AD</span>Revive</button><button class="mb pri" id="dd-again">Try again</button><button class="mb" id="dd-menu" style="padding:12px">Main menu</button></div></div>
@@ -20940,7 +20957,7 @@ function whereTxt() {
   try {
     h = location.host || location.protocol;
   } catch (e) {}
-  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build d38377";
+  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build 8407b1";
 }
 function steerTxt() {
   const st = Math.min(1, Math.hypot(jx, jz));
@@ -23614,10 +23631,14 @@ function startCont(s) {
 }
 function menuState() {
   const s = peekSave();
+  // no save: no Continue, New game is the yellow button. With one: Continue shows the chapter, its task and how far along
+  const n = MSTAGE.length + 1,
+    i = s ? (s.gear && s.gear.pipe ? Math.min(n - 1, (s.Q | 0) + 1) : 0) : 0;
+  $("mm").classList.toggle("nos", !s);
   $("mm-c").disabled = !s;
-  $("mm-sub").textContent = s
-    ? "Saved: " + (s.gear && s.gear.pipe ? MSTAGE[s.Q] || "In progress" : "Find the axe")
-    : "No saved game yet";
+  $("mm-n").classList.toggle("pri", !s);
+  $("mm-sub").textContent = s ? "Chapter " + (i + 1) + " of " + n + ": " + (i ? MSTAGE[i - 1] : "Find the axe") : "";
+  $("mm-pg").style.width = Math.max(4, Math.round((i / (n - 1)) * 100)) + "%";
   return s;
 }
 function showMenu() {

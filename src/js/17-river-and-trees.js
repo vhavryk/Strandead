@@ -180,6 +180,14 @@ function treeTint(x, z) {
   const q = zoneOf(x, z);
   return TTC.setRGB(...zoneTint(Math.round(q.d * 4), Math.round(q.y * 4))).getHex();
 }
+// the yellow glow the real tree gets there (tintObj: emissive 0.22 / 0.2 / 0 times this), for its picture (25i: added to
+// the picture's number as a fraction / 2)
+function treeGlow(x, z) {
+  const q = zoneOf(x, z),
+    d = Math.round(q.d * 4),
+    y = Math.round(q.y * 4);
+  return !d && !y ? 0 : y / 4;
+}
 const TINTC = new Map();
 function tintObj(o, x, z) {
   const q = zoneOf(x, z),

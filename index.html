@@ -13760,6 +13760,14 @@ function treeTint(x, z) {
   const q = zoneOf(x, z);
   return TTC.setRGB(...zoneTint(Math.round(q.d * 4), Math.round(q.y * 4))).getHex();
 }
+// the yellow glow the real tree gets there (tintObj: emissive 0.22 / 0.2 / 0 times this), for its picture (25i: added to
+// the picture's number as a fraction / 2)
+function treeGlow(x, z) {
+  const q = zoneOf(x, z),
+    d = Math.round(q.d * 4),
+    y = Math.round(q.y * 4);
+  return !d && !y ? 0 : y / 4;
+}
 const TINTC = new Map();
 function tintObj(o, x, z) {
   const q = zoneOf(x, z),
@@ -13976,7 +13984,7 @@ function fldRows(i, j) {
 function fldTrees(i, j, L) {
   for (const [x, z, nm, k] of fldRows(i, j)) {
     const e = IMT.e.get(nm + "0");
-    if (e) L.push([x, z, e.kx * treeW(nm) * k, e.first, treeTint(x, z)]);
+    if (e) L.push([x, z, e.kx * treeW(nm) * k, e.first + treeGlow(x, z) * 0.49, treeTint(x, z)]);
   }
 }
 // the trees that stand in the square x0..x0 + w, z0..z0 + w
@@ -21092,7 +21100,7 @@ function whereTxt() {
   try {
     h = location.host || location.protocol;
   } catch (e) {}
-  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build 04cca1";
+  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build 2a434a";
 }
 function steerTxt() {
   const st = Math.min(1, Math.hypot(jx, jz));
@@ -21685,14 +21693,14 @@ function impInit(K) {
     sh.uniforms.uHz = GHZ;
     sh.uniforms.uNr = K.un = K.un || { value: K.near || 0 }; // (the near cut: in flight only, impUpd)
     sh.vertexShader = sh.vertexShader
-      .replace("#include <common>", "#include <common>\nattribute vec4 imp;uniform vec3 uCam,uEnv,uHz;uniform float uNr;varying vec2 vU2;varying vec2 vWL;varying vec4 vHz;")
+      .replace("#include <common>", "#include <common>\nattribute vec4 imp;uniform vec3 uCam,uEnv,uHz;uniform float uNr;varying vec2 vU2;varying vec2 vWL;varying vec4 vHz;varying float vGl;")
       .replace("#include <uv_vertex>", "")
       .replace(
         "#include <begin_vertex>",
         // imp: corner x (-0.5 / 0.5), corner y (0 / 1), size in metres, number of the first picture (+ the turn / 2 pi if K.yaw)
         `vec2 iD=uCam.xz-(modelMatrix*vec4(position,1.)).xz;
 float iB=floor(imp.w);float iA=atan(iD.x,iD.y)*${(K.N / (2 * Math.PI)).toFixed(6)}${K.yaw ? `-fract(imp.w)*${K.N}.` : ""},iF=floor(iA),iN=mod(iF,${K.N}.)+iB,iM=mod(iF+1.,${K.N}.)+iB;
-float iL=length(iD);iD/=max(iL,.01);
+float iL=length(iD);iD/=max(iL,.01);vGl=${K.yaw ? "0." : "fract(imp.w)*2."};
 vec3 transformed=position+vec3(iD.y*imp.x,imp.y-.08,-iD.x*imp.x)*imp.z${K.far ? `*step(iL,${K.far}.)` : ""}${K.near ? `*step(uNr,iL)` : ""};vWL=vec2(smoothstep(.3,.7,iA-iF),iL);
 float h1=.32*smoothstep(${K.hz}.,1300.,iL),h2=.45*smoothstep(1100.,1900.,iL),h3=.8*smoothstep(1500.,2250.,iL);
 vHz=vec4(mix(mix(vec3(.66,.76,.58)*uEnv*h1,vec3(.78,.87,.7)*uEnv,h2),uHz,h3),(1.-h1)*(1.-h2)*(1.-h3));
@@ -21702,7 +21710,7 @@ vU2=(vec2(mod(iM,iP),floor(iM/iP))+vec2(imp.x+.5,imp.y))/vec2(iP,${(K.H / K.T).t
       );
     // (the empty part of a picture is black: divided out, so the edges do not darken)
     sh.fragmentShader = sh.fragmentShader
-      .replace("#include <common>", "#include <common>\nvarying vec2 vU2;varying vec2 vWL;varying vec4 vHz;")
+      .replace("#include <common>", "#include <common>\nvarying vec2 vU2;varying vec2 vWL;varying vec4 vHz;varying float vGl;")
       .replace(
         "#include <map_fragment>",
         (K.far ? `if(vWL.y>${K.far - 400}.&&(vWL.y-${K.far - 400}.)/400.>fract(52.98*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584)))))discard;\n` : "") +
@@ -21711,7 +21719,8 @@ vU2=(vec2(mod(iM,iP),floor(iM/iP))+vec2(imp.x+.5,imp.y))/vec2(iP,${(K.H / K.T).t
       // as pale with distance as the land around them (25j)
       .replace(
         "#include <fog_fragment>",
-        "gl_FragColor.rgb=gl_FragColor.rgb*vHz.a+vHz.rgb;\n#include <fog_fragment>",
+        // + the autumn glow of a tree (the real one: emissive in tintObj, 17): in the fraction of imp.w, treeGlow
+        "gl_FragColor.rgb=(gl_FragColor.rgb+vec3(.22,.2,0.)*vGl)*vHz.a+vHz.rgb;\n#include <fog_fragment>",
       );
   };
 }
@@ -22629,7 +22638,7 @@ function pkMake() {
     cut = nodes.filter((n) => n.type == "wood" && n.t > 0),
     tree = (x, z, nm, s) => {
       const e = IMT.e.get(nm + "0");
-      if (e && !cut.some((n) => Math.hypot(n.x - x, n.z - z) < 0.5)) T.push([x, z, e.kx * treeW(nm) * s, e.first, treeTint(x, z)]);
+      if (e && !cut.some((n) => Math.hypot(n.x - x, n.z - z) < 0.5)) T.push([x, z, e.kx * treeW(nm) * s, e.first + treeGlow(x, z) * 0.49, treeTint(x, z)]);
     },
     big = (k, px, pz) => {
       for (const [n, x, z, ry] of parkBig(k)) {

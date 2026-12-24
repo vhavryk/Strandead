@@ -142,7 +142,7 @@ function fldRows(i, j) {
 function fldTrees(i, j, L) {
   for (const [x, z, nm, k] of fldRows(i, j)) {
     const e = IMT.e.get(nm + "0");
-    if (e) L.push([x, z, e.kx * treeW(nm) * k, e.first, treeTint(x, z)]);
+    if (e) L.push([x, z, e.kx * treeW(nm) * k, e.first + treeGlow(x, z) * 0.49, treeTint(x, z)]);
   }
 }
 // the trees that stand in the square x0..x0 + w, z0..z0 + w

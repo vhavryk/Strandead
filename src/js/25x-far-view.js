@@ -43,7 +43,7 @@ function farPass() {
     n0 = fg.near,
     f0 = fg.far;
   c.position.copy(cam.position);
-  const nr = Math.max(1, cam.far - FAR.W); // (where the near world starts to fade)
+  const nr = 1; // (pictures may stand near too where the real thing is not there yet: they hide one by one, farHide)
   if (c.near !== nr) {
     c.near = nr;
     c.fov = 0; // (the projection is made again below)
@@ -97,7 +97,121 @@ THREE.ShaderChunk.fog_fragment =
   "#ifdef USE_FOG\n if (fdF > 0.0) { float fdK = clamp((fogDepth - fdF) / " + FAR.W.toFixed(1) + ", 0.0, 1.0);" +
   " if (fdK > 0.0 && fdK >= fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))))) discard; }\n#endif\n" +
   THREE.ShaderChunk.fog_fragment;
+// ---- the handover (the user, 24.12.2026): a picture is always shown in the distance; when its real thing has come
+// (its chunk or its place is built) and stands nearer than the fade (FAR.W, there the real one is drawn whole), the
+// picture goes away FAR.HT seconds later, one by one. Walking away the picture comes back before the real one fades.
+// A picture is 4 corners with a size (25i: imp.z): a hidden one gets size 0 ----
+FAR.HT = 0.3;
+FAR.T = new Set();
+// what stands in for a picture's real thing: "chunk" = a tree of the field rows (in the chunk), "poi" = a house of
+// place p (its real group), "park" = a tree or a big thing of a park (the real group of the park around it)
+function farTrack(m, kind, p) {
+  if (!m || FAR.T.has(m) || !m.geometry.attributes.imp) return;
+  if (m.userData.fx) return void FAR.T.add(m); // (a mockup put back in the scene: it keeps its state)
+  const a = m.geometry.attributes.imp.array,
+    q = m.geometry.attributes.position.array,
+    n = a.length / 16,
+    xz = new Float32Array(n * 2),
+    sz = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    xz[2 * i] = q[i * 12];
+    xz[2 * i + 1] = q[i * 12 + 2];
+    sz[i] = a[i * 16 + 2];
+  }
+  m.userData.fx = { n, xz, sz, ht: new Float32Array(n), hid: new Uint8Array(n), nh: 0, kind, p };
+  FAR.T.add(m);
+}
+function farShowAll(m) {
+  const F = m.userData.fx,
+    a = m.geometry.attributes.imp;
+  if (!F || !F.nh) return;
+  for (let i = 0; i < F.n; i++)
+    if (F.hid[i]) for (let k = 0; k < 4; k++) a.array[(i * 4 + k) * 4 + 2] = F.sz[i];
+  F.hid.fill(0);
+  F.ht.fill(0);
+  F.nh = 0;
+  a.needsUpdate = true;
+}
+function farHide() {
+  const now = performance.now() / 1000,
+    px = pl.position.x,
+    pz = pl.position.z,
+    D = cam.far - FAR.W,
+    D2 = D * D,
+    V = POIS.filter((p) => p.g && p.g.visible && p._vt > 0); // the places whose real group is there
+  for (const m of FAR.T) {
+    if (!m.parent) {
+      FAR.T.delete(m);
+      continue;
+    }
+    const F = m.userData.fx,
+      e = m.matrixWorld.elements,
+      ox = e[12],
+      oz = e[14],
+      bs = m.geometry.boundingSphere;
+    if (!F.nh && Math.hypot(bs.center.x + ox - px, bs.center.z + oz - pz) - bs.radius > D) continue;
+    const a = m.geometry.attributes.imp;
+    let ch = false;
+    for (let i = 0; i < F.n; i++) {
+      const x = F.xz[2 * i] + ox,
+        z = F.xz[2 * i + 1] + oz,
+        dx = x - px,
+        dz = z - pz;
+      let here = dx * dx + dz * dz < D2;
+      if (here) {
+        if (F.kind == "chunk") {
+          const c = chunks.get(Math.floor(x / CS) + "," + Math.floor(z / CS));
+          here = !!c && !c.fill && !c.lite;
+        } else if (F.kind == "poi") here = !!(F.p && F.p.g && F.p.g.visible && F.p._vt > 0);
+        else here = V.some((p) => Math.hypot(x - p.x, z - p.z) < (p.fr || p.r || 40) + 25);
+      }
+      if (here) {
+        if (!F.ht[i]) F.ht[i] = now;
+        if (!F.hid[i] && now - F.ht[i] >= FAR.HT) {
+          F.hid[i] = 1;
+          F.nh++;
+          for (let k = 0; k < 4; k++) a.array[(i * 4 + k) * 4 + 2] = 0;
+          ch = true;
+        }
+      } else {
+        F.ht[i] = 0;
+        if (F.hid[i]) {
+          F.hid[i] = 0;
+          F.nh--;
+          for (let k = 0; k < 4; k++) a.array[(i * 4 + k) * 4 + 2] = F.sz[i];
+          ch = true;
+        }
+      }
+    }
+    if (ch) a.needsUpdate = true;
+  }
+  // the rest of a place's mockup (its boxes: landmarks) and the far signs of a chunk: whole, by the same rule
+  for (const p of POIS)
+    if (p.fp && p.fp.parent) {
+      const here = !!(p.g && p.g.visible && p._vt > 0) && Math.hypot(p.x - px, p.z - pz) < D;
+      p._fht = here ? p._fht || now : 0;
+      const off = here && now - p._fht >= FAR.HT;
+      for (const c of p.fp.children) if (!c.userData.fx && c.visible === off) c.visible = !off;
+    }
+  for (const o of FSC.values()) {
+    const c = chunks.get(o.mk),
+      here = !!c && !c.fill && Math.hypot((o.cx + 0.5) * CS - px, (o.cz + 0.5) * CS - pz) < D - 30;
+    o._fht = here ? o._fht || now : 0;
+    const off = here && now - o._fht >= FAR.HT;
+    if (o.grp.visible === off) o.grp.visible = !off;
+  }
+}
 function farUpd() {
+  if (FLYING) {
+    // in flight every picture is shown (the plane has its own handover)
+    if (FAR.T.size) for (const m of FAR.T) farShowAll(m);
+    for (const p of POIS) if (p.fp && p._fht) for (const c of p.fp.children) c.visible = true, (p._fht = 0);
+  } else if (farOk() && FRN % 3 == 0) {
+    for (const o of FTR.m.values()) if (o.m) farTrack(o.m, "chunk");
+    for (const m of [PKF.t, PKF.o]) if (m) farTrack(m, "park");
+    for (const p of POIS) if (p.fp) for (const c of p.fp.children) if (c.geometry && c.geometry.attributes.imp) farTrack(c, "poi", p);
+    farHide();
+  }
   // the road signs of the chunks not loaded yet, to 600 m (the plane's far signs, 11-road-signs: fscUpd); off in flight
   if (!FLYING && farOk() && FRN % 6 == 1) fscUpd();
   if (FRN % 6 == 1) for (const o of FSC.values()) farLay(o.grp); // (far pass only on foot: the real signs are near)

@@ -82,10 +82,6 @@ function envUpd(dt) {
   sun.color.copy(_esun);
   sun.intensity = ENVS.si * (1 - 0.5 * r);
   ENV.hemi.intensity = ENVS.hi * (1 - 0.15 * r);
-  if (KICK.lt > 0) {
-    ENV.hemi.intensity += 0.4 * (KICK.lt / KICK.LT); // a shot's flash (25a)
-    KICK.lt -= dt;
-  }
   // the fog colour only changes in small steps (it is compared and set by flyFxOff)
   ENV.hz = plain ? 0 : _ehz.getHex() & 0xfcfcfc;
   // rain closes the far haze in a little: stream() (02-world-chunks.js) owns the fog distances and reads this

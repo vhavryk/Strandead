@@ -712,7 +712,10 @@ function poiFar(p) {
       (window.ERRL = window.ERRL || []).push("mergeFar: " + e.message);
     }
     const im = impMesh(L);
-    if (im) g.add(im);
+    if (im) {
+      im.userData.hl = L.map((h) => [h[0], h[1], h[4], h.h]); // for the copies (25y)
+      g.add(im);
+    }
   }
   return g;
 }
@@ -737,7 +740,9 @@ function poiFar0(p, L) {
   if (td) {
     const cl = id == "downtown" ? 0xaeb4be : 0xb8a898;
     for (const m of td.models) if (!kmodels[m]) return undefined;
-    if (!kmodels["sub-fence"]) return undefined;
+    if (!kmodels["sub-fence"] || NG.slice(0, 3).some((m) => !kmodels[m])) return undefined;
+    // the tall trees behind the houses: they were not in the picture and jumped out with the real place (24.12.2026)
+    for (const [nm, lx, lz] of townDecor(td, p.x, p.z)) impAdd(L, nm, lx, lz, 0, 4.5, 0, null);
     for (const [nm, lx, lz, face, fp] of townPlan(td, p.x, p.z)) {
       const com = nm.startsWith("com-");
       if (

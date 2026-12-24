@@ -40,7 +40,11 @@ function farPass() {
   const any = farOk();
   FAR.on = any;
   farSky(any);
-  if (!any) return false;
+  if (!any) {
+    if (HCP.n) hcOff();
+    return false;
+  }
+  hcDraw(); // the copies of the houses in view (25y)
   if (!FAR.cam) {
     FAR.cam = new THREE.PerspectiveCamera(70, 1, 2, FAR.F1 + 100);
     FAR.cam.layers.set(2);
@@ -116,6 +120,7 @@ function farTrack(m, kind, p) {
     sz[i] = a[i * 16 + 2];
   }
   m.userData.fx = { n, xz, sz, ht: new Float32Array(n), hid: new Uint8Array(n), nh: 0, kind, p };
+  if (m.userData.hl) m.userData.fx.hc = m.userData.hl.map((h) => ({ h, o: null })); // the houses as copies (25y)
   FAR.T.add(m);
 }
 function farShowAll(m) {
@@ -136,9 +141,25 @@ function farHide() {
     D = cam.far - FAR.W,
     D2 = D * D,
     PEND = new Set(YPF.map((e) => e[0])), // (places with pieces still to be made: not there yet, 13-towns ypPump)
-    V = POIS.filter((p) => p.g && p.g.visible && p._vt > 0 && !PEND.has(p.g)); // the places whose real group is there
+    V = POIS.filter((p) => {
+      // the places whose real group is there. Once whole it stays so: getting out of the car puts its fences and benches
+      // in the queue too (ypFlush), and the pictures of all its houses came back for a moment
+      const g = p.g;
+      if (!g || !g.visible || !(p._vt > 0)) return (p._rt = 0), false;
+      if (!g.userData.whole) {
+        if (PEND.has(g)) return (p._rt = 0), false;
+        g.userData.whole = 1;
+      }
+      if (!p._rt) p._rt = now;
+      return true;
+    });
+  HCP.L.length = 0;
+  HCP.fresh = 0;
   for (const m of FAR.T) {
-    if (!m.parent) {
+    // (a place's picture sits in its mockup group: when the place is dropped only the group leaves the scene, and the old
+    // picture stayed in the list: its houses would be copied twice. farTrack puts it back when the group comes back)
+    if (!m.parent || (m.parent !== scene && m.parent.parent !== scene)) {
+      farShowAll(m);
       FAR.T.delete(m);
       continue;
     }
@@ -147,9 +168,36 @@ function farHide() {
       ox = e[12],
       oz = e[14],
       bs = m.geometry.boundingSphere;
-    if (!F.nh && Math.hypot(bs.center.x + ox - px, bs.center.z + oz - pz) - bs.radius > D) continue;
+    if (!F.nh && Math.hypot(bs.center.x + ox - px, bs.center.z + oz - pz) - bs.radius > (F.hc ? HCP.R : D)) continue;
     const a = m.geometry.attributes.imp;
     let ch = false;
+    if (F.hc) {
+      if (!m.parent.visible) continue;
+      // a house: nearer than HCP.R its copy stands there in place of the picture (25y), until FAR.HT after the real one is
+      // there and wholly within the camera's reach. The copy looks the same as the real one, so nothing changes
+      const real = F.p && F.p._rt && now - F.p._rt >= FAR.HT;
+      for (let i = 0; i < F.n; i++) {
+        const q = F.hc[i],
+          d = Math.hypot(F.xz[2 * i] + ox - px, F.xz[2 * i + 1] + oz - pz);
+        let near = d < HCP.R + (F.hid[i] ? HCP.B : 0);
+        if (near && !q.o) q.o = hcHouse(q.h, ox, oz);
+        if (near && !q.o) near = false; // (the model is not loaded)
+        if (near && !q.o.k.on) {
+          // a model seen for the first time goes to the graphics chip: one each time, not a whole village in one frame
+          if (HCP.fresh) near = false;
+          else HCP.fresh = q.o.k.on = 1;
+        }
+        if (near && !(real && d + q.o.r < cam.far - 2)) HCP.L.push(q.o);
+        if (!!F.hid[i] !== near) {
+          F.hid[i] = near ? 1 : 0;
+          F.nh += near ? 1 : -1;
+          for (let k = 0; k < 4; k++) a.array[(i * 4 + k) * 4 + 2] = near ? 0 : F.sz[i];
+          ch = true;
+        }
+      }
+      if (ch) a.needsUpdate = true;
+      continue;
+    }
     for (let i = 0; i < F.n; i++) {
       const x = F.xz[2 * i] + ox,
         z = F.xz[2 * i + 1] + oz,

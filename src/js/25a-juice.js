@@ -155,10 +155,10 @@ function juiceHit(f, kill) {
 const KICK = { p: 0, BACK: 14, pistol: 0.022, shotgun: 0.06, rifle: 0.011, MAX: 0.08 };
 function kickShot(t) {
   KICK.p = Math.min(KICK.MAX, KICK.p + (KICK[t] || 0.02));
-  KICK.lt = KICK.LT; // the shot lights up the place for a moment (envUpd, 25d: the sky light, no extra lamp)
+  // (no light on the world: a shot made the sky light 40 % stronger for 0.07 s, the whole real world to 120 m went 24 %
+  // brighter and the pictures and the sky did not; with the rifle the view flickered 9 times a second. The user,
+  // 24.12.2026: "when you shoot the picture changes". The flash at the barrel stays, muzzleFlash in 09)
 }
-KICK.LT = 0.07;
-KICK.lt = 0;
 // ---- running: the view widens a little; walking: the camera goes up and down with the steps (the user, 24.12.2026) ----
 const RUNV = { fov: 70, RUN: 6, BOB: 1.5 };
 function runView(dt, running) {

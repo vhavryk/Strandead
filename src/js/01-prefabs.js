@@ -1146,7 +1146,8 @@ function wsShow() {
           b.id + " " + Math.round(bd) + " m (r " + b.r + ")  real group " +
           (b.g ? (b.g.visible ? "SHOWN" : "built, hidden") : "not built") +
           "  far mockup " + (b.fp ? (b.fp.visible ? "SHOWN" : "hidden") : "none") +
-          "  houses: models " + mod + ", boxes " + box
+          "  houses: models " + mod + ", boxes " + box +
+          "; copies in view " + HCP.n + " (" + Math.round(HCP.tri / 1000) + "k tris)" // (25y)
         );
       })(),
     "Signs: " +

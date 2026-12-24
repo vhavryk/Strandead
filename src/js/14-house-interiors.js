@@ -439,7 +439,20 @@ function townLay(d, px, pz) {
     const sh = (hi - end) / 2; // centre the row in the street
     for (const h of L) if (h.T != null) h.T += sh;
   }
+  M.rnd = rnd; // the random numbers go on from here in townDecor, as in buildTown
   return M;
+}
+// the trees buildTown puts behind the houses (name, position): for the far mockups
+function townDecor(d, px, pz) {
+  const rnd = townLay(d, px, pz).rnd,
+    ax = d.axis == "x",
+    out = [];
+  for (const side of [-1, 1])
+    for (const t of d.decor || [-40, -8, 24, 56]) {
+      if (rnd() < 0.4) continue;
+      out.push([NG[Math.floor(rnd() * 3)], ax ? t : side * 34, ax ? side * 34 : t]);
+    }
+  return out;
 }
 // the houses buildTown places (name, position, facing, footprint): used for far mockups
 function townPlan(d, px, pz) {

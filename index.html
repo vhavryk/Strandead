@@ -1560,7 +1560,8 @@ function wsShow() {
           b.id + " " + Math.round(bd) + " m (r " + b.r + ")  real group " +
           (b.g ? (b.g.visible ? "SHOWN" : "built, hidden") : "not built") +
           "  far mockup " + (b.fp ? (b.fp.visible ? "SHOWN" : "hidden") : "none") +
-          "  houses: models " + mod + ", boxes " + box
+          "  houses: models " + mod + ", boxes " + box +
+          "; copies in view " + HCP.n + " (" + Math.round(HCP.tri / 1000) + "k tris)" // (25y)
         );
       })(),
     "Signs: " +
@@ -11263,7 +11264,20 @@ function townLay(d, px, pz) {
     const sh = (hi - end) / 2; // centre the row in the street
     for (const h of L) if (h.T != null) h.T += sh;
   }
+  M.rnd = rnd; // the random numbers go on from here in townDecor, as in buildTown
   return M;
+}
+// the trees buildTown puts behind the houses (name, position): for the far mockups
+function townDecor(d, px, pz) {
+  const rnd = townLay(d, px, pz).rnd,
+    ax = d.axis == "x",
+    out = [];
+  for (const side of [-1, 1])
+    for (const t of d.decor || [-40, -8, 24, 56]) {
+      if (rnd() < 0.4) continue;
+      out.push([NG[Math.floor(rnd() * 3)], ax ? t : side * 34, ax ? side * 34 : t]);
+    }
+  return out;
 }
 // the houses buildTown places (name, position, facing, footprint): used for far mockups
 function townPlan(d, px, pz) {
@@ -19145,7 +19159,10 @@ function poiFar(p) {
       (window.ERRL = window.ERRL || []).push("mergeFar: " + e.message);
     }
     const im = impMesh(L);
-    if (im) g.add(im);
+    if (im) {
+      im.userData.hl = L.map((h) => [h[0], h[1], h[4], h.h]); // for the copies (25y)
+      g.add(im);
+    }
   }
   return g;
 }
@@ -19170,7 +19187,9 @@ function poiFar0(p, L) {
   if (td) {
     const cl = id == "downtown" ? 0xaeb4be : 0xb8a898;
     for (const m of td.models) if (!kmodels[m]) return undefined;
-    if (!kmodels["sub-fence"]) return undefined;
+    if (!kmodels["sub-fence"] || NG.slice(0, 3).some((m) => !kmodels[m])) return undefined;
+    // the tall trees behind the houses: they were not in the picture and jumped out with the real place (24.12.2026)
+    for (const [nm, lx, lz] of townDecor(td, p.x, p.z)) impAdd(L, nm, lx, lz, 0, 4.5, 0, null);
     for (const [nm, lx, lz, face, fp] of townPlan(td, p.x, p.z)) {
       const com = nm.startsWith("com-");
       if (
@@ -19768,10 +19787,10 @@ function juiceHit(f, kill) {
 const KICK = { p: 0, BACK: 14, pistol: 0.022, shotgun: 0.06, rifle: 0.011, MAX: 0.08 };
 function kickShot(t) {
   KICK.p = Math.min(KICK.MAX, KICK.p + (KICK[t] || 0.02));
-  KICK.lt = KICK.LT; // the shot lights up the place for a moment (envUpd, 25d: the sky light, no extra lamp)
+  // (no light on the world: a shot made the sky light 40 % stronger for 0.07 s, the whole real world to 120 m went 24 %
+  // brighter and the pictures and the sky did not; with the rifle the view flickered 9 times a second. The user,
+  // 24.12.2026: "when you shoot the picture changes". The flash at the barrel stays, muzzleFlash in 09)
 }
-KICK.LT = 0.07;
-KICK.lt = 0;
 // ---- running: the view widens a little; walking: the camera goes up and down with the steps (the user, 24.12.2026) ----
 const RUNV = { fov: 70, RUN: 6, BOB: 1.5 };
 function runView(dt, running) {
@@ -20699,10 +20718,6 @@ function envUpd(dt) {
   sun.color.copy(_esun);
   sun.intensity = ENVS.si * (1 - 0.5 * r);
   ENV.hemi.intensity = ENVS.hi * (1 - 0.15 * r);
-  if (KICK.lt > 0) {
-    ENV.hemi.intensity += 0.4 * (KICK.lt / KICK.LT); // a shot's flash (25a)
-    KICK.lt -= dt;
-  }
   // the fog colour only changes in small steps (it is compared and set by flyFxOff)
   ENV.hz = plain ? 0 : _ehz.getHex() & 0xfcfcfc;
   // rain closes the far haze in a little: stream() (02-world-chunks.js) owns the fog distances and reads this
@@ -21105,7 +21120,7 @@ function whereTxt() {
   try {
     h = location.host || location.protocol;
   } catch (e) {}
-  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build ca6b77";
+  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build b58d05";
 }
 function steerTxt() {
   const st = Math.min(1, Math.hypot(jx, jz));
@@ -21418,6 +21433,7 @@ function shWarm() {
     p0 = ren.info.programs ? ren.info.programs.length : 0,
     g = new THREE.Group(),
     src = [],
+    hcw = [], // the copies of the houses (25y), put back into the scene afterwards
     tmp = [];
   try {
     // the models themselves (moved in and back out: they are only the sources clones are made from)
@@ -21461,6 +21477,12 @@ function shWarm() {
         const m = impMesh([[0, 0, 1, 0, 0xffffff]], K);
         if (m) g.add(m), tmp.push(m.geometry);
       }
+    // ... and the copies of the houses (25y: a model drawn many times at once, each with its tint)
+    for (const nm of ["sub-a", "market-far"]) {
+      const k = hcKind(nm, 0),
+        o = k && hcSet(k, 1, HCP.CAP);
+      if (o) for (const im of o.I) (im.visible = true), g.add(im), hcw.push(im);
+    }
     // the ground, the river, the clouds and the fireflies were also built only in the game
     put(GMAT, vc);
     if (typeof WATERM != "undefined" && WATERM) put(WATERM);
@@ -21491,6 +21513,7 @@ function shWarm() {
     scene.add(g);
     ren.compile(scene, cam);
     scene.remove(g);
+    for (const im of hcw) (im.visible = false), scene.add(im);
     fcHide();
     for (const s of src) g.remove(s);
     // the materials stay referenced: three.js drops a program when the last material using it is disposed, which
@@ -21722,9 +21745,10 @@ function impInit(K) {
     sh.uniforms.uCam = IMPC;
     sh.uniforms.uEnv = GENV;
     sh.uniforms.uHz = GHZ;
+    if (K === IMP) sh.uniforms.uEx = IMPE.u;
     sh.uniforms.uNr = K.un = K.un || { value: K.near || 0 }; // (the near cut: in flight only, impUpd)
     sh.vertexShader = sh.vertexShader
-      .replace("#include <common>", "#include <common>\nattribute vec4 imp;uniform vec3 uCam,uEnv,uHz;uniform float uNr;varying vec2 vU2;varying vec2 vWL;varying vec4 vHz;varying float vGl;")
+      .replace("#include <common>", "#include <common>\nattribute vec4 imp;" + (K === IMP ? "uniform highp sampler2D uEx;" : "") + "uniform vec3 uCam,uEnv,uHz;uniform float uNr;varying vec2 vU2;varying vec2 vWL;varying vec4 vHz;varying float vGl;")
       .replace("#include <uv_vertex>", "")
       .replace(
         "#include <begin_vertex>",
@@ -21732,12 +21756,22 @@ function impInit(K) {
         `vec2 iD=uCam.xz-(modelMatrix*vec4(position,1.)).xz;
 float iB=floor(imp.w);float iA=atan(iD.x,iD.y)*${(K.N / (2 * Math.PI)).toFixed(6)}${K.yaw ? `-fract(imp.w)*${K.N}.` : ""},iF=floor(iA),iN=mod(iF,${K.N}.)+iB,iM=mod(iF+1.,${K.N}.)+iB;
 float iL=length(iD);iD/=max(iL,.01);vGl=${K.yaw || K === IMP ? "0." : "fract(imp.w)*2."};
-vec3 transformed=position${K === IMP ? "+vec3(iD.x,0.,iD.y)*fract(imp.w)*64." : ""}+vec3(iD.y*imp.x,imp.y-.08,-iD.x*imp.x)*imp.z${K.far ? `*step(iL,${K.far}.)` : ""}${K.near ? `*step(uNr,iL)` : ""};vWL=vec2(${K === IMP ? "smoothstep(.4,.6,iA-iF)" : "smoothstep(.3,.7,iA-iF)"},iL);
+${
+          // houses: a photo is up to 11 degrees off, so its house was 8 % narrower to 20 % wider than the real one from that
+          // side. IMPE holds how far each photo's house goes to the left and to the right; between two photos the real edge
+          // is found from both (exact while the same corner is outermost). The card ends there and the photo is stretched to it
+          K === IMP
+            ? `float iS=${((2 * Math.PI) / K.N).toFixed(6)},iT=(iA-iF)*iS;vec4 eN=texture2D(uEx,vec2((mod(iF,${K.N}.)+.5)/${K.N}.,(iB/${K.N}.+.5)/${IMPE.R}.)),eM=texture2D(uEx,vec2((mod(iF+1.,${K.N}.)+.5)/${K.N}.,(iB/${K.N}.+.5)/${IMPE.R}.));
+float iG=sign(imp.x)*1.04,eA=imp.x<0.?eN.x:eN.y,eB=imp.x<0.?eM.x:eM.y;
+float iQ=iG*(eA*sin(iS-iT)+eB*sin(iT))/sin(iS),iU=iG*eA,iV=iG*eB;`
+            : "float iQ=imp.x,iU=imp.x,iV=imp.x;"
+        }
+vec3 transformed=position${K === IMP ? "+vec3(iD.x,0.,iD.y)*fract(imp.w)*64." : ""}+vec3(iD.y*iQ,imp.y-.08,-iD.x*iQ)*imp.z${K.far ? `*step(iL,${K.far}.)` : ""}${K.near ? `*step(uNr,iL)` : ""};vWL=vec2(${K === IMP ? "smoothstep(.4,.6,iA-iF)" : "smoothstep(.3,.7,iA-iF)"},iL);
 float h1=.32*smoothstep(${K.hz}.,1300.,iL),h2=.45*smoothstep(1100.,1900.,iL),h3=.8*smoothstep(1500.,2250.,iL);
 vHz=vec4(mix(mix(vec3(.66,.76,.58)*uEnv*h1,vec3(.78,.87,.7)*uEnv,h2),uHz,h3),(1.-h1)*(1.-h2)*(1.-h3));
 float iP=${(K.W / K.T).toFixed(1)};
-vUv=(vec2(mod(iN,iP),floor(iN/iP))+vec2(imp.x+.5,imp.y))/vec2(iP,${(K.H / K.T).toFixed(1)});
-vU2=(vec2(mod(iM,iP),floor(iM/iP))+vec2(imp.x+.5,imp.y))/vec2(iP,${(K.H / K.T).toFixed(1)});`,
+vUv=(vec2(mod(iN,iP),floor(iN/iP))+vec2(iU+.5,imp.y))/vec2(iP,${(K.H / K.T).toFixed(1)});
+vU2=(vec2(mod(iM,iP),floor(iM/iP))+vec2(iV+.5,imp.y))/vec2(iP,${(K.H / K.T).toFixed(1)});`,
       );
     // (the empty part of a picture is black: divided out, so the edges do not darken)
     sh.fragmentShader = sh.fragmentShader
@@ -21789,7 +21823,38 @@ function impShot(name, v, ry, K = IMP) {
   K.ms += performance.now() - t0;
   e = { first: K.n * K.N - K.N, S, k: S / Math.max(s.x, s.z, 0.01), mn: Math.min(s.x, s.z) / Math.max(s.x, s.z, 0.01), kx: S / Math.max(s.z > s.x * 1.2 ? s.z : s.x, 0.01) }; // kx: for a width as kc() takes it
   K.e.set(key, e);
+  if (K === IMP) impEdges(w, S, K.n - 1);
   return e;
+}
+// how far a house goes to the left and to the right of its middle in each of its 16 photos (in parts of S)
+const IMPE = { R: IMP.H / IMP.T / (IMP.N / (IMP.W / IMP.T)), a: null, u: { value: null } };
+function impEdges(w, S, row) {
+  if (!IMPE.a) {
+    IMPE.a = new Float32Array(IMP.N * IMPE.R * 4);
+    const t = (IMPE.u.value = new THREE.DataTexture(IMPE.a, IMP.N, IMPE.R, THREE.RGBAFormat, THREE.FloatType));
+    t.minFilter = t.magFilter = THREE.NearestFilter;
+  }
+  const v = new THREE.Vector3(),
+    X = [];
+  w.updateMatrixWorld(true);
+  w.traverse((o) => {
+    const p = o.isMesh && o.geometry.attributes.position;
+    if (p) for (let i = 0; i < p.count; i++) v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld), X.push(v.x, v.z);
+  });
+  for (let i = 0; i < IMP.N; i++) {
+    const a = (i / IMP.N) * 2 * Math.PI,
+      c = Math.cos(a) / S,
+      s = Math.sin(a) / S;
+    let l = 0,
+      r = 0;
+    for (let j = 0; j < X.length; j += 2) {
+      const x = X[j] * c - X[j + 1] * s;
+      if (x > r) r = x;
+      else if (-x > l) l = -x;
+    }
+    IMPE.a.set([l, r, 0, 0], (row * IMP.N + i) * 4);
+  }
+  IMPE.u.value.needsUpdate = true;
 }
 // the K.N pictures of the thing in the studio (w, size S) onto K's sheet from picture number first on
 function impRender(K, w, S, first) {
@@ -21843,10 +21908,12 @@ function impAdd(L, name, x, z, ry, fp, v, tint) {
     (window.ERRL = window.ERRL || []).push("impostor: " + er.message);
   }
   if (!e) return false;
-  // the sheet stands nearer the camera by about half the house's depth (in the fraction of the number, metres / 64): a
-  // flat picture at the house's middle came out 6-10 % smaller than its front wall seen in perspective (24.12.2026)
-  const off = Math.min(63.9, 0.5 * fp * (0.5 + 0.5 * (e.mn || 1)));
-  L.push([x, z, e.k * fp, e.first + off / 64, tint == null ? 0xffffff : tint]);
+  // the sheet stands a quarter of the house's depth nearer the camera (in the fraction of the number, metres / 64): between
+  // its front wall and its roof ridge (half made the roof 10 % too high)
+  const off = Math.min(63.9, 0.25 * fp * (0.5 + 0.5 * (e.mn || 1)));
+  const h = [x, z, e.k * fp, e.first + off / 64, tint == null ? 0xffffff : tint];
+  h.h = { nm: name, v: v ? 1 : 0, ry, fp }; // for its copy (25y)
+  L.push(h);
   return true;
 }
 function impMesh(L, K = IMP) {
@@ -21911,7 +21978,10 @@ function marketFar() {
   g.add(w);
   A(g, Bx(37, 0.8, 23), 0x2f6f4a, 0, 17.4, 0);
   A(g, Bx(27, 4.4, 0.4), 0x2a2d33, 0, 19.8, 11.15);
-  A(g, Bx(26, 4, 0.2), 0xd1292f, 0, 19.8, 11.5);
+  // the same sign with its word as the real one (a plain red board got its word only when the real shop came)
+  const sg = new THREE.Mesh(new THREE.PlaneGeometry(26, 4), new THREE.MeshBasicMaterial({ map: signTex("SUPERMARKET", 512, 80, "#d1292f", "#ffffff") }));
+  sg.position.set(0, 19.8, 11.4);
+  g.add(sg);
   kmodels["market-far"] = g;
 }
 // all pictures the towns, parks and landmarks need, taken on the loading screen
@@ -21935,6 +22005,7 @@ function impAll() {
       }
     }
     for (const nm of ["ind-hangar", "ind-depot", "ind-barracks"]) impShot(nm, 0, 0);
+    for (const nm of NG.slice(0, 3)) impShot(nm, 0, 0); // the trees behind the houses of a town (townDecor, 14)
     for (const nm of ["sub-a", "sub-c", "sub-g", "sub-h", "sub-k"]) add(nm, [0, 1, 2, 3], [0]);
   } catch (e) {
     (window.ERRL = window.ERRL || []).push("impostors: " + e.message);
@@ -23735,7 +23806,11 @@ function farPass() {
   const any = farOk();
   FAR.on = any;
   farSky(any);
-  if (!any) return false;
+  if (!any) {
+    if (HCP.n) hcOff();
+    return false;
+  }
+  hcDraw(); // the copies of the houses in view (25y)
   if (!FAR.cam) {
     FAR.cam = new THREE.PerspectiveCamera(70, 1, 2, FAR.F1 + 100);
     FAR.cam.layers.set(2);
@@ -23811,6 +23886,7 @@ function farTrack(m, kind, p) {
     sz[i] = a[i * 16 + 2];
   }
   m.userData.fx = { n, xz, sz, ht: new Float32Array(n), hid: new Uint8Array(n), nh: 0, kind, p };
+  if (m.userData.hl) m.userData.fx.hc = m.userData.hl.map((h) => ({ h, o: null })); // the houses as copies (25y)
   FAR.T.add(m);
 }
 function farShowAll(m) {
@@ -23831,9 +23907,25 @@ function farHide() {
     D = cam.far - FAR.W,
     D2 = D * D,
     PEND = new Set(YPF.map((e) => e[0])), // (places with pieces still to be made: not there yet, 13-towns ypPump)
-    V = POIS.filter((p) => p.g && p.g.visible && p._vt > 0 && !PEND.has(p.g)); // the places whose real group is there
+    V = POIS.filter((p) => {
+      // the places whose real group is there. Once whole it stays so: getting out of the car puts its fences and benches
+      // in the queue too (ypFlush), and the pictures of all its houses came back for a moment
+      const g = p.g;
+      if (!g || !g.visible || !(p._vt > 0)) return (p._rt = 0), false;
+      if (!g.userData.whole) {
+        if (PEND.has(g)) return (p._rt = 0), false;
+        g.userData.whole = 1;
+      }
+      if (!p._rt) p._rt = now;
+      return true;
+    });
+  HCP.L.length = 0;
+  HCP.fresh = 0;
   for (const m of FAR.T) {
-    if (!m.parent) {
+    // (a place's picture sits in its mockup group: when the place is dropped only the group leaves the scene, and the old
+    // picture stayed in the list: its houses would be copied twice. farTrack puts it back when the group comes back)
+    if (!m.parent || (m.parent !== scene && m.parent.parent !== scene)) {
+      farShowAll(m);
       FAR.T.delete(m);
       continue;
     }
@@ -23842,9 +23934,36 @@ function farHide() {
       ox = e[12],
       oz = e[14],
       bs = m.geometry.boundingSphere;
-    if (!F.nh && Math.hypot(bs.center.x + ox - px, bs.center.z + oz - pz) - bs.radius > D) continue;
+    if (!F.nh && Math.hypot(bs.center.x + ox - px, bs.center.z + oz - pz) - bs.radius > (F.hc ? HCP.R : D)) continue;
     const a = m.geometry.attributes.imp;
     let ch = false;
+    if (F.hc) {
+      if (!m.parent.visible) continue;
+      // a house: nearer than HCP.R its copy stands there in place of the picture (25y), until FAR.HT after the real one is
+      // there and wholly within the camera's reach. The copy looks the same as the real one, so nothing changes
+      const real = F.p && F.p._rt && now - F.p._rt >= FAR.HT;
+      for (let i = 0; i < F.n; i++) {
+        const q = F.hc[i],
+          d = Math.hypot(F.xz[2 * i] + ox - px, F.xz[2 * i + 1] + oz - pz);
+        let near = d < HCP.R + (F.hid[i] ? HCP.B : 0);
+        if (near && !q.o) q.o = hcHouse(q.h, ox, oz);
+        if (near && !q.o) near = false; // (the model is not loaded)
+        if (near && !q.o.k.on) {
+          // a model seen for the first time goes to the graphics chip: one each time, not a whole village in one frame
+          if (HCP.fresh) near = false;
+          else HCP.fresh = q.o.k.on = 1;
+        }
+        if (near && !(real && d + q.o.r < cam.far - 2)) HCP.L.push(q.o);
+        if (!!F.hid[i] !== near) {
+          F.hid[i] = near ? 1 : 0;
+          F.nh += near ? 1 : -1;
+          for (let k = 0; k < 4; k++) a.array[(i * 4 + k) * 4 + 2] = near ? 0 : F.sz[i];
+          ch = true;
+        }
+      }
+      if (ch) a.needsUpdate = true;
+      continue;
+    }
     for (let i = 0; i < F.n; i++) {
       const x = F.xz[2 * i] + ox,
         z = F.xz[2 * i + 1] + oz,
@@ -23957,6 +24076,161 @@ function farUpd() {
 function farEnd() {
   scene.fog.near = FAR.n0;
   scene.fog.far = FAR.f0;
+}
+
+// ---- far houses that are exactly the real ones (the user, 24.12.2026: "the picture is not the size of the model") ----
+// A house picture (25i) is one of 16 photos, up to 11 degrees off: 110-155 m away it was 8 % narrower to 20 % wider than the
+// real house and up to 10 % taller, so the house changed when the real one took over. Nearer than HCP.R metres a house is
+// therefore not a picture but a copy: the same model at the same place, size, turn and tint as the real one, so nothing on
+// the screen changes when the real place comes. At HCP.R itself a house is ~25 px and its picture has the right size (25i: IMPE).
+// All copies of one model are one InstancedMesh, two of them: those past the near reach go to the far pass (layer 2), those
+// within it to the near pass (layer 4), a house on the border to both (25x). Which houses: farHide; what is seen: hcDraw
+const HCP = { R: 350, B: 25, CAP: 32, K: new Map(), L: [], fresh: 0, n: 0, tri: 0, white: null };
+// one model: its pieces as InstancedMeshes (v: the other colours of the commercial buildings); null: not loaded yet
+function hcKind(name, v) {
+  const key = name + (v ? "+" : "");
+  let k = HCP.K.get(key);
+  if (k) return k;
+  if (!kmodels[name]) return null;
+  const m = kmodels[name].clone(true),
+    w = new THREE.Group(),
+    P = [];
+  if (v) comVar(m, 0, 0, 1);
+  m.updateMatrixWorld(true);
+  // (placed in its group as bld does it, 13-towns)
+  const b = new THREE.Box3().setFromObject(m),
+    s = b.getSize(new THREE.Vector3()),
+    c = b.getCenter(new THREE.Vector3());
+  m.position.set(-c.x, -b.min.y, -c.z);
+  w.add(m);
+  w.updateMatrixWorld(true);
+  let tri = 0;
+  m.traverse((o) => {
+    if (!o.isMesh || !o.geometry || Array.isArray(o.material)) return;
+    tri += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3;
+    const q = o.material.clone();
+    // a piece without a texture gets a white one: then all copies share one shader program (built in the warm-up, 25g)
+    if (q.isMeshPhongMaterial && !q.map) {
+      if (!HCP.white) (HCP.white = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1, THREE.RGBAFormat)).needsUpdate = true;
+      q.map = HCP.white;
+    }
+    if (q.isMeshPhongMaterial) q.side = THREE.DoubleSide;
+    P.push({ g: o.geometry, m: q, t: o.matrixWorld.clone() });
+  });
+  const u = 1 / Math.max(s.x, s.z, 0.01);
+  k = { P, u, r: (Math.hypot(s.x, s.z) / 2) * u, tri, on: 0, set: [null, null] };
+  HCP.K.set(key, k);
+  return k;
+}
+// the two sets of a model: 0 = far pass, 1 = near pass
+function hcSet(k, near, cap) {
+  const o = k.set[near];
+  if (o && o.cap >= cap) return o;
+  const n = { cap: Math.max(cap, HCP.CAP), H: [], n: 0, ch: true, I: [] };
+  for (const p of k.P) {
+    const im = new THREE.InstancedMesh(p.g, p.m, n.cap);
+    im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n.cap * 3).fill(1), 3);
+    im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    im.frustumCulled = false; // (hcDraw leaves out what is not seen)
+    im.matrixAutoUpdate = false;
+    im.layers.set(near ? 4 : 2);
+    im.count = 0;
+    im.visible = false;
+    scene.add(im);
+    n.I.push(im);
+  }
+  if (o)
+    for (const im of o.I) {
+      scene.remove(im);
+      im.dispose();
+    }
+  return (k.set[near] = n);
+}
+// a house of a place's mockup (im.userData.hl) as its copy: where it stands, how wide it is round, its matrices
+const HCM = new THREE.Matrix4(),
+  HCQ = new THREE.Quaternion(),
+  HCU = new THREE.Vector3(0, 1, 0),
+  HCD = new THREE.Vector3();
+function hcHouse(h, ox, oz) {
+  const [x, z, tint, q] = h,
+    k = q && hcKind(q.nm, q.v);
+  if (!k || !k.P.length) return null;
+  const s = k.u * q.fp;
+  HCM.compose(new THREE.Vector3(x + ox, 0, z + oz), HCQ.setFromAxisAngle(HCU, q.ry), new THREE.Vector3(s, s, s));
+  return { k, x: x + ox, z: z + oz, r: k.r * q.fp, c: new THREE.Color(tint), M: k.P.map((p) => HCM.clone().multiply(p.t)) };
+}
+function hcOff() {
+  for (const k of HCP.K.values())
+    for (const o of k.set)
+      if (o && o.n) {
+        for (const im of o.I) im.visible = false;
+        o.n = 0;
+      }
+  HCP.n = HCP.tri = 0;
+}
+// right before the picture is drawn (farPass, 25x): the copies in view go into their sets. The view is taken a little wider
+function hcDraw() {
+  const cp = cam.position,
+    R = cam.far;
+  HCD.set(0, 0, -1).applyQuaternion(cam.quaternion);
+  const up = Math.abs(HCD.y),
+    l = Math.hypot(HCD.x, HCD.z) || 1e-3,
+    fx = HCD.x / l,
+    fz = HCD.z / l,
+    tv = Math.tan((cam.fov * Math.PI) / 360),
+    dn = l - up * tv, // looking up or down the view is wider at the horizon
+    sl = dn > 0.15 ? ((tv * cam.aspect) / dn) * 1.08 : 1e9;
+  for (const k of HCP.K.values()) for (const o of k.set) if (o) o.j = 0;
+  let n = 0,
+    tri = 0;
+  for (const h of HCP.L) {
+    const dx = h.x - cp.x,
+      dz = h.z - cp.z,
+      al = dx * fx + dz * fz;
+    if (al < -h.r || Math.abs(dx * fz - dz * fx) > Math.max(al, 0) * sl + h.r * 1.5 + 2) continue;
+    const d = Math.hypot(dx, dz);
+    n++;
+    for (let near = 0; near < 2; near++) {
+      if (near ? d - h.r > R : d + h.r < R - 3) continue;
+      let o = h.k.set[near];
+      if (!o || o.j >= o.cap) {
+        const j = o ? o.j : 0,
+          H = o ? o.H : null;
+        o = hcSet(h.k, near, o ? o.cap * 2 : HCP.CAP);
+        o.j = j;
+        // (grown: what is already in goes over)
+        for (let i = 0; i < j; i++) hcPut(o, i, H[i]);
+      }
+      if (o.H[o.j] !== h) hcPut(o, o.j, h);
+      o.j++;
+      tri += h.k.tri;
+    }
+  }
+  for (const k of HCP.K.values())
+    for (const o of k.set) {
+      if (!o) continue;
+      if (o.n !== o.j) {
+        o.n = o.j;
+        for (const im of o.I) {
+          im.count = o.n;
+          im.visible = o.n > 0;
+        }
+      }
+      if (o.ch && o.n) {
+        o.ch = false;
+        for (const im of o.I) im.instanceMatrix.needsUpdate = im.instanceColor.needsUpdate = true;
+      }
+    }
+  HCP.n = n;
+  HCP.tri = tri;
+}
+function hcPut(o, j, h) {
+  o.H[j] = h;
+  o.ch = true;
+  o.I.forEach((im, i) => {
+    h.M[i].toArray(im.instanceMatrix.array, j * 16);
+    h.c.toArray(im.instanceColor.array, j * 3);
+  });
 }
 
 // ---- autosave (localStorage) ----

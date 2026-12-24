@@ -12,6 +12,7 @@ function shWarm() {
     p0 = ren.info.programs ? ren.info.programs.length : 0,
     g = new THREE.Group(),
     src = [],
+    hcw = [], // the copies of the houses (25y), put back into the scene afterwards
     tmp = [];
   try {
     // the models themselves (moved in and back out: they are only the sources clones are made from)
@@ -55,6 +56,12 @@ function shWarm() {
         const m = impMesh([[0, 0, 1, 0, 0xffffff]], K);
         if (m) g.add(m), tmp.push(m.geometry);
       }
+    // ... and the copies of the houses (25y: a model drawn many times at once, each with its tint)
+    for (const nm of ["sub-a", "market-far"]) {
+      const k = hcKind(nm, 0),
+        o = k && hcSet(k, 1, HCP.CAP);
+      if (o) for (const im of o.I) (im.visible = true), g.add(im), hcw.push(im);
+    }
     // the ground, the river, the clouds and the fireflies were also built only in the game
     put(GMAT, vc);
     if (typeof WATERM != "undefined" && WATERM) put(WATERM);
@@ -85,6 +92,7 @@ function shWarm() {
     scene.add(g);
     ren.compile(scene, cam);
     scene.remove(g);
+    for (const im of hcw) (im.visible = false), scene.add(im);
     fcHide();
     for (const s of src) g.remove(s);
     // the materials stay referenced: three.js drops a program when the last material using it is disposed, which

@@ -41,9 +41,10 @@ function impInit(K) {
     sh.uniforms.uCam = IMPC;
     sh.uniforms.uEnv = GENV;
     sh.uniforms.uHz = GHZ;
+    if (K === IMP) sh.uniforms.uEx = IMPE.u;
     sh.uniforms.uNr = K.un = K.un || { value: K.near || 0 }; // (the near cut: in flight only, impUpd)
     sh.vertexShader = sh.vertexShader
-      .replace("#include <common>", "#include <common>\nattribute vec4 imp;uniform vec3 uCam,uEnv,uHz;uniform float uNr;varying vec2 vU2;varying vec2 vWL;varying vec4 vHz;varying float vGl;")
+      .replace("#include <common>", "#include <common>\nattribute vec4 imp;" + (K === IMP ? "uniform highp sampler2D uEx;" : "") + "uniform vec3 uCam,uEnv,uHz;uniform float uNr;varying vec2 vU2;varying vec2 vWL;varying vec4 vHz;varying float vGl;")
       .replace("#include <uv_vertex>", "")
       .replace(
         "#include <begin_vertex>",
@@ -51,12 +52,22 @@ function impInit(K) {
         `vec2 iD=uCam.xz-(modelMatrix*vec4(position,1.)).xz;
 float iB=floor(imp.w);float iA=atan(iD.x,iD.y)*${(K.N / (2 * Math.PI)).toFixed(6)}${K.yaw ? `-fract(imp.w)*${K.N}.` : ""},iF=floor(iA),iN=mod(iF,${K.N}.)+iB,iM=mod(iF+1.,${K.N}.)+iB;
 float iL=length(iD);iD/=max(iL,.01);vGl=${K.yaw || K === IMP ? "0." : "fract(imp.w)*2."};
-vec3 transformed=position${K === IMP ? "+vec3(iD.x,0.,iD.y)*fract(imp.w)*64." : ""}+vec3(iD.y*imp.x,imp.y-.08,-iD.x*imp.x)*imp.z${K.far ? `*step(iL,${K.far}.)` : ""}${K.near ? `*step(uNr,iL)` : ""};vWL=vec2(${K === IMP ? "smoothstep(.4,.6,iA-iF)" : "smoothstep(.3,.7,iA-iF)"},iL);
+${
+          // houses: a photo is up to 11 degrees off, so its house was 8 % narrower to 20 % wider than the real one from that
+          // side. IMPE holds how far each photo's house goes to the left and to the right; between two photos the real edge
+          // is found from both (exact while the same corner is outermost). The card ends there and the photo is stretched to it
+          K === IMP
+            ? `float iS=${((2 * Math.PI) / K.N).toFixed(6)},iT=(iA-iF)*iS;vec4 eN=texture2D(uEx,vec2((mod(iF,${K.N}.)+.5)/${K.N}.,(iB/${K.N}.+.5)/${IMPE.R}.)),eM=texture2D(uEx,vec2((mod(iF+1.,${K.N}.)+.5)/${K.N}.,(iB/${K.N}.+.5)/${IMPE.R}.));
+float iG=sign(imp.x)*1.04,eA=imp.x<0.?eN.x:eN.y,eB=imp.x<0.?eM.x:eM.y;
+float iQ=iG*(eA*sin(iS-iT)+eB*sin(iT))/sin(iS),iU=iG*eA,iV=iG*eB;`
+            : "float iQ=imp.x,iU=imp.x,iV=imp.x;"
+        }
+vec3 transformed=position${K === IMP ? "+vec3(iD.x,0.,iD.y)*fract(imp.w)*64." : ""}+vec3(iD.y*iQ,imp.y-.08,-iD.x*iQ)*imp.z${K.far ? `*step(iL,${K.far}.)` : ""}${K.near ? `*step(uNr,iL)` : ""};vWL=vec2(${K === IMP ? "smoothstep(.4,.6,iA-iF)" : "smoothstep(.3,.7,iA-iF)"},iL);
 float h1=.32*smoothstep(${K.hz}.,1300.,iL),h2=.45*smoothstep(1100.,1900.,iL),h3=.8*smoothstep(1500.,2250.,iL);
 vHz=vec4(mix(mix(vec3(.66,.76,.58)*uEnv*h1,vec3(.78,.87,.7)*uEnv,h2),uHz,h3),(1.-h1)*(1.-h2)*(1.-h3));
 float iP=${(K.W / K.T).toFixed(1)};
-vUv=(vec2(mod(iN,iP),floor(iN/iP))+vec2(imp.x+.5,imp.y))/vec2(iP,${(K.H / K.T).toFixed(1)});
-vU2=(vec2(mod(iM,iP),floor(iM/iP))+vec2(imp.x+.5,imp.y))/vec2(iP,${(K.H / K.T).toFixed(1)});`,
+vUv=(vec2(mod(iN,iP),floor(iN/iP))+vec2(iU+.5,imp.y))/vec2(iP,${(K.H / K.T).toFixed(1)});
+vU2=(vec2(mod(iM,iP),floor(iM/iP))+vec2(iV+.5,imp.y))/vec2(iP,${(K.H / K.T).toFixed(1)});`,
       );
     // (the empty part of a picture is black: divided out, so the edges do not darken)
     sh.fragmentShader = sh.fragmentShader
@@ -108,7 +119,38 @@ function impShot(name, v, ry, K = IMP) {
   K.ms += performance.now() - t0;
   e = { first: K.n * K.N - K.N, S, k: S / Math.max(s.x, s.z, 0.01), mn: Math.min(s.x, s.z) / Math.max(s.x, s.z, 0.01), kx: S / Math.max(s.z > s.x * 1.2 ? s.z : s.x, 0.01) }; // kx: for a width as kc() takes it
   K.e.set(key, e);
+  if (K === IMP) impEdges(w, S, K.n - 1);
   return e;
+}
+// how far a house goes to the left and to the right of its middle in each of its 16 photos (in parts of S)
+const IMPE = { R: IMP.H / IMP.T / (IMP.N / (IMP.W / IMP.T)), a: null, u: { value: null } };
+function impEdges(w, S, row) {
+  if (!IMPE.a) {
+    IMPE.a = new Float32Array(IMP.N * IMPE.R * 4);
+    const t = (IMPE.u.value = new THREE.DataTexture(IMPE.a, IMP.N, IMPE.R, THREE.RGBAFormat, THREE.FloatType));
+    t.minFilter = t.magFilter = THREE.NearestFilter;
+  }
+  const v = new THREE.Vector3(),
+    X = [];
+  w.updateMatrixWorld(true);
+  w.traverse((o) => {
+    const p = o.isMesh && o.geometry.attributes.position;
+    if (p) for (let i = 0; i < p.count; i++) v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld), X.push(v.x, v.z);
+  });
+  for (let i = 0; i < IMP.N; i++) {
+    const a = (i / IMP.N) * 2 * Math.PI,
+      c = Math.cos(a) / S,
+      s = Math.sin(a) / S;
+    let l = 0,
+      r = 0;
+    for (let j = 0; j < X.length; j += 2) {
+      const x = X[j] * c - X[j + 1] * s;
+      if (x > r) r = x;
+      else if (-x > l) l = -x;
+    }
+    IMPE.a.set([l, r, 0, 0], (row * IMP.N + i) * 4);
+  }
+  IMPE.u.value.needsUpdate = true;
 }
 // the K.N pictures of the thing in the studio (w, size S) onto K's sheet from picture number first on
 function impRender(K, w, S, first) {
@@ -162,10 +204,12 @@ function impAdd(L, name, x, z, ry, fp, v, tint) {
     (window.ERRL = window.ERRL || []).push("impostor: " + er.message);
   }
   if (!e) return false;
-  // the sheet stands nearer the camera by about half the house's depth (in the fraction of the number, metres / 64): a
-  // flat picture at the house's middle came out 6-10 % smaller than its front wall seen in perspective (24.12.2026)
-  const off = Math.min(63.9, 0.5 * fp * (0.5 + 0.5 * (e.mn || 1)));
-  L.push([x, z, e.k * fp, e.first + off / 64, tint == null ? 0xffffff : tint]);
+  // the sheet stands a quarter of the house's depth nearer the camera (in the fraction of the number, metres / 64): between
+  // its front wall and its roof ridge (half made the roof 10 % too high)
+  const off = Math.min(63.9, 0.25 * fp * (0.5 + 0.5 * (e.mn || 1)));
+  const h = [x, z, e.k * fp, e.first + off / 64, tint == null ? 0xffffff : tint];
+  h.h = { nm: name, v: v ? 1 : 0, ry, fp }; // for its copy (25y)
+  L.push(h);
   return true;
 }
 function impMesh(L, K = IMP) {
@@ -230,7 +274,10 @@ function marketFar() {
   g.add(w);
   A(g, Bx(37, 0.8, 23), 0x2f6f4a, 0, 17.4, 0);
   A(g, Bx(27, 4.4, 0.4), 0x2a2d33, 0, 19.8, 11.15);
-  A(g, Bx(26, 4, 0.2), 0xd1292f, 0, 19.8, 11.5);
+  // the same sign with its word as the real one (a plain red board got its word only when the real shop came)
+  const sg = new THREE.Mesh(new THREE.PlaneGeometry(26, 4), new THREE.MeshBasicMaterial({ map: signTex("SUPERMARKET", 512, 80, "#d1292f", "#ffffff") }));
+  sg.position.set(0, 19.8, 11.4);
+  g.add(sg);
   kmodels["market-far"] = g;
 }
 // all pictures the towns, parks and landmarks need, taken on the loading screen
@@ -254,6 +301,7 @@ function impAll() {
       }
     }
     for (const nm of ["ind-hangar", "ind-depot", "ind-barracks"]) impShot(nm, 0, 0);
+    for (const nm of NG.slice(0, 3)) impShot(nm, 0, 0); // the trees behind the houses of a town (townDecor, 14)
     for (const nm of ["sub-a", "sub-c", "sub-g", "sub-h", "sub-k"]) add(nm, [0, 1, 2, 3], [0]);
   } catch (e) {
     (window.ERRL = window.ERRL || []).push("impostors: " + e.message);

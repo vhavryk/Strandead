@@ -234,14 +234,14 @@ function storyUpd(dt) {
       p.fp = undefined;
     }
     if (p.g && p.id != "plane" && !/in$/.test(p.id)) {
-      const lim = FLYING ? (/^park/.test(p.id) ? 320 : 500) : p.wt ? 160 : 118, // (turbines are tall: from further)
+      const lim = FLYING ? (/^park/.test(p.id) ? 320 : 500) : p.wt ? 160 : farOk() ? 130 : 118, // (turbines are tall: from further; past the near reach with the far view)
         pr = p.fr || p.r;
       p._nr = p._nr ? d - pr < lim + 160 : d - pr < lim;
       p.g.visible = p._nr;
     }
     // real group first, mockup removed after it has been on screen for ~20 frames (no gap in between)
     p._vt = p.g && p.g.visible ? (p._vt || 0) + 1 : 0;
-    if ((FLYING || farOk()) && (!(p.g && p.g.visible) || p._vt < 20) && !p.dead && !/in$/.test(p.id) && d < (FLYING ? 2300 : FAR.D)) {
+    if ((FLYING || farOk()) && (!FLYING || !(p.g && p.g.visible) || p._vt < 20) && !p.dead && !/in$/.test(p.id) && d < (FLYING ? 2300 : FAR.D)) {
       if (p.fp === undefined) {
         try {
           p.fp = poiFar(p);

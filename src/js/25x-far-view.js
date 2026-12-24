@@ -1,10 +1,10 @@
 // ---- the far view on foot and in the car (the user, 24.12.2026): the world itself is seen to 105 m (160 in the car), then
 // fog. The far mockups of the places that the plane uses (poiFar: merged boxes and house impostors, 25i) are shown on foot
 // too, out to FAR.D, in a pass of their own drawn first: the sky, the clouds, the sun and the far places, with a fog of
-// their own (FAR.F0..F1: none at 0 m, 6 % at 100 m, 82 % at 1400 m, the near world gets it too), and nothing nearer than FAR.NEAR of the
-// near view (so a mockup never doubles the real houses: on foot it stays on even where the real place is loaded). Then the near world is drawn over it as before (depth cleared). Both passes see what they draw
+// their own (FAR.F0..F1: none at 0 m, 6 % at 100 m, 82 % at 1400 m, the near world gets it too), and nothing nearer than where the near
+// world starts to fade (FAR.W) (so a mockup never doubles the real houses: on foot it stays on even where the real place is loaded). Then the near world is drawn over it as before (depth cleared). Both passes see what they draw
 // by layer: 3 = the sky pass, 2 = the far pass, 0 = the near one. Not indoors and not in flight (the plane sees all of it anyway) ----
-const FAR = { D: 1400, F0: 0, F1: 1700, NEAR: 0.92, n0: 0, f0: 0, on: false, cam: null, sky: -1 };
+const FAR = { D: 1400, F0: 0, F1: 1700, n0: 0, f0: 0, on: false, cam: null, sky: -1 };
 function farOk() {
   return !FLYING && !INSIDE && !(typeof WAKE != "undefined" && WAKE.on);
 }
@@ -47,7 +47,7 @@ function farPass() {
     n0 = fg.near,
     f0 = fg.far;
   c.position.copy(cam.position);
-  const nr = cam.far * FAR.NEAR;
+  const nr = Math.max(1, cam.far - FAR.W); // (where the near world starts to fade)
   if (c.near !== nr) {
     c.near = nr;
     c.fov = 0; // (the projection is made again below)
@@ -86,22 +86,39 @@ function farPass() {
 
 // each frame (24): on foot the rows of trees between the fields (25k) and the trees and big things of the parks (25p) are
 // in the far pass too, so far towns stand behind trees; in flight they go back to the plane's pass
-// what is loaded and drawn by the near pass is drawn by the far pass too past the near edge (layer 0 + 2), so nothing
-// switches at 105 m (the user: trees, houses and signs jumped out there); the mockups and pictures only stand where
-// nothing real is loaded. Everything on layer 0 gets layer 2 as well (the people's pieces on layer 31 and the sky on 3
-// stay as they are); the scene is walked through every FAR.EV frames for what came in since
-FAR.EV = 30;
-function farAll() {
-  scene.traverse((o) => {
-    if (o.__l2) return;
-    o.__l2 = 1;
-    if (o.layers.mask & 1) o.layers.enable(2);
-  });
-}
+// the near world fades out over the last FAR.W metres before the camera's reach (100-120 m on foot), in a fine dither of
+// left-out pixels; behind it the far pass shows only pictures: the places, the tree rows, the parks, the road signs and
+// the roads. So nothing comes out of nothing where the world is loaded (120-160 m): there it is already invisible (the
+// user, 24.12.2026: trees, houses and signs jumped out). Done in three's fog code, which all lit materials use: the
+// near pass is told apart by its camera's near plane (under 30 m), and the band is read from its far plane
+FAR.W = 20;
+THREE.ShaderChunk.fog_pars_vertex += "\n#ifdef USE_FOG\n varying float fdF;\n#endif";
+THREE.ShaderChunk.fog_vertex +=
+  "\n#ifdef USE_FOG\n { float fdN = projectionMatrix[3][2] / (projectionMatrix[2][2] - 1.0);" +
+  " fdF = fdN < 30.0 ? projectionMatrix[3][2] / (projectionMatrix[2][2] + 1.0) - " + FAR.W.toFixed(1) + " : -1.0; }\n#endif";
+THREE.ShaderChunk.fog_pars_fragment += "\n#ifdef USE_FOG\n varying float fdF;\n#endif";
+THREE.ShaderChunk.fog_fragment =
+  "#ifdef USE_FOG\n if (fdF > 0.0) { float fdK = clamp((fogDepth - fdF) / " + FAR.W.toFixed(1) + ", 0.0, 1.0);" +
+  " if (fdK > 0.0 && fdK >= fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))))) discard; }\n#endif\n" +
+  THREE.ShaderChunk.fog_fragment;
 function farUpd() {
-  if (!FLYING && farOk() && FRN % FAR.EV == 7) farAll();
   // the road signs of the chunks not loaded yet, to 600 m (the plane's far signs, 11-road-signs: fscUpd); off in flight
   if (!FLYING && farOk() && FRN % 6 == 1) fscUpd();
+  if (FRN % 6 == 1) for (const o of FSC.values()) farLay(o.grp); // (far pass only on foot: the real signs are near)
+  // the far roads and the river of the plane (25-models-and-textures: farRoads), rebuilt every 40 m walked
+  if (!FLYING && farOk()) {
+    if (!FARR || Math.max(Math.abs(pl.position.x - FARX), Math.abs(pl.position.z - FARZ)) >= CS) {
+      FARX = pl.position.x;
+      FARZ = pl.position.z;
+      FARS = 0;
+    }
+    if (FARS < FARN) {
+      farRoads(FARS++);
+      FARR.__fl = -1;
+    }
+    if (FARR && !FARR.visible) FARR.visible = true;
+  }
+  if (FARR) farLay(FARR);
   if (FLYING && !SIGNFLY && FSC.size) for (const o of [...FSC.values()]) fscDrop(o);
   for (const o of FTR.m.values()) if (o.m) farLay(o.m);
   for (const m of [PKF.t, PKF.o, FARG]) if (m) farLay(m);

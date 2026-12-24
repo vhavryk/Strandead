@@ -517,7 +517,7 @@ function decoCull() {
     pz = pl.position.z,
     lim = DRIVE ? 10000 : 4900,
     // in the car things appear at 155 m, where the fog (58-160 m) is almost solid: at 100-120 m they popped out of it
-    lp = DRIVE ? 24025 : farOk() ? 14400 : 4900; // (on foot with the far view: 120 m, the far pass draws them past the near view, 25x)
+    lp = DRIVE ? 24025 : farOk() ? 15625 : 4900; // (on foot with the far view: 120 m, the far pass draws them past the near view, 25x)
   {
     const ff = scene.fog.far + 45,
       f2 = ff * ff,
@@ -796,7 +796,7 @@ function streamIn() {
   FOGM = fm;
   {
     const F = [
-        [30, 100, 105],
+        [30, 100, farOk() ? 120 : 105], // (with the far view the near world fades out at 100-120 m: 25x)
         [58, 160, 165],
         [1750, 2250, 2310], // flight: fog only at the very edge; the ground shader lightens the far land itself
       ][fm],

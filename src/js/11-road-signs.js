@@ -526,7 +526,12 @@ const FSC = new Map();
 function fscDrop(o) {
   scene.remove(o.grp);
   arrDrop(obstacles, (b) => b.c == o.key);
-  FSC.delete(o.key);
+  FSC.delete(o.mk);
+}
+// in flight the far signs stand where no chunk is loaded; on foot (25x) everywhere past the next chunk, because there the
+// real signs fade out past 100 m and the far ones (far pass only) stand behind them
+function live(key, dx, dz) {
+  return FLYING ? chunks.has(key) : Math.max(Math.abs(dx), Math.abs(dz)) <= 1;
 }
 function fscUpd() {
   if (!KSOK() || !SIGNS) return;
@@ -534,7 +539,7 @@ function fscUpd() {
     cx0 = Math.floor(pl.position.x / CS),
     cz0 = Math.floor(pl.position.z / CS);
   for (const o of [...FSC.values()])
-    if (chunks.has(o.key) || Math.max(Math.abs(o.cx - cx0), Math.abs(o.cz - cz0)) > R + 4) fscDrop(o);
+    if (live(o.mk, o.cx - cx0, o.cz - cz0) || Math.max(Math.abs(o.cx - cx0), Math.abs(o.cz - cz0)) > R + 4) fscDrop(o);
   let n = 0;
   const C = [];
   for (let dx = -R; dx <= R; dx++)
@@ -542,7 +547,7 @@ function fscUpd() {
       const cx = cx0 + dx,
         cz = cz0 + dz,
         key = cx + "," + cz;
-      if (!chunks.has(key) && !FSC.has(key)) C.push([dx * dx + dz * dz, dx, dz]);
+      if (!live(key, dx, dz) && !FSC.has(key)) C.push([dx * dx + dz * dz, dx, dz]);
     }
   C.sort((p, q) => p[0] - q[0]);
   for (const [, dx, dz] of C) {
@@ -551,8 +556,8 @@ function fscUpd() {
       const cx = cx0 + dx,
         cz = cz0 + dz,
         key = cx + "," + cz;
-      if (chunks.has(key) || FSC.has(key)) continue;
-      const o = { key, cx, cz, grp: new THREE.Group(), rd: [] };
+      if (live(key, dx, dz) || FSC.has(key)) continue;
+      const o = { key: "F" + key, mk: key, cx, cz, grp: new THREE.Group(), rd: [] }; // (own key: its obstacles are its own)
       FSC.set(key, o);
       n++;
       try {
@@ -822,7 +827,7 @@ function buildRoads(ch, noSigns) {
   } catch (e) {}
   {
     const f = FSC.get(ch.key);
-    if (f) fscDrop(f);
+    if (f && FLYING) fscDrop(f); // (on foot the far signs stay: the real ones fade out past 100 m, 25x)
   }
   // noSigns: genChunk builds the signs as a step of their own on a later frame
   if (SIGNS && !noSigns)

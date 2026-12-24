@@ -282,7 +282,7 @@ const FRM = new THREE.MeshLambertMaterial({ color: 0x737991, side: THREE.DoubleS
 // the mockup also lies under the real road tiles (from 150 m), so no grass shows through gaps between tiles or while
 // a chunk is loading; near the plane only the real tiles are drawn (their curves and corners are not squares)
 function farLive(x, z) {
-  return Math.hypot(x - pl.position.x, z - pl.position.z) < 150;
+  return Math.hypot(x - pl.position.x, z - pl.position.z) < (FLYING ? 150 : 60); // (on foot it is seen past 100 m: 25x)
 }
 const FPLAN = new Map();
 function farPlan(i, j) {

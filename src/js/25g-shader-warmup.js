@@ -120,6 +120,31 @@ function roomWarm() {
     ROOMW.n++;
   }
 }
+// the ground of a new chunk is sent to the graphics chip in the frame it is made (2 chunks a frame at most), not when it
+// first comes within the camera's reach: in the car a whole row of 11 chunks came in at once every 40 m, 1.1 MB in one
+// frame, a jerk of 40 ms each second at 140 km/h (jerk test on the phone, 24.12.2026)
+function chunkWarm() {
+  if (FLYING || INSIDE) return;
+  let n = 0;
+  for (const ch of chunks.values()) {
+    const g0 = ch.grp.children[0];
+    if (!g0 || ch._gw === g0.geometry) continue;
+    ch._gw = g0.geometry;
+    ch.grp.traverseVisible((o) => {
+      if (o.isMesh && o.frustumCulled) {
+        o.frustumCulled = false;
+        ROOMW.l.push(o);
+      }
+    });
+    if (ch.rd)
+      for (const o of ch.rd)
+        if (o.isMesh && o.visible && o.parent && o.frustumCulled) {
+          o.frustumCulled = false;
+          ROOMW.l.push(o);
+        }
+    if (++n >= 2) break;
+  }
+}
 function roomWarmEnd() {
   for (const o of ROOMW.l) o.frustumCulled = true;
   ROOMW.l.length = 0;

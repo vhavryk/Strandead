@@ -3012,6 +3012,7 @@ function loop(ts) {
   }
   pbUpd(dt); // the people's pieces into their batches (25u)
   roomWarm(); // (25g)
+  chunkWarm(); // (25g)
   if (farPass()) {
     // the far places are drawn already (25x): the near world goes over them without clearing the picture
     // (a colour background makes three clear the picture even then: it is taken away for this pass)

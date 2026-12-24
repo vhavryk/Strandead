@@ -3426,6 +3426,7 @@ function loop(ts) {
   }
   pbUpd(dt); // the people's pieces into their batches (25u)
   roomWarm(); // (25g)
+  chunkWarm(); // (25g)
   if (farPass()) {
     // the far places are drawn already (25x): the near world goes over them without clearing the picture
     // (a colour background makes three clear the picture even then: it is taken away for this pass)
@@ -4391,7 +4392,8 @@ function streamIn() {
     }
   }
   // in flight a whole row (21+ chunks, ~100 graphics buffers) falls behind at once: 3 chunks a frame, so no jerk
-  let dr = FLYING ? 3 : 1e9;
+  // on the ground 4 a frame: in the car a row of 11 fell behind at once every 40 m (24.12.2026)
+  let dr = FLYING ? 3 : 4;
   for (const ch of [...chunks.values()])
     if (Math.abs(ch.cx - cx) > CR + 1 || Math.abs(ch.cz - cz) > CR + 1) {
       dropChunk(ch);
@@ -21101,7 +21103,7 @@ function whereTxt() {
   try {
     h = location.host || location.protocol;
   } catch (e) {}
-  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build c8e04f";
+  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build 8a78fc";
 }
 function steerTxt() {
   const st = Math.min(1, Math.hypot(jx, jz));
@@ -21520,6 +21522,31 @@ function roomWarm() {
       }
     });
     ROOMW.n++;
+  }
+}
+// the ground of a new chunk is sent to the graphics chip in the frame it is made (2 chunks a frame at most), not when it
+// first comes within the camera's reach: in the car a whole row of 11 chunks came in at once every 40 m, 1.1 MB in one
+// frame, a jerk of 40 ms each second at 140 km/h (jerk test on the phone, 24.12.2026)
+function chunkWarm() {
+  if (FLYING || INSIDE) return;
+  let n = 0;
+  for (const ch of chunks.values()) {
+    const g0 = ch.grp.children[0];
+    if (!g0 || ch._gw === g0.geometry) continue;
+    ch._gw = g0.geometry;
+    ch.grp.traverseVisible((o) => {
+      if (o.isMesh && o.frustumCulled) {
+        o.frustumCulled = false;
+        ROOMW.l.push(o);
+      }
+    });
+    if (ch.rd)
+      for (const o of ch.rd)
+        if (o.isMesh && o.visible && o.parent && o.frustumCulled) {
+          o.frustumCulled = false;
+          ROOMW.l.push(o);
+        }
+    if (++n >= 2) break;
   }
 }
 function roomWarmEnd() {

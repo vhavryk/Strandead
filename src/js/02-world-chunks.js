@@ -927,7 +927,8 @@ function streamIn() {
     }
   }
   // in flight a whole row (21+ chunks, ~100 graphics buffers) falls behind at once: 3 chunks a frame, so no jerk
-  let dr = FLYING ? 3 : 1e9;
+  // on the ground 4 a frame: in the car a row of 11 fell behind at once every 40 m (24.12.2026)
+  let dr = FLYING ? 3 : 4;
   for (const ch of [...chunks.values()])
     if (Math.abs(ch.cx - cx) > CR + 1 || Math.abs(ch.cz - cz) > CR + 1) {
       dropChunk(ch);

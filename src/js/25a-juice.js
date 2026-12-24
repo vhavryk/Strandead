@@ -180,9 +180,11 @@ function hitStop(dtRaw) {
 // ---- a killed alien does not vanish at once: for DZ.T s it squashes flat and wide and sinks a little, then it is
 // hidden (the user, 24.12.2026). Seen from the change dead/alive, so every way of killing gets it; not the bosses (their own
 // clip). Runs right before the picture is drawn, after everything that hides the dead ----
-// a killed alien goes down into the ground (the user, 24.12.2026; it used to squash flat): T seconds, a little shaking,
-// as deep as it is tall (H = its height, measured once at the kill)
-const DZ = { T: 0.7, SH: 0.06 };
+// a killed alien plays the model's own "die" clip (falls on its back) in FALL seconds, lies LIE seconds, then goes slowly
+// down into the ground in SINK seconds (the user, 24.12.2026: first it squashed flat, then it only sank); as deep as
+// it is tall (measured once at the kill). Without a clip it tips over backwards by itself
+const DZ = { FALL: 0.55, LIE: 0.35, SINK: 1.6, D: 0.7 };
+DZ.T = DZ.FALL + DZ.LIE + DZ.SINK;
 const DZB = new THREE.Box3();
 function dzUpd(dt) {
   for (const f of foes) {
@@ -196,6 +198,9 @@ function dzUpd(dt) {
       f._dzh = Math.max(1, DZB.max.y - f._dzy) + 0.2;
       f._dzx = f.m.position.x;
       f._dzz = f.m.position.z;
+      f._dzr = f.m.rotation.x;
+      const ac = f.mx && bossClip(f, "die");
+      f._dzc = ac ? bossPlay(f, "die", 1, ac.getClip().duration / DZ.FALL) > 0 : false;
     }
     f._wd = dead;
     if (f.dz > 0) {
@@ -204,15 +209,16 @@ function dzUpd(dt) {
         f.dz = 0;
         f.m.scale.setScalar(f._dzs);
         f.m.position.set(f._dzx, f._dzy, f._dzz);
+        f.m.rotation.x = f._dzr;
+        if (f._dzc && f._bcur) f._bcur.stop(), (f._bcur = null); // (alive again: foeAnim starts its walk anew)
         if (dead) f.m.visible = false;
       } else {
-        const k = 1 - f.dz / DZ.T,
-          e = k * k,
-          s = f._dzs;
+        const t = DZ.T - f.dz, // seconds since the kill
+          k = Math.max(0, (t - DZ.FALL - DZ.LIE) / DZ.SINK); // 0..1 of the sinking
         f.m.visible = true;
         f.sk.visible = true;
-        const w = DZ.SH * s * (1 - k);
-        f.m.position.set(f._dzx + w * Math.sin(T * 61), f._dzy - f._dzh * e, f._dzz + w * Math.cos(T * 53));
+        if (!f._dzc) f.m.rotation.x = f._dzr - (Math.PI / 2) * Math.min(1, t / DZ.FALL) ** 2; // (no clip: tips over)
+        f.m.position.set(f._dzx, f._dzy - f._dzh * DZ.D * k * k, f._dzz);
       }
     }
     f._wv = f.m.visible && !dead;

@@ -3021,6 +3021,7 @@ function loop(ts) {
     ren.render(scene, cam);
     ren.autoClear = true;
     scene.background = bg;
+    farEnd();
   } else ren.render(scene, cam);
   if (ROOMW.l.length) roomWarmEnd();
   if (JT.on && JT.step) ren.getContext().readPixels(0, 0, 1, 1, 6408, 5121, JTPX); // jerk test: wait until the GPU is done

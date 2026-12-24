@@ -3435,6 +3435,7 @@ function loop(ts) {
     ren.render(scene, cam);
     ren.autoClear = true;
     scene.background = bg;
+    farEnd();
   } else ren.render(scene, cam);
   if (ROOMW.l.length) roomWarmEnd();
   if (JT.on && JT.step) ren.getContext().readPixels(0, 0, 1, 1, 6408, 5121, JTPX); // jerk test: wait until the GPU is done
@@ -19774,9 +19775,11 @@ function hitStop(dtRaw) {
 // ---- a killed alien does not vanish at once: for DZ.T s it squashes flat and wide and sinks a little, then it is
 // hidden (the user, 24.12.2026). Seen from the change dead/alive, so every way of killing gets it; not the bosses (their own
 // clip). Runs right before the picture is drawn, after everything that hides the dead ----
-// a killed alien goes down into the ground (the user, 24.12.2026; it used to squash flat): T seconds, a little shaking,
-// as deep as it is tall (H = its height, measured once at the kill)
-const DZ = { T: 0.7, SH: 0.06 };
+// a killed alien plays the model's own "die" clip (falls on its back) in FALL seconds, lies LIE seconds, then goes slowly
+// down into the ground in SINK seconds (the user, 24.12.2026: first it squashed flat, then it only sank); as deep as
+// it is tall (measured once at the kill). Without a clip it tips over backwards by itself
+const DZ = { FALL: 0.55, LIE: 0.35, SINK: 1.6, D: 0.7 };
+DZ.T = DZ.FALL + DZ.LIE + DZ.SINK;
 const DZB = new THREE.Box3();
 function dzUpd(dt) {
   for (const f of foes) {
@@ -19790,6 +19793,9 @@ function dzUpd(dt) {
       f._dzh = Math.max(1, DZB.max.y - f._dzy) + 0.2;
       f._dzx = f.m.position.x;
       f._dzz = f.m.position.z;
+      f._dzr = f.m.rotation.x;
+      const ac = f.mx && bossClip(f, "die");
+      f._dzc = ac ? bossPlay(f, "die", 1, ac.getClip().duration / DZ.FALL) > 0 : false;
     }
     f._wd = dead;
     if (f.dz > 0) {
@@ -19798,15 +19804,16 @@ function dzUpd(dt) {
         f.dz = 0;
         f.m.scale.setScalar(f._dzs);
         f.m.position.set(f._dzx, f._dzy, f._dzz);
+        f.m.rotation.x = f._dzr;
+        if (f._dzc && f._bcur) f._bcur.stop(), (f._bcur = null); // (alive again: foeAnim starts its walk anew)
         if (dead) f.m.visible = false;
       } else {
-        const k = 1 - f.dz / DZ.T,
-          e = k * k,
-          s = f._dzs;
+        const t = DZ.T - f.dz, // seconds since the kill
+          k = Math.max(0, (t - DZ.FALL - DZ.LIE) / DZ.SINK); // 0..1 of the sinking
         f.m.visible = true;
         f.sk.visible = true;
-        const w = DZ.SH * s * (1 - k);
-        f.m.position.set(f._dzx + w * Math.sin(T * 61), f._dzy - f._dzh * e, f._dzz + w * Math.cos(T * 53));
+        if (!f._dzc) f.m.rotation.x = f._dzr - (Math.PI / 2) * Math.min(1, t / DZ.FALL) ** 2; // (no clip: tips over)
+        f.m.position.set(f._dzx, f._dzy - f._dzh * DZ.D * k * k, f._dzz);
       }
     }
     f._wv = f.m.visible && !dead;
@@ -21080,7 +21087,7 @@ function whereTxt() {
   try {
     h = location.host || location.protocol;
   } catch (e) {}
-  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build 95bfb6";
+  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build 276d10";
 }
 function steerTxt() {
   const st = Math.min(1, Math.hypot(jx, jz));
@@ -23603,10 +23610,10 @@ function musUpd(dt) {
 // ---- the far view on foot and in the car (the user, 24.12.2026): the world itself is seen to 105 m (160 in the car), then
 // fog. The far mockups of the places that the plane uses (poiFar: merged boxes and house impostors, 25i) are shown on foot
 // too, out to FAR.D, in a pass of their own drawn first: the sky, the clouds, the sun and the far places, with a fog of
-// their own (FAR.F0..F1: a third hazy just past the near view, 95 % at 1400 m), and nothing nearer than FAR.NEAR of the
+// their own (FAR.F0..F1: none at 0 m, 6 % at 100 m, 82 % at 1400 m, the near world gets it too), and nothing nearer than FAR.NEAR of the
 // near view (so a mockup never doubles the real houses: on foot it stays on even where the real place is loaded). Then the near world is drawn over it as before (depth cleared). Both passes see what they draw
 // by layer: 3 = the sky pass, 2 = the far pass, 0 = the near one. Not indoors and not in flight (the plane sees all of it anyway) ----
-const FAR = { D: 1400, F0: -600, F1: 1500, NEAR: 0.92, on: false, cam: null, sky: -1 };
+const FAR = { D: 1400, F0: 0, F1: 1700, NEAR: 0.92, n0: 0, f0: 0, on: false, cam: null, sky: -1 };
 function farOk() {
   return !FLYING && !INSIDE && !(typeof WAKE != "undefined" && WAKE.on);
 }
@@ -23678,9 +23685,11 @@ function farPass() {
   ren.render(scene, c);
   ren.autoClear = true;
   scene.background = bg;
-  fg.near = n0;
-  fg.far = f0;
   ren.clearDepth();
+  // the near world gets the same light haze (the user, 24.12.2026: "why haze when there are pictures?"): no pale band at
+  // 90-100 m any more; the ordinary fog comes back after the near pass (farEnd)
+  FAR.n0 = n0;
+  FAR.f0 = f0;
   return true;
 }
 
@@ -23713,6 +23722,10 @@ function farUpd() {
     for (const m of [PKF.t, PKF.o]) if (m) farLay(m);
   }
   for (const m of [PKF.t, PKF.o]) if (m && !m.parent) scene.add(m);
+}
+function farEnd() {
+  scene.fog.near = FAR.n0;
+  scene.fog.far = FAR.f0;
 }
 
 // ---- autosave (localStorage) ----

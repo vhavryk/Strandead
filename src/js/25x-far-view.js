@@ -1,10 +1,10 @@
 // ---- the far view on foot and in the car (the user, 24.12.2026): the world itself is seen to 105 m (160 in the car), then
 // fog. The far mockups of the places that the plane uses (poiFar: merged boxes and house impostors, 25i) are shown on foot
 // too, out to FAR.D, in a pass of their own drawn first: the sky, the clouds, the sun and the far places, with a fog of
-// their own (FAR.F0..F1: a third hazy just past the near view, 95 % at 1400 m), and nothing nearer than FAR.NEAR of the
+// their own (FAR.F0..F1: none at 0 m, 6 % at 100 m, 82 % at 1400 m, the near world gets it too), and nothing nearer than FAR.NEAR of the
 // near view (so a mockup never doubles the real houses: on foot it stays on even where the real place is loaded). Then the near world is drawn over it as before (depth cleared). Both passes see what they draw
 // by layer: 3 = the sky pass, 2 = the far pass, 0 = the near one. Not indoors and not in flight (the plane sees all of it anyway) ----
-const FAR = { D: 1400, F0: -600, F1: 1500, NEAR: 0.92, on: false, cam: null, sky: -1 };
+const FAR = { D: 1400, F0: 0, F1: 1700, NEAR: 0.92, n0: 0, f0: 0, on: false, cam: null, sky: -1 };
 function farOk() {
   return !FLYING && !INSIDE && !(typeof WAKE != "undefined" && WAKE.on);
 }
@@ -76,9 +76,11 @@ function farPass() {
   ren.render(scene, c);
   ren.autoClear = true;
   scene.background = bg;
-  fg.near = n0;
-  fg.far = f0;
   ren.clearDepth();
+  // the near world gets the same light haze (the user, 24.12.2026: "why haze when there are pictures?"): no pale band at
+  // 90-100 m any more; the ordinary fog comes back after the near pass (farEnd)
+  FAR.n0 = n0;
+  FAR.f0 = f0;
   return true;
 }
 
@@ -111,4 +113,8 @@ function farUpd() {
     for (const m of [PKF.t, PKF.o]) if (m) farLay(m);
   }
   for (const m of [PKF.t, PKF.o]) if (m && !m.parent) scene.add(m);
+}
+function farEnd() {
+  scene.fog.near = FAR.n0;
+  scene.fog.far = FAR.f0;
 }

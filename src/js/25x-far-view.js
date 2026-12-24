@@ -128,7 +128,8 @@ function farHide() {
     pz = pl.position.z,
     D = cam.far - FAR.W,
     D2 = D * D,
-    V = POIS.filter((p) => p.g && p.g.visible && p._vt > 0); // the places whose real group is there
+    PEND = new Set(YPF.map((e) => e[0])), // (places with pieces still to be made: not there yet, 13-towns ypPump)
+    V = POIS.filter((p) => p.g && p.g.visible && p._vt > 0 && !PEND.has(p.g)); // the places whose real group is there
   for (const m of FAR.T) {
     if (!m.parent) {
       FAR.T.delete(m);
@@ -152,7 +153,7 @@ function farHide() {
         if (F.kind == "chunk") {
           const c = chunks.get(Math.floor(x / CS) + "," + Math.floor(z / CS));
           here = !!c && !c.fill && !c.lite;
-        } else if (F.kind == "poi") here = !!(F.p && F.p.g && F.p.g.visible && F.p._vt > 0);
+        } else if (F.kind == "poi") here = V.includes(F.p);
         else here = V.some((p) => Math.hypot(x - p.x, z - p.z) < (p.fr || p.r || 40) + 25);
       }
       if (here) {
@@ -178,7 +179,7 @@ function farHide() {
   // the rest of a place's mockup (its boxes: landmarks) and the far signs of a chunk: whole, by the same rule
   for (const p of POIS)
     if (p.fp && p.fp.parent) {
-      const here = !!(p.g && p.g.visible && p._vt > 0) && Math.hypot(p.x - px, p.z - pz) < D;
+      const here = V.includes(p) && Math.hypot(p.x - px, p.z - pz) < D;
       p._fht = here ? p._fht || now : 0;
       const off = here && now - p._fht >= FAR.HT;
       for (const c of p.fp.children) if (!c.userData.fx && c.visible === off) c.visible = !off;

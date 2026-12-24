@@ -3,7 +3,8 @@
 // Far away a house is a flat picture that always faces the plane and shows the side it is seen from, with its roof,
 // walls and windows, instead of a grey box. A whole village is one draw call. 83 of the sheet's 96 rows are used.
 // K: a sheet of pictures (IMP houses, IMT trees). N pictures per thing, T pixels each, on a sheet of W x H; el: how high the
-// photo camera looks from (radians): the plane sees far houses from 3-11 degrees up, trees also from closer; houses at 2.3
+// photo camera looks from (radians): the plane sees far houses from 3-11 degrees up, trees also from closer; houses: the one nearest photo, not two blended
+// (24.12.2026: blended, the windows of a tall house came out double, zigzag); houses at 2.3
 // degrees (24.12.2026: from 6 they were 10-15 % taller than the real house on foot, the roof showed); far: they
 // dissolve over the last 400 m before this distance, so none pops up; hz: from how many metres on they get as pale as the land
 // there. Between two views the pictures are blended, so a thing does not jump as the plane passes it
@@ -35,7 +36,7 @@ function impInit(K) {
     IMPS.oc = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01, 1000);
   }
   const m = (K.mat = new THREE.MeshBasicMaterial({ map: K.rt.texture, vertexColors: true, alphaTest: 0.4, side: THREE.DoubleSide }));
-  m.customProgramCacheKey = () => "imp" + [K.N, K.T, K.W, K.H, K.hz, K.near, K.far, K.yaw].join("_");
+  m.customProgramCacheKey = () => "imp" + [K.N, K.T, K.W, K.H, K.hz, K.near, K.far, K.yaw, K === IMP].join("_");
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uCam = IMPC;
     sh.uniforms.uEnv = GENV;
@@ -50,7 +51,7 @@ function impInit(K) {
         `vec2 iD=uCam.xz-(modelMatrix*vec4(position,1.)).xz;
 float iB=floor(imp.w);float iA=atan(iD.x,iD.y)*${(K.N / (2 * Math.PI)).toFixed(6)}${K.yaw ? `-fract(imp.w)*${K.N}.` : ""},iF=floor(iA),iN=mod(iF,${K.N}.)+iB,iM=mod(iF+1.,${K.N}.)+iB;
 float iL=length(iD);iD/=max(iL,.01);vGl=${K.yaw ? "0." : "fract(imp.w)*2."};
-vec3 transformed=position+vec3(iD.y*imp.x,imp.y-.08,-iD.x*imp.x)*imp.z${K.far ? `*step(iL,${K.far}.)` : ""}${K.near ? `*step(uNr,iL)` : ""};vWL=vec2(smoothstep(.3,.7,iA-iF),iL);
+vec3 transformed=position+vec3(iD.y*imp.x,imp.y-.08,-iD.x*imp.x)*imp.z${K.far ? `*step(iL,${K.far}.)` : ""}${K.near ? `*step(uNr,iL)` : ""};vWL=vec2(${K === IMP ? "step(.5,iA-iF)" : "smoothstep(.3,.7,iA-iF)"},iL);
 float h1=.32*smoothstep(${K.hz}.,1300.,iL),h2=.45*smoothstep(1100.,1900.,iL),h3=.8*smoothstep(1500.,2250.,iL);
 vHz=vec4(mix(mix(vec3(.66,.76,.58)*uEnv*h1,vec3(.78,.87,.7)*uEnv,h2),uHz,h3),(1.-h1)*(1.-h2)*(1.-h3));
 float iP=${(K.W / K.T).toFixed(1)};

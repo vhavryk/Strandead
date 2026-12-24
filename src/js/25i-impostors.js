@@ -35,8 +35,9 @@ function impInit(K) {
     sh.uniforms.uCam = IMPC;
     sh.uniforms.uEnv = GENV;
     sh.uniforms.uHz = GHZ;
+    sh.uniforms.uNr = K.un = K.un || { value: K.near || 0 }; // (the near cut: in flight only, impUpd)
     sh.vertexShader = sh.vertexShader
-      .replace("#include <common>", "#include <common>\nattribute vec4 imp;uniform vec3 uCam,uEnv,uHz;varying vec2 vU2;varying vec2 vWL;varying vec4 vHz;")
+      .replace("#include <common>", "#include <common>\nattribute vec4 imp;uniform vec3 uCam,uEnv,uHz;uniform float uNr;varying vec2 vU2;varying vec2 vWL;varying vec4 vHz;")
       .replace("#include <uv_vertex>", "")
       .replace(
         "#include <begin_vertex>",
@@ -44,7 +45,7 @@ function impInit(K) {
         `vec2 iD=uCam.xz-(modelMatrix*vec4(position,1.)).xz;
 float iB=floor(imp.w);float iA=atan(iD.x,iD.y)*${(K.N / (2 * Math.PI)).toFixed(6)}${K.yaw ? `-fract(imp.w)*${K.N}.` : ""},iF=floor(iA),iN=mod(iF,${K.N}.)+iB,iM=mod(iF+1.,${K.N}.)+iB;
 float iL=length(iD);iD/=max(iL,.01);
-vec3 transformed=position+vec3(iD.y*imp.x,imp.y-.08,-iD.x*imp.x)*imp.z${K.far ? `*step(iL,${K.far}.)` : ""}${K.near ? `*step(${K.near}.,iL)` : ""};vWL=vec2(smoothstep(.3,.7,iA-iF),iL);
+vec3 transformed=position+vec3(iD.y*imp.x,imp.y-.08,-iD.x*imp.x)*imp.z${K.far ? `*step(iL,${K.far}.)` : ""}${K.near ? `*step(uNr,iL)` : ""};vWL=vec2(smoothstep(.3,.7,iA-iF),iL);
 float h1=.32*smoothstep(${K.hz}.,1300.,iL),h2=.45*smoothstep(1100.,1900.,iL),h3=.8*smoothstep(1500.,2250.,iL);
 vHz=vec4(mix(mix(vec3(.66,.76,.58)*uEnv*h1,vec3(.78,.87,.7)*uEnv,h2),uHz,h3),(1.-h1)*(1.-h2)*(1.-h3));
 float iP=${(K.W / K.T).toFixed(1)};
@@ -178,7 +179,12 @@ function impMesh(L, K = IMP) {
 // each frame in flight: where the camera is, and the light of the time of day / rain
 function impUpd() {
   IMPC.value.copy(cam.position);
-  for (const K of [IMP, IMT, IMV, IMK]) if (K.mat) K.mat.color.setRGB(GENV.value.x, GENV.value.y, GENV.value.z);
+  for (const K of [IMP, IMT, IMV, IMK]) {
+    if (K.mat) K.mat.color.setRGB(GENV.value.x, GENV.value.y, GENV.value.z);
+    // the pictures of the parks' things and of the cars give way to the real ones within 170 m in flight; on foot the
+    // real ones fade out at 100-120 m and the far pass starts there, so no cut (it left a gap: things vanished, 25x)
+    if (K.un) K.un.value = FLYING ? K.near || 0 : 0;
+  }
 }
 // the tint a real house gets (bld in 13-towns.js), from its place in the world
 function houseTint(x, z) {

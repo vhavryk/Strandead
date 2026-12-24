@@ -28,13 +28,9 @@ function farSky(on) {
 }
 // draws the far pass when it has something to show; true = the near pass must not clear the picture
 function farPass() {
-  let any = false;
-  if (farOk())
-    for (const p of POIS)
-      if (p.fp && p.fp.visible && p.fp.parent && p.fp.__fl === 2) {
-        any = true;
-        break;
-      }
+  // always outside (it used to wait for a place's mockup within 1400 m: away from places the tree rows, roads and the
+  // ground past 100 m went out and came back)
+  const any = farOk();
   FAR.on = any;
   farSky(any);
   if (!any) return false;

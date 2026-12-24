@@ -3,11 +3,16 @@
 // Far away a house is a flat picture that always faces the plane and shows the side it is seen from, with its roof,
 // walls and windows, instead of a grey box. A whole village is one draw call. 83 of the sheet's 96 rows are used.
 // K: a sheet of pictures (IMP houses, IMT trees). N pictures per thing, T pixels each, on a sheet of W x H; el: how high the
-// photo camera looks from (radians): the plane sees far houses from 3-11 degrees up, trees also from closer; far: they
+// photo camera looks from (radians): the plane sees far houses from 3-11 degrees up, trees also from closer; houses at 2.3
+// degrees (24.12.2026: from 6 they were 10-15 % taller than the real house on foot, the roof showed); far: they
 // dissolve over the last 400 m before this distance, so none pops up; hz: from how many metres on they get as pale as the land
 // there. Between two views the pictures are blended, so a thing does not jump as the plane passes it
-const IMP = { N: 16, T: 64, W: 2048, H: 3072, el: 0.1, hz: 600, rt: null, e: new Map(), n: 0, mat: null, ms: 0 };
+const IMP = { N: 16, T: 64, W: 2048, H: 3072, el: 0.04, hz: 600, rt: null, e: new Map(), n: 0, mat: null, ms: 0 };
 const IMT = { N: 8, T: 128, W: 2048, H: 1024, el: 0.35, hz: 300, far: 1500, rt: null, e: new Map(), n: 0, mat: null, ms: 0 };
+// the same trees seen from the ground (on foot and in the car, 25x): the same sheet layout, the photo camera 2 degrees up
+// (the plane's 20 degrees showed the tops: the user saw them at another angle than the real trees); KB: brightness (
+// measured against the real trees by day: from the side the leaves match the real ones as they are)
+const IMTF = { N: 8, T: 128, W: 2048, H: 1024, el: 0.035, hz: 300, far: 1500, rt: null, e: IMT.e, n: 0, mat: null, ms: 0, KB: 1 };
 // the cars (25l-flight-cars.js): any way round (yaw), nearer than 170 m the real ones are drawn
 const IMV = { N: 16, T: 64, W: 1024, H: 1024, el: 0.35, hz: 300, far: 700, near: 170, yaw: 1, rt: null, e: new Map(), n: 0, mat: null, ms: 0 };
 const IMPC = { value: new THREE.Vector3() }, // the camera's place
@@ -91,7 +96,22 @@ function impShot(name, v, ry, K = IMP) {
   w.add(m);
   w.rotation.y = (q * Math.PI) / 2;
   IMPS.sc.add(w);
-  const oc = IMPS.oc;
+  impRender(K, w, S, K.n * K.N);
+  if (K === IMT) {
+    impInit(IMTF); // (the ground copy: same places on its own sheet)
+    impRender(IMTF, w, S, K.n * K.N);
+  }
+  IMPS.sc.remove(w);
+  K.n++;
+  K.ms += performance.now() - t0;
+  e = { first: K.n * K.N - K.N, S, k: S / Math.max(s.x, s.z, 0.01), kx: S / Math.max(s.z > s.x * 1.2 ? s.z : s.x, 0.01) }; // kx: for a width as kc() takes it
+  K.e.set(key, e);
+  return e;
+}
+// the K.N pictures of the thing in the studio (w, size S) onto K's sheet from picture number first on
+function impRender(K, w, S, first) {
+  const per = K.W / K.T,
+    oc = IMPS.oc;
   oc.left = -S / 2;
   oc.right = S / 2;
   oc.bottom = -0.08 * S;
@@ -104,7 +124,6 @@ function impShot(name, v, ry, K = IMP) {
     ac = ren.autoClear,
     cc = ren.getClearColor(new THREE.Color()).clone(),
     ca = ren.getClearAlpha(),
-    first = K.n * K.N,
     R = K.rt;
   ren.setClearColor(0x000000, 0);
   ren.autoClear = false;
@@ -130,12 +149,6 @@ function impShot(name, v, ry, K = IMP) {
   ren.setRenderTarget(rt0);
   ren.autoClear = ac;
   ren.setClearColor(cc, ca);
-  IMPS.sc.remove(w);
-  K.n++;
-  K.ms += performance.now() - t0;
-  e = { first, S, k: S / Math.max(s.x, s.z, 0.01), kx: S / Math.max(s.z > s.x * 1.2 ? s.z : s.x, 0.01) }; // kx: for a width as kc() takes it
-  K.e.set(key, e);
-  return e;
 }
 // one far house of the place being made: model, place-local x z, which way it is turned, footprint in metres, tint.
 // Noted in L; false = no picture, make the box
@@ -181,6 +194,7 @@ function impUpd() {
   IMPC.value.copy(cam.position);
   for (const K of [IMP, IMT, IMV, IMK]) {
     if (K.mat) K.mat.color.setRGB(GENV.value.x, GENV.value.y, GENV.value.z);
+    if (K === IMT && IMTF.mat) IMTF.mat.color.setRGB(GENV.value.x, GENV.value.y, GENV.value.z).multiplyScalar(IMTF.KB);
     // the pictures of the parks' things and of the cars give way to the real ones within 170 m in flight; on foot the
     // real ones fade out at 100-120 m and the far pass starts there, so no cut (it left a gap: things vanished, 25x)
     if (K.un) K.un.value = FLYING ? K.near || 0 : 0;

@@ -231,6 +231,10 @@ function farUpd() {
   if (FARR) farLay(FARR);
   if (FLYING && !SIGNFLY && FSC.size) for (const o of [...FSC.values()]) fscDrop(o);
   for (const o of FTR.m.values()) if (o.m) farLay(o.m);
+  // the trees seen from the ground on foot, from the plane in flight (25i: IMTF / IMT)
+  const tm = !FLYING && IMTF.mat ? IMTF.mat : IMT.mat;
+  for (const o of FTR.m.values()) if (o.m && o.m.material !== tm) o.m.material = tm;
+  if (PKF.t && PKF.t.material !== tm) PKF.t.material = tm;
   for (const m of [PKF.t, PKF.o, FARG]) if (m) farLay(m);
   if (FLYING || !farOk() || !IMT.n) return;
   // the plane's flat ground with the fields (25j) under the far trees and places: past the near view there was only the pale sky

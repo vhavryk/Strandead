@@ -13,7 +13,14 @@ function farLay(o) {
   const L = FLYING ? 0 : 2;
   if (o.__fl === L) return;
   o.__fl = L;
-  o.traverse((c) => c.layers.set(L));
+  // the pictures are also drawn in the near pass (layer 4, 01): there the near ground (to 120 / 165 m) is depth-tested
+  // against them; drawn only in the far pass, a low house 120-165 m away was painted over by the near ground up to the
+  // roof and jumped out when its real one came (24.12.2026). Not the flat far roads and ground: they lie under the real ones
+  const nr = L && o !== FARR && o !== FARG;
+  o.traverse((c) => {
+    c.layers.set(L);
+    if (nr) c.layers.enable(4);
+  });
 }
 // the sky dome, the sun and the clouds stand close round the camera (inside the near view), so they get a pass of
 // their own first, with the ordinary camera, on layer 3
@@ -23,7 +30,7 @@ function farSky(on) {
   FAR.sky = L;
   for (const o of [FSKY, SUN.m, ...(FCL || [])]) if (o) o.traverse((c) => c.layers.set(L));
   scene.traverse((o) => {
-    if (o.isLight) o.layers.enable(2), o.layers.enable(3);
+    if (o.isLight) o.layers.enable(2), o.layers.enable(3), o.layers.enable(4);
   });
 }
 // draws the far pass when it has something to show; true = the near pass must not clear the picture

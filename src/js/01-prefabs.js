@@ -3019,7 +3019,9 @@ function loop(ts) {
     const bg = scene.background;
     scene.background = null;
     ren.autoClear = false;
+    cam.layers.enable(4); // the far pictures within the near reach, depth-tested against the near ground (25x farLay)
     ren.render(scene, cam);
+    cam.layers.disable(4);
     ren.autoClear = true;
     scene.background = bg;
     farEnd();

@@ -86,7 +86,23 @@ function farPass() {
 
 // each frame (24): on foot the rows of trees between the fields (25k) and the trees and big things of the parks (25p) are
 // in the far pass too, so far towns stand behind trees; in flight they go back to the plane's pass
+// what is loaded and drawn by the near pass is drawn by the far pass too past the near edge (layer 0 + 2), so nothing
+// switches at 105 m (the user: trees, houses and signs jumped out there); the mockups and pictures only stand where
+// nothing real is loaded. Everything on layer 0 gets layer 2 as well (the people's pieces on layer 31 and the sky on 3
+// stay as they are); the scene is walked through every FAR.EV frames for what came in since
+FAR.EV = 30;
+function farAll() {
+  scene.traverse((o) => {
+    if (o.__l2) return;
+    o.__l2 = 1;
+    if (o.layers.mask & 1) o.layers.enable(2);
+  });
+}
 function farUpd() {
+  if (!FLYING && farOk() && FRN % FAR.EV == 7) farAll();
+  // the road signs of the chunks not loaded yet, to 600 m (the plane's far signs, 11-road-signs: fscUpd); off in flight
+  if (!FLYING && farOk() && FRN % 6 == 1) fscUpd();
+  if (FLYING && !SIGNFLY && FSC.size) for (const o of [...FSC.values()]) fscDrop(o);
   for (const o of FTR.m.values()) if (o.m) farLay(o.m);
   for (const m of [PKF.t, PKF.o, FARG]) if (m) farLay(m);
   if (FLYING || !farOk() || !IMT.n) return;

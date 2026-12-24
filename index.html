@@ -3981,7 +3981,7 @@ function decoCull() {
     pz = pl.position.z,
     lim = DRIVE ? 10000 : 4900,
     // in the car things appear at 155 m, where the fog (58-160 m) is almost solid: at 100-120 m they popped out of it
-    lp = DRIVE ? 24025 : 4900;
+    lp = DRIVE ? 24025 : farOk() ? 14400 : 4900; // (on foot with the far view: 120 m, the far pass draws them past the near view, 25x)
   {
     const ff = scene.fog.far + 45,
       f2 = ff * ff,
@@ -4031,7 +4031,7 @@ function decoCull() {
   };
   for (const f of foes)
     cull(f, f.m, f.dead > 0 || (f.ship && !SHIPACT) || (f.gn && !f.gn.act), undefined, undefined, f.boss ? 250000 : DRIVE ? undefined : 9025); // on foot to 95 m: at 70 they popped out of half-thick fog
-  for (const s of SURV) if (s.m) cull(s, s.m, REC, undefined, undefined, DRIVE ? 24025 : 9500, 1); // people fade out inside the fog, no pop-in
+  for (const s of SURV) if (s.m) cull(s, s.m, REC, undefined, undefined, DRIVE ? 24025 : farOk() ? 16900 : 9500, 1); // people fade out inside the fog, no pop-in
   for (const q of HN) if (q.m) cull(q, q.m, false, q.x, q.z);
   // in the car stones and crystals stay hidden until the sweep after the ship is done (only bosses left)
   const ndShow = true; // stones and crystals are shown from the car too
@@ -4042,7 +4042,7 @@ function decoCull() {
         n._far = 1;
         continue;
       }
-      cull(n, n.m, n.t > 0, n.x, n.z, n.type == "wood" ? (DRIVE ? 24025 : 10000) : lp);
+      cull(n, n.m, n.t > 0, n.x, n.z, n.type == "wood" ? (DRIVE || farOk() ? 25600 : 10000) : lp);
     }
   for (const p of POIS)
     if (p.g && p.g.parent)
@@ -17878,7 +17878,7 @@ function storyUpd(dt) {
     }
     // real group first, mockup removed after it has been on screen for ~20 frames (no gap in between)
     p._vt = p.g && p.g.visible ? (p._vt || 0) + 1 : 0;
-    if ((FLYING || farOk()) && (!FLYING || !(p.g && p.g.visible) || p._vt < 20) && !p.dead && !/in$/.test(p.id) && d < (FLYING ? 2300 : FAR.D)) {
+    if ((FLYING || farOk()) && (!(p.g && p.g.visible) || p._vt < 20) && !p.dead && !/in$/.test(p.id) && d < (FLYING ? 2300 : FAR.D)) {
       if (p.fp === undefined) {
         try {
           p.fp = poiFar(p);
@@ -21087,7 +21087,7 @@ function whereTxt() {
   try {
     h = location.host || location.protocol;
   } catch (e) {}
-  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build 276d10";
+  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build e29d98";
 }
 function steerTxt() {
   const st = Math.min(1, Math.hypot(jx, jz));
@@ -23695,7 +23695,23 @@ function farPass() {
 
 // each frame (24): on foot the rows of trees between the fields (25k) and the trees and big things of the parks (25p) are
 // in the far pass too, so far towns stand behind trees; in flight they go back to the plane's pass
+// what is loaded and drawn by the near pass is drawn by the far pass too past the near edge (layer 0 + 2), so nothing
+// switches at 105 m (the user: trees, houses and signs jumped out there); the mockups and pictures only stand where
+// nothing real is loaded. Everything on layer 0 gets layer 2 as well (the people's pieces on layer 31 and the sky on 3
+// stay as they are); the scene is walked through every FAR.EV frames for what came in since
+FAR.EV = 30;
+function farAll() {
+  scene.traverse((o) => {
+    if (o.__l2) return;
+    o.__l2 = 1;
+    if (o.layers.mask & 1) o.layers.enable(2);
+  });
+}
 function farUpd() {
+  if (!FLYING && farOk() && FRN % FAR.EV == 7) farAll();
+  // the road signs of the chunks not loaded yet, to 600 m (the plane's far signs, 11-road-signs: fscUpd); off in flight
+  if (!FLYING && farOk() && FRN % 6 == 1) fscUpd();
+  if (FLYING && !SIGNFLY && FSC.size) for (const o of [...FSC.values()]) fscDrop(o);
   for (const o of FTR.m.values()) if (o.m) farLay(o.m);
   for (const m of [PKF.t, PKF.o, FARG]) if (m) farLay(m);
   if (FLYING || !farOk() || !IMT.n) return;

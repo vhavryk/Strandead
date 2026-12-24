@@ -241,7 +241,7 @@ function storyUpd(dt) {
     }
     // real group first, mockup removed after it has been on screen for ~20 frames (no gap in between)
     p._vt = p.g && p.g.visible ? (p._vt || 0) + 1 : 0;
-    if ((FLYING || farOk()) && (!FLYING || !(p.g && p.g.visible) || p._vt < 20) && !p.dead && !/in$/.test(p.id) && d < (FLYING ? 2300 : FAR.D)) {
+    if ((FLYING || farOk()) && (!(p.g && p.g.visible) || p._vt < 20) && !p.dead && !/in$/.test(p.id) && d < (FLYING ? 2300 : FAR.D)) {
       if (p.fp === undefined) {
         try {
           p.fp = poiFar(p);

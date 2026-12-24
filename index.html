@@ -21092,7 +21092,7 @@ function whereTxt() {
   try {
     h = location.host || location.protocol;
   } catch (e) {}
-  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build 3440e0";
+  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build 04cca1";
 }
 function steerTxt() {
   const st = Math.min(1, Math.hypot(jx, jz));
@@ -23734,21 +23734,11 @@ function farPass() {
 
 // each frame (24): on foot the rows of trees between the fields (25k) and the trees and big things of the parks (25p) are
 // in the far pass too, so far towns stand behind trees; in flight they go back to the plane's pass
-// the near world fades out over the last FAR.W metres before the camera's reach (100-120 m on foot), in a fine dither of
-// left-out pixels; behind it the far pass shows only pictures: the places, the tree rows, the parks, the road signs and
-// the roads. So nothing comes out of nothing where the world is loaded (120-160 m): there it is already invisible (the
-// user, 24.12.2026: trees, houses and signs jumped out). Done in three's fog code, which all lit materials use: the
-// near pass is told apart by its camera's near plane (under 30 m), and the band is read from its far plane
-FAR.W = 20;
-THREE.ShaderChunk.fog_pars_vertex += "\n#ifdef USE_FOG\n varying float fdF;\n#endif";
-THREE.ShaderChunk.fog_vertex +=
-  "\n#ifdef USE_FOG\n { float fdN = projectionMatrix[3][2] / (projectionMatrix[2][2] - 1.0);" +
-  " fdF = fdN < 30.0 ? projectionMatrix[3][2] / (projectionMatrix[2][2] + 1.0) - " + FAR.W.toFixed(1) + " : -1.0; }\n#endif";
-THREE.ShaderChunk.fog_pars_fragment += "\n#ifdef USE_FOG\n varying float fdF;\n#endif";
-THREE.ShaderChunk.fog_fragment =
-  "#ifdef USE_FOG\n if (fdF > 0.0) { float fdK = clamp((fogDepth - fdF) / " + FAR.W.toFixed(1) + ", 0.0, 1.0);" +
-  " if (fdK > 0.0 && fdK >= fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))))) discard; }\n#endif\n" +
-  THREE.ShaderChunk.fog_fragment;
+// the near world ends at the camera's reach (120 m on foot, 165 in the car); the pictures in the far pass stand behind it
+// and each hides only FAR.HT after its real thing is FAR.W nearer than that. (24.12.2026: a fade in a dither of left-out
+// pixels was tried at 100-120 m: on the phone it cost too much, every material lost the chip's early depth test, the
+// game went down to 60 % resolution with 121 jerks; taken out)
+FAR.W = 10;
 // ---- the handover (the user, 24.12.2026): a picture is always shown in the distance; when its real thing has come
 // (its chunk or its place is built) and stands nearer than the fade (FAR.W, there the real one is drawn whole), the
 // picture goes away FAR.HT seconds later, one by one. Walking away the picture comes back before the real one fades.

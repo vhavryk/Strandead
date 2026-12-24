@@ -47,30 +47,6 @@ function mineFix() {
   pv.add(m);
   pv.position.set(0.75, 0.0, 0.6);
   o.add(pv);
-  o.add(freeHands(0.75, 0.6, 0.62));
-}
-function freeHands(cx, cz, gap) {
-  const h = G(),
-    skin = new THREE.MeshLambertMaterial({ color: 0xd9a77b }),
-    sleeve = new THREE.MeshLambertMaterial({ color: 0x3b4a66 });
-  for (const sd of [-1, 1]) {
-    const x = cx + sd * gap,
-      arm = new THREE.Group();
-    const fa = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.26, 1.1), sleeve);
-    fa.position.set(0, -0.12, -0.55);
-    const palm = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.2, 0.34), skin);
-    palm.position.set(0, -0.08, 0.1);
-    const th = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.12, 0.26), skin);
-    th.position.set(-sd * 0.15, 0.04, 0.12);
-    arm.add(fa, palm, th);
-    arm.position.set(x, -0.1, cz - 0.1);
-    arm.rotation.set(0.28, -sd * 0.14, 0);
-    h.add(arm);
-  }
-  h.traverse((q) => {
-    if (q.isMesh) q.renderOrder = 110;
-  });
-  return h;
 }
 function mkBombM() {
   const b = G();
@@ -262,6 +238,9 @@ function sawFix() {
   c.scale.y *= 0.8; // the whole saw a little lower
   c.rotation.y = Math.PI; // straight forward
   o.add(c);
+  // the bow handle at the front, which the model has not: the left hand holds it (25z)
+  const bow = [[0.09, -0.03], [0.17, -0.01], [0.19, 0.08], [0.19, 0.3], [0.16, 0.39], [0.08, 0.41], [-0.02, 0.41], [-0.06, 0.37], [-0.06, 0.25]];
+  A(o, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(bow.map(([x, y]) => new THREE.Vector3(x, y, -0.05)), false, "catmullrom", 0.2), 18, 0.026, 6), 0x24272d, 0, 0, 0);
   // the chain is two meshes (top and bottom run): they slide along the bar while the saw runs
   const top = [],
     bot = [];
@@ -347,85 +326,6 @@ const TOOLX = {
 for (const k in TOOLX) {
   TOOLX[k].visible = false;
   tool.add(TOOLX[k]);
-}
-function mkArms() {
-  const src = kmodels["pk-hands"];
-  if (!src || !THREE.SkeletonUtils) return null;
-  const c = THREE.SkeletonUtils.clone(src);
-  c.traverse((o) => {
-    if (o.isMesh) {
-      o.frustumCulled = false;
-      if (o.material) {
-        o.material = o.material.clone();
-        o.material.map = null;
-        o.material.color.setHex(0xa8754f); // darker: under the bright held-item lights it read as pale yellow
-        o.material.needsUpdate = true;
-      }
-    }
-  });
-  const g = G();
-  g.add(c);
-  g.updateMatrixWorld(true);
-  const B = (n) => {
-      const b = c.getObjectByName(n);
-      if (!b) throw new Error("no bone " + n);
-      return b;
-    },
-    Zw = new THREE.Vector3(0, 0, 1);
-  const curl = (b, th) => {
-    const pq = new THREE.Quaternion();
-    b.parent.getWorldQuaternion(pq);
-    const r = new THREE.Quaternion().setFromAxisAngle(Zw, -th);
-    b.quaternion.premultiply(pq).premultiply(r).premultiply(pq.clone().invert());
-    c.updateMatrixWorld(true);
-  };
-  const fb = [];
-  c.traverse((o) => {
-    if (o.isBone) {
-      const m = /^[lr]_(index|middle|pinky|little)([123])_\d+$/.exec(o.name);
-      if (m) fb.push([o, +m[2]]);
-    }
-  });
-  fb.sort((x, y) => x[1] - y[1]);
-  for (const [o, k] of fb) curl(o, k == 1 ? 1.15 : k == 2 ? 1.25 : 0.9);
-  const roll = (b, an) => {
-    const pq = new THREE.Quaternion();
-    b.parent.getWorldQuaternion(pq);
-    const r = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), an);
-    b.quaternion.premultiply(pq).premultiply(r).premultiply(pq.clone().invert());
-    c.updateMatrixWorld(true);
-  };
-  roll(B("l_lowerarm_16"), -Math.PI / 2);
-  roll(B("r_lowerarm_34"), Math.PI / 2);
-  const P = (n) => B(n).getWorldPosition(new THREE.Vector3());
-  const hl = P("l_hand_15"),
-    hr = P("r_hand_33"),
-    ll = P("l_lowerarm_16"),
-    lr = P("r_lowerarm_34");
-  const fw = hl.clone().sub(ll).add(hr.clone().sub(lr)).normalize(),
-    q1 = new THREE.Quaternion().setFromUnitVectors(fw, new THREE.Vector3(0, 0, 1));
-  const lat = hl.clone().sub(hr).applyQuaternion(q1),
-    q2 = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), -Math.atan2(lat.y, lat.x));
-  g.quaternion.copy(q2.multiply(q1));
-  g.scale.setScalar(3.2);
-  g.updateMatrixWorld(true);
-  const L = B("l_upperarm_17"),
-    h1 = P("l_hand_15"),
-    h2 = P("r_hand_33"),
-    dl = h2
-      .clone()
-      .add(new THREE.Vector3(0.5, -0.1, 0))
-      .sub(h1);
-  const pw = L.getWorldPosition(new THREE.Vector3()).add(dl);
-  L.parent.updateMatrixWorld(true);
-  L.position.copy(L.parent.worldToLocal(pw));
-  g.updateMatrixWorld(true);
-  const m = P("l_hand_15").add(P("r_hand_33")).multiplyScalar(0.5);
-  g.position.sub(m);
-  g.updateMatrixWorld(true);
-  const h = G();
-  h.add(g);
-  return h;
 }
 function fitInHand(name, len, kind) {
   const c = kmodels[name].clone(true);
@@ -530,38 +430,6 @@ function dressPick() {
     while (o.children.length) o.remove(o.children[0]);
     o.add(fitInHand(n, lh, "gun"));
     o.userData.mzL = lh;
-    if (id == "pistol") {
-      let hd = null;
-      try {
-        hd = mkArms();
-      } catch (e) {
-        kerr = "arms: " + e.message;
-      }
-      if (!hd) {
-        hd = G();
-        const mk = (w, h, d, c, x, y, z, rx) => {
-          const m = new THREE.Mesh(
-            new THREE.BoxGeometry(w, h, d),
-            new THREE.MeshLambertMaterial({ color: c }),
-          );
-          m.position.set(x, y, z);
-          if (rx) m.rotation.x = rx;
-          hd.add(m);
-        };
-        mk(0.46, 0.5, 0.5, 0xd9a77b, 0, 0, 0);
-        mk(0.14, 0.14, 0.4, 0xd9a77b, 0.2, 0.22, 0.05);
-        mk(0.4, 0.1, 0.12, 0xc4936a, 0, 0.12, 0.28);
-        mk(0.4, 0.44, 1.5, 0x3b4a66, 0, -0.3, -0.95, 0.45);
-      }
-      hd.traverse((q) => {
-        if (q.isMesh) q.renderOrder = 110;
-      });
-      const w = G();
-      w.add(hd);
-      w.scale.set(0.5, 1 / 1.5, 2);
-      w.position.set(0, -0.12, 0.6);
-      o.add(w);
-    }
     // rifle and shotgun 20% smaller (they reached far under the buttons); they shrink towards the stock, so the
     // grip stays in the corner and the muzzle comes back a little, like the crystal collector
     if (id == "rifle") {

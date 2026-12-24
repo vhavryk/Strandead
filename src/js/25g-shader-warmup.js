@@ -91,6 +91,17 @@ function shWarm() {
     }
     scene.add(g);
     ren.compile(scene, cam);
+    // the held things and the hands have a scene of their own without fog: other programs, built until now at the first
+    // look at each weapon and at the first shot (25.12.2026)
+    mineFix();
+    magFix();
+    harvFix();
+    sawFix();
+    for (const k in HNDS) hndOf(k).visible = false;
+    const fw = [new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide }), new THREE.MeshBasicMaterial({ map: tx, transparent: true, depthWrite: false, side: THREE.DoubleSide })].map((m) => new THREE.Mesh(geo, m)); // (the flash of a shot, muzzleFlash in 09)
+    for (const o of fw) WSC.add(o), tmp.push(o.material);
+    ren.compile(WSC, WCAM);
+    for (const o of fw) WSC.remove(o);
     scene.remove(g);
     for (const im of hcw) (im.visible = false), scene.add(im);
     fcHide();

@@ -3039,6 +3039,7 @@ function loop(ts) {
         Hh = Math.round(W / cam.aspect);
       WCAM.setViewOffset(W, Hh, 0, -Math.round(Hh * 0.07), W, Hh);
     }
+    hndUpd(); // the hands and the sleeves (25z)
     WCAM.near = 0.02;
     WCAM.far = 50;
     WCAM.updateProjectionMatrix();

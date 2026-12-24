@@ -191,7 +191,6 @@ function dzUpd(dt) {
     const dead = f.dead > 0;
     if (dead && !f._wd && f._wv && !f.boss && f.sk && !FLYING) {
       f.dz = DZ.T;
-      f._dzs = f.m.scale.x;
       f._dzy = f.m.position.y;
       f.m.updateMatrixWorld(true);
       DZB.setFromObject(f.m);
@@ -207,8 +206,9 @@ function dzUpd(dt) {
       f.dz -= dt;
       if (f.dz <= 0 || !dead) {
         f.dz = 0;
-        f.m.scale.setScalar(f._dzs);
-        f.m.position.set(f._dzx, f._dzy, f._dzz);
+        // (no scale or place put back: alive again, it may have come back as another kind somewhere else, 06 retype;
+        // a brute got a crawler's width back that way and stood tall and thin, 24.12.2026)
+        if (dead) f.m.position.y = f._dzy;
         f.m.rotation.x = f._dzr;
         if (f._dzc && f._bcur) f._bcur.stop(), (f._bcur = null); // (alive again: foeAnim starts its walk anew)
         if (dead) f.m.visible = false;

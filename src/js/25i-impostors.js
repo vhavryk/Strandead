@@ -50,8 +50,8 @@ function impInit(K) {
         // imp: corner x (-0.5 / 0.5), corner y (0 / 1), size in metres, number of the first picture (+ the turn / 2 pi if K.yaw)
         `vec2 iD=uCam.xz-(modelMatrix*vec4(position,1.)).xz;
 float iB=floor(imp.w);float iA=atan(iD.x,iD.y)*${(K.N / (2 * Math.PI)).toFixed(6)}${K.yaw ? `-fract(imp.w)*${K.N}.` : ""},iF=floor(iA),iN=mod(iF,${K.N}.)+iB,iM=mod(iF+1.,${K.N}.)+iB;
-float iL=length(iD);iD/=max(iL,.01);vGl=${K.yaw ? "0." : "fract(imp.w)*2."};
-vec3 transformed=position+vec3(iD.y*imp.x,imp.y-.08,-iD.x*imp.x)*imp.z${K.far ? `*step(iL,${K.far}.)` : ""}${K.near ? `*step(uNr,iL)` : ""};vWL=vec2(${K === IMP ? "step(.5,iA-iF)" : "smoothstep(.3,.7,iA-iF)"},iL);
+float iL=length(iD);iD/=max(iL,.01);vGl=${K.yaw || K === IMP ? "0." : "fract(imp.w)*2."};
+vec3 transformed=position${K === IMP ? "+vec3(iD.x,0.,iD.y)*fract(imp.w)*64." : ""}+vec3(iD.y*imp.x,imp.y-.08,-iD.x*imp.x)*imp.z${K.far ? `*step(iL,${K.far}.)` : ""}${K.near ? `*step(uNr,iL)` : ""};vWL=vec2(${K === IMP ? "step(.5,iA-iF)" : "smoothstep(.3,.7,iA-iF)"},iL);
 float h1=.32*smoothstep(${K.hz}.,1300.,iL),h2=.45*smoothstep(1100.,1900.,iL),h3=.8*smoothstep(1500.,2250.,iL);
 vHz=vec4(mix(mix(vec3(.66,.76,.58)*uEnv*h1,vec3(.78,.87,.7)*uEnv,h2),uHz,h3),(1.-h1)*(1.-h2)*(1.-h3));
 float iP=${(K.W / K.T).toFixed(1)};
@@ -106,7 +106,7 @@ function impShot(name, v, ry, K = IMP) {
   IMPS.sc.remove(w);
   K.n++;
   K.ms += performance.now() - t0;
-  e = { first: K.n * K.N - K.N, S, k: S / Math.max(s.x, s.z, 0.01), kx: S / Math.max(s.z > s.x * 1.2 ? s.z : s.x, 0.01) }; // kx: for a width as kc() takes it
+  e = { first: K.n * K.N - K.N, S, k: S / Math.max(s.x, s.z, 0.01), mn: Math.min(s.x, s.z) / Math.max(s.x, s.z, 0.01), kx: S / Math.max(s.z > s.x * 1.2 ? s.z : s.x, 0.01) }; // kx: for a width as kc() takes it
   K.e.set(key, e);
   return e;
 }
@@ -162,7 +162,10 @@ function impAdd(L, name, x, z, ry, fp, v, tint) {
     (window.ERRL = window.ERRL || []).push("impostor: " + er.message);
   }
   if (!e) return false;
-  L.push([x, z, e.k * fp, e.first, tint == null ? 0xffffff : tint]);
+  // the sheet stands nearer the camera by about half the house's depth (in the fraction of the number, metres / 64): a
+  // flat picture at the house's middle came out 6-10 % smaller than its front wall seen in perspective (24.12.2026)
+  const off = Math.min(63.9, 0.5 * fp * (0.5 + 0.5 * (e.mn || 1)));
+  L.push([x, z, e.k * fp, e.first + off / 64, tint == null ? 0xffffff : tint]);
   return true;
 }
 function impMesh(L, K = IMP) {

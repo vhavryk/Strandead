@@ -346,6 +346,7 @@ function genChunk(cx, cz, defer) {
             o.r = 0.42 * s;
             if (kmodels["nat-g0"]) kskin(nd);
             nd.m.scale.setScalar(s);
+            nd.m.rotation.y = 0; // (unturned, as its picture far away was photographed: 25k; a random turn showed another side)
             if (FLYING) nd.m.visible = false;
           }
         },

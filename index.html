@@ -3810,6 +3810,7 @@ function genChunk(cx, cz, defer) {
             o.r = 0.42 * s;
             if (kmodels["nat-g0"]) kskin(nd);
             nd.m.scale.setScalar(s);
+            nd.m.rotation.y = 0; // (unturned, as its picture far away was photographed: 25k; a random turn showed another side)
             if (FLYING) nd.m.visible = false;
           }
         },
@@ -21100,7 +21101,7 @@ function whereTxt() {
   try {
     h = location.host || location.protocol;
   } catch (e) {}
-  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build 2a434a";
+  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build 74a4f4";
 }
 function steerTxt() {
   const st = Math.min(1, Math.hypot(jx, jz));

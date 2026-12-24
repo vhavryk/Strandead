@@ -48,6 +48,24 @@ function shWarm() {
     fcInit(); // the cars seen from the plane
     for (const m of FCR.I.values()) m.visible = true;
     impAll(); // the pictures of the far houses and trees
+    // ... and one picture of each kind in the scene, so their programs are built too (impAll only draws the pictures:
+    // the trees and parks of the far view were compiled on the first frames of the game, 25x)
+    for (const K of [IMP, IMT, IMV, IMK])
+      if (K.mat) {
+        const m = impMesh([[0, 0, 1, 0, 0xffffff]], K);
+        if (m) g.add(m), tmp.push(m.geometry);
+      }
+    // the ground, the river, the clouds and the fireflies were also built only in the game
+    put(GMAT, vc);
+    if (typeof WATERM != "undefined" && WATERM) put(WATERM);
+    put(new THREE.MeshLambertMaterial({ flatShading: true, fog: false })); // (the clouds: 20-plane)
+    {
+      const pg = new THREE.BufferGeometry();
+      pg.setAttribute("position", new THREE.Float32BufferAttribute([0, 0, 0], 3));
+      const pm = new THREE.PointsMaterial({ size: 0.16, map: tx, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+      g.add(new THREE.Points(pg, pm));
+      tmp.push(pm, pg);
+    }
     // far mockups of a few kinds of places (what the plane shows from afar)
     const kinds = new Set();
     for (const p of POIS) {

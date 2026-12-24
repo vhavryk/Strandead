@@ -517,7 +517,7 @@ function decoCull() {
     pz = pl.position.z,
     lim = DRIVE ? 10000 : 4900,
     // in the car things appear at 155 m, where the fog (58-160 m) is almost solid: at 100-120 m they popped out of it
-    lp = DRIVE ? 24025 : farOk() ? 15625 : 4900; // (on foot with the far view: 120 m, the far pass draws them past the near view, 25x)
+    lp = DRIVE ? (farOk() ? 28900 : 24025) : farOk() ? 15625 : 4900; // (with the far view past its fade: 170 m in the car) // (on foot with the far view: 120 m, the far pass draws them past the near view, 25x)
   {
     const ff = scene.fog.far + 45,
       f2 = ff * ff,
@@ -567,7 +567,7 @@ function decoCull() {
   };
   for (const f of foes)
     cull(f, f.m, f.dead > 0 || (f.ship && !SHIPACT) || (f.gn && !f.gn.act), undefined, undefined, f.boss ? 250000 : DRIVE ? undefined : 9025); // on foot to 95 m: at 70 they popped out of half-thick fog
-  for (const s of SURV) if (s.m) cull(s, s.m, REC, undefined, undefined, DRIVE ? 24025 : farOk() ? 16900 : 9500, 1); // people fade out inside the fog, no pop-in
+  for (const s of SURV) if (s.m) cull(s, s.m, REC, undefined, undefined, DRIVE ? (farOk() ? 28900 : 24025) : farOk() ? 16900 : 9500, 1); // people fade out inside the fog, no pop-in
   for (const q of HN) if (q.m) cull(q, q.m, false, q.x, q.z);
   // in the car stones and crystals stay hidden until the sweep after the ship is done (only bosses left)
   const ndShow = true; // stones and crystals are shown from the car too
@@ -578,7 +578,7 @@ function decoCull() {
         n._far = 1;
         continue;
       }
-      cull(n, n.m, n.t > 0, n.x, n.z, n.type == "wood" ? (DRIVE || farOk() ? 25600 : 10000) : lp);
+      cull(n, n.m, n.t > 0, n.x, n.z, n.type == "wood" ? (DRIVE && farOk() ? 28900 : DRIVE || farOk() ? 25600 : 10000) : lp);
     }
   for (const p of POIS)
     if (p.g && p.g.parent)

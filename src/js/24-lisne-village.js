@@ -234,7 +234,7 @@ function storyUpd(dt) {
       p.fp = undefined;
     }
     if (p.g && p.id != "plane" && !/in$/.test(p.id)) {
-      const lim = FLYING ? (/^park/.test(p.id) ? 320 : 500) : p.wt ? 160 : farOk() ? 130 : 118, // (turbines are tall: from further; past the near reach with the far view)
+      const lim = FLYING ? (/^park/.test(p.id) ? 320 : 500) : p.wt ? (DRIVE && farOk() ? 175 : 160) : farOk() ? (DRIVE ? 175 : 130) : 118, // (turbines are tall: from further; past the near reach with the far view: 120 m on foot, 165 in the car)
         pr = p.fr || p.r;
       p._nr = p._nr ? d - pr < lim + 160 : d - pr < lim;
       p.g.visible = p._nr;

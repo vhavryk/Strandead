@@ -10,7 +10,9 @@ const HND = { M: {}, arm: [], mat: null, SKIN: 0x9e806a, GLOVE: 0x4c4037, CUFF: 
 // r: radius of the bar; s: size (width of the palm); z: how far along the palm the bar lies (0 wrist .. 1 knuckles);
 // y: the hand turned on the bar by so many degrees, the fingers more forward along it (a rifle lies across the palm);
 // tf: the thumb lies along the bar (1) or goes round it (0); f: the first finger's three angles (a trigger);
-// e: the elbow in the space of the camera (x right, y up, z back)
+// e: the elbow in the space of the camera (x right, y up, z back);
+// st: a straight wrist: the sleeve goes on in the line of the hand and turns from it to the elbow by at most so many degrees
+// (without it the sleeve always points to the elbow: right for the hands under a barrel, but the axe turns 110 degrees in a chop)
 const HNDS = {
   rifle: [{ h: -1, c: [-0.5, -0.25, 1.5], t: [0, 0, 1], n: [-0.7, 0.7, 0], y: 50, r: 0.2, s: 0.56, tf: 0.25, e: [0.1, -1.4, -0.7] }],
   shotgun: [
@@ -21,8 +23,8 @@ const HNDS = {
     { h: 1, c: [0.74, -1.25, 4.5], t: [0.15, 1, 0.1], n: [1, 0, 0.3], r: 0.34, s: 1.4, e: [0.42, -1.9, -1.5] },
     { h: -1, c: [0.78, -1.4, 4.65], t: [-0.15, 1, 0.1], n: [-1, 0, 0.3], r: 0.56, s: 1.4, e: [-0.42, -1.9, -1.5] },
   ],
-  // held as the harvester is (the user, 25.12.2026): the same turn, the same size on the screen and at the same place of it
-  axe: [{ h: 1, c: [-0.29, 0.29, -0.15], t: [0, 0, 1], n: [0.4, 0.9, 0], y: 30, r: 0.155, s: 0.5, e: [1.1, -1.0, 0.2] }],
+  // the fist from below with its back to the eye, the arm straight from the lower right corner (the user, 25.12.2026)
+  axe: [{ h: 1, c: [-0.29, 0.29, 0], t: [0, 0, 1], n: [-0.62, 0.78, 0], y: 24, r: 0.15, s: 0.51, st: 18, e: [1.0, -1.1, 0.1] }],
   magnet: [
     { h: 1, c: [0, -0.02, 0.5], t: [0, 0.85, 0.5], n: [1, 0, 0], r: 0.07, s: 0.27, e: [0.8, -0.9, 0.1] },
     { h: -1, c: [0, -0.05, 1.12], t: [0, 0, 1], n: [-0.6, 0.8, 0], y: 50, r: 0.1, s: 0.34, tf: 0.3, e: [0.0, -1.2, -0.3] },
@@ -91,7 +93,8 @@ function hndFinger(out, J, w, h, up, g) {
   put(at(J[3], 2, 0.6, 0.5), HND.SKIN);
   hndTube(out, R, col);
 }
-// one hand into out, in the space of the tool group; notes in q where its wrist is (w) and which way its back looks (b)
+// one hand into out, in the space of the tool group; notes in q where its wrist is (w), which way its back looks (b) and
+// where a forearm in line with the hand goes (k)
 function hndMake(out, q) {
   const X0 = new THREE.Vector3(1, 0, 0),
     r = q.r / q.s,
@@ -197,6 +200,7 @@ function hndMake(out, q) {
   }
   q.w = go(new THREE.Vector3(0, 0, -0.2));
   q.b = Y;
+  q.k = Z.clone().negate();
 }
 function hndMesh(o) {
   const n = o.P.length,
@@ -264,6 +268,12 @@ function hndSleeve(i, q, M, s, dy) {
   a.visible = true;
   w.copy(q.w).applyMatrix4(M);
   d.set(q.e[0], q.e[1] - (dy || 0), q.e[2]).sub(w).normalize();
+  if (q.st !== undefined) {
+    x.copy(q.k).transformDirection(M);
+    const b = Math.acos(Math.max(-1, Math.min(1, d.dot(x)))),
+      m = (q.st * Math.PI) / 180;
+    if (b > m) d.multiplyScalar(Math.sin(m)).addScaledVector(x, Math.sin(b - m)).normalize();
+  }
   y.copy(q.b).transformDirection(M);
   x.crossVectors(y, d).normalize();
   y.crossVectors(d, x);

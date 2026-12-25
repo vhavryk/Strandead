@@ -335,7 +335,7 @@ function dropFor(f) {
   if (KILLP.length > 40) KILLP.shift();
   const t = f.type || "crawler",
     p = f.m.position;
-  if (t == "brute" || t == "burster") crdDrop(p.x, p.y, p.z, 1 + Math.floor(Math.random() * 3)); // 1 to 3 crystals fall to the ground (25ze)
+  if (t == "brute" || t == "burster") crdDrop(p.x, p.z, 1 + Math.floor(Math.random() * 3)); // 1 to 3 crystals fall to the ground (25ze)
   if (t == "brute") {
     inv.gland++;
     say("+1 brute gland");

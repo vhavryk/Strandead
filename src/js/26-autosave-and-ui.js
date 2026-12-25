@@ -25,6 +25,7 @@ function saveGame(dead) {
       GBLK: { r: GBLK.r.slice(), pw: GBLK.pw, seen: GBLK.seen },
       RHQ,
       inv: { ...inv },
+      CRD: CRD.L.filter((n) => !(n.t > 0)).map((n) => [+n.x.toFixed(1), +n.z.toFixed(1)]), // crystals fallen from aliens (25ze)
       gear: { ...gear },
       GUN: { ...GUN },
       MED,
@@ -145,6 +146,7 @@ function applySave(s) {
     Object.assign(MEDTAKEN, s.MEDTAKEN);
     Object.assign(HTAKEN, s.HTAKEN);
     MAGTAKEN = s.MAGTAKEN;
+    for (const q of s.CRD || []) crdPut(q[0], q[1]);
     if (s.JOHN != null) JOHN.s = s.JOHN;
     else if (Q.s >= 10) JOHN.s = 2;
     if (s.GBLK) Object.assign(GBLK, s.GBLK);

@@ -23,8 +23,8 @@ const HNDS = {
     { h: 1, c: [0.74, -1.25, 4.5], t: [0.15, 1, 0.1], n: [1, 0, 0.3], r: 0.34, s: 1.4, e: [0.42, -1.9, -1.5] },
     { h: -1, c: [0.78, -1.4, 4.65], t: [-0.15, 1, 0.1], n: [-1, 0, 0.3], r: 0.56, s: 1.4, e: [-0.42, -1.9, -1.5] },
   ],
-  // chosen by the user from two pictures (25.12.2026): the fingers come round the handle from below, the arm is straight
-  axe: [{ h: 1, c: [-0.29, 0.29, -0.05], t: [0, 0, 1], n: [0.15, 0.98, 0], y: 28, r: 0.15, s: 0.42, st: 20, e: [1.1, -1.0, 0.2] }],
+  // the palm on the right, the fingers round the handle to the left, the thumb up along it (25zd turns the hand round the handle)
+  axe: [{ h: 1, c: [-0.29, 0.29, 1.35], t: [0, 0, 1], n: [0.92, -0.38, 0], y: 14, r: 0.12, s: 0.5, st: 50, e: [1.15, -1.25, 0] }],
   magnet: [
     { h: 1, c: [0, -0.02, 0.5], t: [0, 0.85, 0.5], n: [1, 0, 0], r: 0.07, s: 0.27, e: [0.8, -0.9, 0.1] },
     { h: -1, c: [0, -0.05, 1.12], t: [0, 0, 1], n: [-0.6, 0.8, 0], y: 50, r: 0.1, s: 0.34, tf: 0.3, e: [0.0, -1.2, -0.3] },
@@ -296,7 +296,7 @@ function hndUpd() {
     for (let i = 0; i < L.length; i++) {
       if (us && L[i].h < 0) continue;
       r = L[i];
-      hndSleeve(n++, r, tool.matrix, tool.scale.x, HM.dy);
+      hndSleeve(n++, r, cur == "axe" ? axeHand(m) : tool.matrix, tool.scale.x, HM.dy);
     }
     m.visible = !!r;
     if (us && r) m.geometry.setDrawRange(r.v0, r.v1 - r.v0);

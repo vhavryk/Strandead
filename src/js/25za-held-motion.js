@@ -73,7 +73,7 @@ function heldUpd(dt, moving, run) {
   HM.dy = 0;
   if (HM.t > 0) {
     const e = HM.t > HM.UP ? 1 - (HM.t - HM.UP) / HM.DOWN : HM.t / HM.UP; // 0 in place .. 1 under the edge of the screen
-    HM.dy = 0.85 * e * e;
+    HM.dy = (s == "axe" ? 2 : 0.85) * e * e; // (the axe stands upright: further to go)
     tool.position.y -= HM.dy;
     tool.quaternion.premultiply(HMQ.setFromAxisAngle(HMX, -0.6 * e * e));
     HM.t = Math.max(0, HM.t - dt);

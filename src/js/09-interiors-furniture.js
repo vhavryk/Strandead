@@ -162,33 +162,6 @@ function ammoDrop() {
   if (GUN.rifle && R() < 0.45) GUN.rammo += 5;
   if (GUN.shotgun && R() < 0.35) GUN.shells += 2;
 }
-function axeAnim(p) {
-  const R = -0.202,
-    cl = (v) => Math.max(0, Math.min(1, v)),
-    lp = (a, b, t) => a + (b - a) * t,
-    oc = (t) => 1 - Math.pow(1 - t, 3),
-    ic = (t) => t * t * t,
-    ss = (t) => t * t * (3 - 2 * t);
-  // keyframes (pose = [pitch, x, y, z, roll]); the axe is 1.5x bigger, so the lift is slightly lower
-  const REST = [R, 0.45, -0.4, -0.9, 0],
-    TOP = [R + 1.95, 0.64, -0.17, -0.8, 0.26],
-    HIT = [-0.55, 0.0, -0.12, -1.15, -0.1],
-    UP = [0.65, 0.12, 0.02, -1.0, 0.1];
-  const mix = (A, B, t) => A.map((v, k) => lp(v, B[k], t));
-  let q;
-  if (p < 0.22) q = mix(REST, TOP, oc(p / 0.22));
-  else if (p < 0.3) q = mix(TOP, [TOP[0] + 0.08, TOP[1] + 0.02, TOP[2] + 0.02, TOP[3], TOP[4]], ss((p - 0.22) / 0.08));
-  else if (p < 0.4) q = mix([TOP[0] + 0.08, TOP[1] + 0.02, TOP[2] + 0.02, TOP[3], TOP[4]], HIT, ic((p - 0.3) / 0.1));
-  else if (p < 0.5) q = mix(HIT, UP, oc((p - 0.4) / 0.1));
-  else q = mix(UP, REST, ss(cl((p - 0.5) / 0.5)));
-  // the chop turns around the blade's normal, so the swing lies in the plane of the blade (edge leads)
-  AXQ.setFromAxisAngle(AXN, q[0]);
-  tool.quaternion.copy(AXQ).multiply(AXY);
-  tool.position.set(q[1], q[2] - 0.15, q[3]);
-}
-const AXN = new THREE.Vector3(0.7071, -0.7071, 0),
-  AXQ = new THREE.Quaternion(),
-  AXY = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI);
 function crowdUpd() {
   const cx = cam.position.x,
     cz = cam.position.z,

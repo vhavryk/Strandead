@@ -461,7 +461,12 @@ function driveUpd(dt) {
       if (Math.hypot(lf - Math.max(-hl, Math.min(hl, lf)), lr - Math.max(-hw, Math.min(hw, lr))) < o.r) {
         LASTHIT = o;
         LASTT = T;
-        knockTree(o.n);
+        {
+          // it falls forward and to the side it stands on, out of the car's way (straight ahead its crown filled the view)
+          const fw = 0.6 * Math.sign(V.v),
+            sd = lr < 0 ? -1 : 1;
+          knockTree(o.n, fX * fw + fZ * sd, fZ * fw - fX * sd);
+        }
         V.v *= 0.85;
         carHurt(V, 0.02); // a tree: -2%
       }

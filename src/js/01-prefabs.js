@@ -2189,11 +2189,12 @@ function hit() {
     return;
   }
   swing = 1;
+  fistHit(); // (nothing in the hands: a punch, 25za)
   meleeDmg();
 }
 const FOEMIN = 2.1; // m, for an alien of the usual size (brutes in proportion)
 function meleeDmg() {
-  sfx("chop");
+  sfx(tool.visible ? "chop" : "punch");
   if (typeof blkHit == "function" && blkHit()) return;
   let best = null,
     bd = 4.6;
@@ -2222,11 +2223,16 @@ function meleeDmg() {
   if (best.n) {
     const n = best.n;
     n.hp--;
-    n.m.scale.setScalar((n.bs || 1) * (0.65 + (0.35 * n.hp) / n.max));
+    if (n.type != "wood") n.m.scale.setScalar((n.bs || 1) * (0.65 + (0.35 * n.hp) / n.max));
     nodeHitFx(n); // wobble and chips
     if (n.hp <= 0) {
       inv[n.type] += n.gain;
-      n.m.visible = false;
+      if (n.type == "wood") treeFell(n, n.x - pl.position.x, n.z - pl.position.z); // (25zc)
+      else {
+        n.m.visible = false;
+        stoneBits(n, 6, 3.4);
+        sfx("crack");
+      }
       nodeTaken(n);
       say("+" + n.gain + " " + n.type);
     }
@@ -2351,6 +2357,8 @@ function nodesUpd(dt) {
     if (n.t <= 0) {
       n.hp = n.max;
       n.m.scale.setScalar(n.bs || 1);
+      if (n.q0) n.m.quaternion.copy(n.q0); // (it leaned over from the blows, 25zc)
+      n.ln = 0;
       n.m.visible = !FLYING && !(DRIVE && n.type != "wood");
     }
   }
@@ -2498,15 +2506,6 @@ function loop(ts) {
   if (AXP && swing <= 0.6) {
     AXP = false;
     meleeDmg();
-  }
-  {
-    const p = 1 - swing;
-    if (TOOLX.axe.visible) axeAnim(p);
-    else {
-      tool.rotation.set(GUN.cur == "saw" ? 0 : -swing * 1.6, Math.PI, 0); // the saw does not jerk up and down
-      tool.position.set(0.45, -0.4, -0.5);
-    }
-    bobApply(dt, l > 0.1 && !DRIVE && !FLYING, EN > 0); // the held item sways while walking, breathes when standing
   }
   inv_t -= dt;
   if (bleed) {
@@ -3012,8 +3011,10 @@ function loop(ts) {
     UMWS = false;
   }
   pbUpd(dt); // the people's pieces into their batches (25u)
+  bitDraw(); // the sparks and chips (09)
   roomWarm(); // (25g)
   chunkWarm(); // (25g)
+  cabUpd(); // the cabin of the car: nothing of the world is drawn under its panel (25zb)
   if (farPass()) {
     // the far places are drawn already (25x): the near world goes over them without clearing the picture
     // (a colour background makes three clear the picture even then: it is taken away for this pass)
@@ -3027,26 +3028,10 @@ function loop(ts) {
     scene.background = bg;
     farEnd();
   } else ren.render(scene, cam);
+  if (CAB.on) ren.setScissorTest(false);
   if (ROOMW.l.length) roomWarmEnd();
   if (JT.on && JT.step) ren.getContext().readPixels(0, 0, 1, 1, 6408, 5121, JTPX); // jerk test: wait until the GPU is done
-  if (tool.visible && !INSIDE) {
-    ren.clearDepth();
-    WCAM.fov = cam.fov + 16; // held item ~25% smaller on screen
-    WCAM.aspect = cam.aspect;
-    {
-      // and a bit lower
-      const W = 1000,
-        Hh = Math.round(W / cam.aspect);
-      WCAM.setViewOffset(W, Hh, 0, -Math.round(Hh * 0.07), W, Hh);
-    }
-    hndUpd(); // the hands and the sleeves (25z)
-    WCAM.near = 0.02;
-    WCAM.far = 50;
-    WCAM.updateProjectionMatrix();
-    ren.autoClear = false;
-    ren.render(WSC, WCAM);
-    ren.autoClear = true;
-  }
+  heldDraw(dt, l > 0.1 && !DRIVE && !FLYING, EN > 0); // the thing in the hands (25za) or the cabin of the car (25zb)
   stickDraw(); // (25q)
   WS.r = performance.now() - _r;
   pageProbe();

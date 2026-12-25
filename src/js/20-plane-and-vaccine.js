@@ -482,7 +482,7 @@ var CEL = null;
 const FWC = [0xff3040, 0xffd24a, 0x4aa8ff, 0x6aff7a, 0xff7af0, 0xffffff, 0xff9a30];
 function celebrate() {
   if (CEL) return;
-  CEL = { t: 0, n: 0, sp: 0, fw: 0, ppl: [], pt: [] };
+  CEL = { t: 0, n: 0, sp: 0, fw: 0, ppl: [] };
   say("The monsters are gone! People are coming out of their houses");
 }
 function celebUpd(dt) {
@@ -578,32 +578,12 @@ function celebUpd(dt) {
       cx = px + Math.cos(a) * d,
       cz = pz + Math.sin(a) * d,
       cy = 24 + R() * 24,
-      col = FWC[(R() * FWC.length) | 0],
-      mt = FXM[col] || (FXM[col] = M(col, col));
+      col = FWC[(R() * FWC.length) | 0];
     for (let i = 0; i < 44; i++) {
       const u = R() * 6.283,
         v = Math.acos(2 * R() - 1),
-        s = 9 + R() * 6,
-        m = new THREE.Mesh(fxG, mt);
-      m.scale.setScalar(4);
-      m.position.set(cx, cy, cz);
-      scene.add(m);
-      CEL.pt.push({ m, vx: Math.sin(v) * Math.cos(u) * s, vy: Math.cos(v) * s, vz: Math.sin(v) * Math.sin(u) * s, t: 1.6 + R() * 0.5 });
-    }
-  }
-  for (let i = CEL.pt.length - 1; i >= 0; i--) {
-    const q = CEL.pt[i];
-    q.t -= dt;
-    q.vy -= 7 * dt;
-    q.vx *= 1 - 0.8 * dt;
-    q.vz *= 1 - 0.8 * dt;
-    q.m.position.x += q.vx * dt;
-    q.m.position.y += q.vy * dt;
-    q.m.position.z += q.vz * dt;
-    q.m.scale.setScalar(Math.max(0.01, Math.min(1, q.t / 0.6)) * 4);
-    if (q.t <= 0) {
-      scene.remove(q.m);
-      CEL.pt.splice(i, 1);
+        s = 9 + R() * 6;
+      bit(cx, cy, cz, Math.sin(v) * Math.cos(u) * s, Math.cos(v) * s, Math.sin(v) * Math.sin(u) * s, 1.6 + R() * 0.5, 4, col, 7, 0.8, 0.6); // (09)
     }
   }
 }
@@ -700,7 +680,7 @@ function rocketHit() {
   cd = 0.6;
   if (!(inv.rkt > 0)) return true;
   if (!heroOut()) return true;
-  swing = 1;
+  heldKick("rocket"); // (25za)
   inv.rkt--;
   const cp = Math.cos(pitch),
     dx = -Math.sin(yaw) * cp,
@@ -1027,6 +1007,7 @@ function flyFxInit() {
       g,
       new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthTest: false, depthWrite: false }),
     );
+    skyRain(FSKY.material); // grey in a shower (25d)
     FSKY.renderOrder = -1000;
     FSKY.frustumCulled = false;
     scene.add(FSKY);
@@ -1076,7 +1057,7 @@ function flyFxInit() {
 function flyFxShow(on) {
   FXON = on;
   for (const o of [FSH, FSKY, FWS]) if (o) o.visible = on;
-  if (FCL) for (const c of FCL) c.visible = on;
+  if (FCL) for (const c of FCL) c.visible = on; // (on foot and in the car: cloudsGround)
   ftShow(on);
   pkShow(on);
   if (!on) fcHide();
@@ -1112,47 +1093,87 @@ function flyFxOff() {
     cam.updateProjectionMatrix();
   }
 }
-// clouds on foot and in the car: they keep a real place in the world (userData.wp), but the camera only sees ~105 m,
-// so each one is drawn pulled towards the camera and shrunk by the same factor (looks exactly the same), behind
-// everything (drawn right after the sky, no depth test), without fog
-const CLV = new THREE.Vector3();
-let CLG = 0;
+// clouds on foot and in the car: all of them one mesh (25.12.2026: 12-20 draw calls before, each pulled towards the camera every
+// frame, because it sees only 120-165 m). Now they stand at their real places, and what lies past the camera's reach is put
+// at its very end (the depth, not the place): drawn right after the sky, no depth test, no fog, it looks the same
+let CLG = -1;
+const CLM = { m: null, P: [], at: [], w: [] }; // the mesh; for each cloud its corners round its own middle, where they are in the mesh, its place
+function cloudMerge() {
+  const N = [];
+  let n = 0;
+  const v = new THREE.Vector3();
+  for (const c of FCL) {
+    const p = c.geometry.attributes.position,
+      q = c.geometry.attributes.normal,
+      P = new Float32Array(p.count * 3);
+    c.updateMatrix();
+    for (let i = 0; i < p.count; i++) {
+      v.fromBufferAttribute(p, i).applyQuaternion(c.quaternion).toArray(P, i * 3);
+      v.fromBufferAttribute(q, i).applyQuaternion(c.quaternion);
+      N.push(v.x, v.y, v.z);
+    }
+    CLM.P.push(P);
+    CLM.at.push(n);
+    CLM.w.push(new THREE.Vector3(1e9, 0, 0));
+    n += P.length;
+  }
+  const g = new THREE.BufferGeometry(),
+    m = new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x8a96a8, fog: false, depthTest: false, depthWrite: false });
+  g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(n), 3));
+  g.setAttribute("normal", new THREE.Float32BufferAttribute(N, 3));
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader.replace("#include <project_vertex>", "#include <project_vertex>\ngl_Position.z=min(gl_Position.z,gl_Position.w*.99999);");
+  };
+  CLM.m = new THREE.Mesh(g, m);
+  CLM.m.frustumCulled = false;
+  CLM.m.matrixAutoUpdate = false;
+  CLM.m.renderOrder = -999;
+  CLM.m.visible = false;
+  scene.add(CLM.m);
+}
 function cloudMode(g) {
   if (CLG === g || !FCL) return;
   CLG = g;
-  const mt = FCL[0].material;
-  mt.fog = !g;
-  mt.depthTest = !g;
-  mt.depthWrite = !g;
-  mt.needsUpdate = true;
-  for (const c of FCL) {
-    c.renderOrder = g ? -999 : 0;
-    c.visible = true;
-    c.scale.setScalar(1);
-  }
+  for (const c of FCL) c.visible = !g;
+  if (CLM.m) CLM.m.visible = !!g;
 }
 function cloudsGround() {
   if (!FCL) return;
+  if (!CLM.m) cloudMerge();
   const px = pl.position.x,
     pz = pl.position.z,
     first = CLG !== 1;
   cloudMode(1);
-  // in a room they were drawn behind its ceiling: ~20 draw calls and new buffers at each turn of the camera
-  for (const c of FCL) c.visible = !INSIDE;
+  CLM.m.visible = !INSIDE; // (in a room they were drawn behind its ceiling)
   if (INSIDE && !first) return;
-  for (const c of FCL) {
-    const w = c.userData.wp || (c.userData.wp = new THREE.Vector3(1e9, 0, 0)),
+  const a = CLM.m.geometry.attributes.position;
+  for (let i = 0; i < CLM.P.length; i++) {
+    const w = CLM.w[i],
       dx = w.x - px,
       dz = w.z - pz;
-    if (first || dx * dx + dz * dz > 2000 * 2000) {
-      const a = Math.random() * 6.283,
-        d = first ? 250 + Math.random() * 1650 : 1400 + Math.random() * 500;
-      w.set(px + Math.cos(a) * d, c.userData.y, pz + Math.sin(a) * d);
+    if (!first && dx * dx + dz * dz < 2000 * 2000) continue;
+    const an = Math.random() * 6.283,
+      d = first ? 250 + Math.random() * 1650 : 1400 + Math.random() * 500,
+      P = CLM.P[i],
+      o = CLM.at[i];
+    w.set(px + Math.cos(an) * d, FCL[i].userData.y, pz + Math.sin(an) * d);
+    for (let k = 0; k < P.length; k += 3) {
+      a.array[o + k] = P[k] + w.x;
+      a.array[o + k + 1] = P[k + 1] + w.y;
+      a.array[o + k + 2] = P[k + 2] + w.z;
     }
-    CLV.copy(w).sub(cam.position);
-    const s = Math.min(1, (cam.far * 0.8) / Math.max(1, CLV.length()));
-    c.position.copy(cam.position).addScaledVector(CLV, s);
-    c.scale.setScalar(s);
+    if (!first) {
+      // one cloud at a time goes to the graphics chip, the next far one in the next frame
+      a.updateRange.offset = o;
+      a.updateRange.count = P.length;
+      a.needsUpdate = true;
+      return;
+    }
+  }
+  if (first) {
+    a.updateRange.offset = 0;
+    a.updateRange.count = -1;
+    a.needsUpdate = true;
   }
 }
 function flyFx() {

@@ -2603,11 +2603,12 @@ function hit() {
     return;
   }
   swing = 1;
+  fistHit(); // (nothing in the hands: a punch, 25za)
   meleeDmg();
 }
 const FOEMIN = 2.1; // m, for an alien of the usual size (brutes in proportion)
 function meleeDmg() {
-  sfx("chop");
+  sfx(tool.visible ? "chop" : "punch");
   if (typeof blkHit == "function" && blkHit()) return;
   let best = null,
     bd = 4.6;
@@ -2636,11 +2637,16 @@ function meleeDmg() {
   if (best.n) {
     const n = best.n;
     n.hp--;
-    n.m.scale.setScalar((n.bs || 1) * (0.65 + (0.35 * n.hp) / n.max));
+    if (n.type != "wood") n.m.scale.setScalar((n.bs || 1) * (0.65 + (0.35 * n.hp) / n.max));
     nodeHitFx(n); // wobble and chips
     if (n.hp <= 0) {
       inv[n.type] += n.gain;
-      n.m.visible = false;
+      if (n.type == "wood") treeFell(n, n.x - pl.position.x, n.z - pl.position.z); // (25zc)
+      else {
+        n.m.visible = false;
+        stoneBits(n, 6, 3.4);
+        sfx("crack");
+      }
       nodeTaken(n);
       say("+" + n.gain + " " + n.type);
     }
@@ -2765,6 +2771,8 @@ function nodesUpd(dt) {
     if (n.t <= 0) {
       n.hp = n.max;
       n.m.scale.setScalar(n.bs || 1);
+      if (n.q0) n.m.quaternion.copy(n.q0); // (it leaned over from the blows, 25zc)
+      n.ln = 0;
       n.m.visible = !FLYING && !(DRIVE && n.type != "wood");
     }
   }
@@ -2912,15 +2920,6 @@ function loop(ts) {
   if (AXP && swing <= 0.6) {
     AXP = false;
     meleeDmg();
-  }
-  {
-    const p = 1 - swing;
-    if (TOOLX.axe.visible) axeAnim(p);
-    else {
-      tool.rotation.set(GUN.cur == "saw" ? 0 : -swing * 1.6, Math.PI, 0); // the saw does not jerk up and down
-      tool.position.set(0.45, -0.4, -0.5);
-    }
-    bobApply(dt, l > 0.1 && !DRIVE && !FLYING, EN > 0); // the held item sways while walking, breathes when standing
   }
   inv_t -= dt;
   if (bleed) {
@@ -3426,8 +3425,10 @@ function loop(ts) {
     UMWS = false;
   }
   pbUpd(dt); // the people's pieces into their batches (25u)
+  bitDraw(); // the sparks and chips (09)
   roomWarm(); // (25g)
   chunkWarm(); // (25g)
+  cabUpd(); // the cabin of the car: nothing of the world is drawn under its panel (25zb)
   if (farPass()) {
     // the far places are drawn already (25x): the near world goes over them without clearing the picture
     // (a colour background makes three clear the picture even then: it is taken away for this pass)
@@ -3441,26 +3442,10 @@ function loop(ts) {
     scene.background = bg;
     farEnd();
   } else ren.render(scene, cam);
+  if (CAB.on) ren.setScissorTest(false);
   if (ROOMW.l.length) roomWarmEnd();
   if (JT.on && JT.step) ren.getContext().readPixels(0, 0, 1, 1, 6408, 5121, JTPX); // jerk test: wait until the GPU is done
-  if (tool.visible && !INSIDE) {
-    ren.clearDepth();
-    WCAM.fov = cam.fov + 16; // held item ~25% smaller on screen
-    WCAM.aspect = cam.aspect;
-    {
-      // and a bit lower
-      const W = 1000,
-        Hh = Math.round(W / cam.aspect);
-      WCAM.setViewOffset(W, Hh, 0, -Math.round(Hh * 0.07), W, Hh);
-    }
-    hndUpd(); // the hands and the sleeves (25z)
-    WCAM.near = 0.02;
-    WCAM.far = 50;
-    WCAM.updateProjectionMatrix();
-    ren.autoClear = false;
-    ren.render(WSC, WCAM);
-    ren.autoClear = true;
-  }
+  heldDraw(dt, l > 0.1 && !DRIVE && !FLYING, EN > 0); // the thing in the hands (25za) or the cabin of the car (25zb)
   stickDraw(); // (25q)
   WS.r = performance.now() - _r;
   pageProbe();
@@ -6772,10 +6757,10 @@ function die() {
     MENUON = true;
   }, 900);
 }
-const FALL = [];
-function knockTree(n) {
+// a tree hit by a car goes over the way the car drives (25zc)
+function knockTree(n, dx, dz) {
   nodeTaken(n);
-  FALL.push({ n, t: 0 });
+  treeFell(n, dx, dz, true);
 }
 var BHT = 0,
   BHS = "";
@@ -6839,16 +6824,8 @@ function combatUpd(dt) {
   colUpd(dt);
   magnetUpd(dt);
   mineUpd(dt);
-  for (let i = FALL.length - 1; i >= 0; i--) {
-    const fl = FALL[i];
-    fl.t += dt;
-    fl.n.m.rotation.z = Math.min(1.4, fl.t * 3);
-    if (fl.t > 0.8) {
-      fl.n.m.visible = false;
-      fl.n.m.rotation.z = 0;
-      FALL.splice(i, 1);
-    }
-  }
+  fellUpd(dt); // (25zc)
+  stoneUpd(dt);
   if (DRIVE) {
     driveUpd(dt);
     streamMore();
@@ -7504,7 +7481,12 @@ function driveUpd(dt) {
       if (Math.hypot(lf - Math.max(-hl, Math.min(hl, lf)), lr - Math.max(-hw, Math.min(hw, lr))) < o.r) {
         LASTHIT = o;
         LASTT = T;
-        knockTree(o.n);
+        {
+          // it falls forward and to the side it stands on, out of the car's way (straight ahead its crown filled the view)
+          const fw = 0.6 * Math.sign(V.v),
+            sd = lr < 0 ? -1 : 1;
+          knockTree(o.n, fX * fw + fZ * sd, fZ * fw - fX * sd);
+        }
         V.v *= 0.85;
         carHurt(V, 0.02); // a tree: -2%
       }
@@ -8489,60 +8471,142 @@ document.body.appendChild(hdb);
   }
   document.body.appendChild(bt);
 }
-const FX = [],
-  TRC = [],
-  fxG = new THREE.BoxGeometry(0.1, 0.1, 0.1),
-  FXM = {};
-function sprayPuff(x, y, z) {
-  const mt = FXM.spw || (FXM.spw = M(0xffffff, 0xffffff));
-  for (let i = 0; i < 3; i++) {
-    const m = new THREE.Mesh(fxG, mt);
-    m.position.set(x, y, z);
-    scene.add(m);
-    FX.push({
-      m,
-      vx: (Math.random() - 0.5) * 10,
-      vy: Math.random() * 2,
-      vz: (Math.random() - 0.5) * 10,
-      t: 0.4,
-      k: 10,
-    });
+// ---- sparks, chips, spray and fireworks: small cubes that fly and fall, all of them one instanced mesh ----
+// (25.12.2026: each was a mesh of its own, 100-180 draw calls in a fight, an explosion or fireworks, and new objects each time)
+const TRC = [],
+  BIT = { MAX: 900, F: 12, n: 0, m: null, D: null, c: new THREE.Color(), cd: false };
+function bitInit() {
+  if (BIT.m) return;
+  const g = new THREE.BoxGeometry(0.1, 0.1, 0.1),
+    // what the daylight made of a glowing cube before: right, left, top, bottom, front, back
+    L = [[2.06, 1.93, 1.99], [1.67, 1.59, 1.72], [2.6, 2.47, 2.37], [1.4, 1.28, 1.51], [1.93, 1.82, 1.9], [1.67, 1.59, 1.72]],
+    C = [];
+  for (const l of L) for (let i = 0; i < 4; i++) C.push(...l);
+  g.setAttribute("color", new THREE.Float32BufferAttribute(C, 3));
+  const m = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial({ vertexColors: true }), BIT.MAX);
+  m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(BIT.MAX * 3), 3);
+  m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  m.instanceColor.setUsage(THREE.DynamicDrawUsage);
+  m.instanceMatrix.array.fill(0);
+  for (let i = 0; i < BIT.MAX; i++) m.instanceMatrix.array[i * 16 + 15] = 1;
+  m.frustumCulled = false;
+  m.matrixAutoUpdate = false;
+  m.count = 0;
+  m.visible = false;
+  scene.add(m);
+  BIT.D = new Float32Array(BIT.MAX * BIT.F);
+  BIT.m = m;
+}
+// one cube at x, y, z: its speed, how long it lives, its size (1 = 10 cm), colour, gravity, drag, how it shrinks at the end (seconds)
+function bit(x, y, z, vx, vy, vz, t, k, c, g, dr, tf) {
+  if (!BIT.m) bitInit();
+  if (BIT.n >= BIT.MAX) return;
+  const i = BIT.n++,
+    o = i * BIT.F,
+    D = BIT.D;
+  D[o] = x;
+  D[o + 1] = y;
+  D[o + 2] = z;
+  D[o + 3] = vx;
+  D[o + 4] = vy;
+  D[o + 5] = vz;
+  D[o + 6] = t;
+  D[o + 7] = k;
+  D[o + 8] = g;
+  D[o + 9] = dr;
+  D[o + 10] = tf;
+  D[o + 11] = y < -100 ? UG + 0.05 : 0.05; // the floor under it (the halls are 500 m below)
+  BIT.c.setHex(c).toArray(BIT.m.instanceColor.array, i * 3);
+  BIT.cd = true;
+  bitPut(i, tf ? k : 1);
+}
+function bitPut(i, s) {
+  const A = BIT.m.instanceMatrix.array,
+    a = i * 16,
+    D = BIT.D,
+    o = i * BIT.F;
+  A[a] = A[a + 5] = A[a + 10] = s;
+  A[a + 12] = D[o];
+  A[a + 13] = D[o + 1];
+  A[a + 14] = D[o + 2];
+}
+function bitUpd(dt) {
+  const m = BIT.m;
+  if (!m || (!BIT.n && !m.visible)) return;
+  const D = BIT.D,
+    F = BIT.F,
+    C = m.instanceColor.array;
+  for (let i = 0; i < BIT.n; i++) {
+    let o = i * F;
+    D[o + 6] -= dt;
+    if (D[o + 6] <= 0) {
+      // gone: the last one takes its place
+      const l = --BIT.n;
+      if (l == i) break;
+      D.copyWithin(o, l * F, l * F + F);
+      C.copyWithin(i * 3, l * 3, l * 3 + 3);
+      BIT.cd = true;
+      i--;
+      continue;
+    }
+    const dr = 1 - D[o + 9] * dt;
+    D[o + 4] -= D[o + 8] * dt;
+    D[o + 3] *= dr;
+    D[o + 5] *= dr;
+    D[o] += D[o + 3] * dt;
+    D[o + 1] += D[o + 4] * dt;
+    D[o + 2] += D[o + 5] * dt;
+    if (D[o + 1] < D[o + 11]) D[o + 1] = D[o + 11];
+    bitPut(i, (D[o + 10] ? Math.min(1, D[o + 6] / D[o + 10]) : D[o + 6] / 0.4 + 0.2) * D[o + 7]);
   }
+}
+// right before the picture is drawn (01): only the cubes there are go to the graphics chip
+function bitDraw() {
+  const m = BIT.m;
+  if (!m) return;
+  const n = BIT.n;
+  m.count = n;
+  m.visible = n > 0;
+  if (!n) return;
+  m.instanceMatrix.updateRange.count = n * 16;
+  m.instanceMatrix.needsUpdate = true;
+  if (BIT.cd) {
+    BIT.cd = false;
+    m.instanceColor.updateRange.count = n * 3;
+    m.instanceColor.needsUpdate = true;
+  }
+}
+function sprayPuff(x, y, z) {
+  for (let i = 0; i < 3; i++) bit(x, y, z, (Math.random() - 0.5) * 10, Math.random() * 2, (Math.random() - 0.5) * 10, 0.4, 10, 0xffffff, 14, 0, 0);
 }
 function sparks(x, y, z, c, n) {
-  const mt = FXM[c] || (FXM[c] = M(c, c));
-  for (let i = 0; i < n; i++) {
-    const m = new THREE.Mesh(fxG, mt);
-    m.position.set(x, y, z);
-    scene.add(m);
-    FX.push({
-      m,
-      vx: (Math.random() - 0.5) * 5,
-      vy: Math.random() * 4 + 1,
-      vz: (Math.random() - 0.5) * 5,
-      t: 0.4,
-    });
-  }
+  for (let i = 0; i < n; i++) bit(x, y, z, (Math.random() - 0.5) * 5, Math.random() * 4 + 1, (Math.random() - 0.5) * 5, 0.4, 1, c, 14, 0, 0);
 }
 const HFW = new THREE.Color(1, 1, 1);
+// a hit alien is white for 0.06 s, at most every 0.33 s (it was 0.18 s: under the rifle, a shot every 0.11 s, it stayed white all the
+// time and neither its colour nor its face was seen; at each shot it would flicker 9 times a second. The user, 25.12.2026)
+const HITW = { T: 0.06, GAP: 0.33 };
 function hitFx(f, kill) {
-  f.m.traverse((o) => {
-    if (o.isMesh && o.material && !Array.isArray(o.material)) {
-      if (!o.userData.fm) {
-        o.material = o.material.clone();
-        o.userData.fm = 1;
-        o.userData.e0 = o.material.emissive ? o.material.emissive.getHex() : 0;
+  if (kill || !(Math.abs(T - f._fw) < HITW.GAP)) {
+    f._fw = T;
+    f.fl = HITW.T;
+    f.m.traverse((o) => {
+      if (o.isMesh && o.material && !Array.isArray(o.material)) {
+        if (!o.userData.fm) {
+          o.material = o.material.clone();
+          o.userData.fm = 1;
+          o.userData.e0 = o.material.emissive ? o.material.emissive.getHex() : 0;
+        }
+        if (o.material.emissive) {
+          // bright hit flash: the enemy colour pushed toward white, over-driven (was a dim 45% tint)
+          o.material.emissive
+            .setHex(EBC[f.type] || 0xffa040)
+            .lerp(HFW, 0.25)
+            .multiplyScalar(kill ? 1.4 : 1.0);
+        }
       }
-      if (o.material.emissive) {
-        // bright hit flash: the enemy colour pushed toward white, over-driven (was a dim 45% tint)
-        o.material.emissive
-          .setHex(EBC[f.type] || 0xffa040)
-          .lerp(HFW, 0.25)
-          .multiplyScalar(kill ? 1.4 : 1.0);
-      }
-    }
-  });
-  f.fl = 0.18;
+    });
+  }
   f.ouch = FACE.OUCH; // the face in pain for a moment (25v)
   sparks(f.m.position.x, 1.1 * (f.m.scale.x || 1), f.m.position.z, EBC[f.type] || 0xffa040, kill ? 20 : 10);
   juiceHit(f, kill); // damage number, and a small camera kick + buzz on a kill
@@ -8563,20 +8627,7 @@ function fxUpd(dt) {
     r.m.scale.z = MZ.distanceTo(r.T2);
     r.m.lookAt(r.T2);
   }
-  for (let i = FX.length - 1; i >= 0; i--) {
-    const p = FX[i];
-    p.t -= dt;
-    if (p.t <= 0) {
-      scene.remove(p.m);
-      FX.splice(i, 1);
-      continue;
-    }
-    p.vy -= 14 * dt;
-    p.m.position.x += p.vx * dt;
-    p.m.position.y = Math.max(0.05, p.m.position.y + p.vy * dt);
-    p.m.position.z += p.vz * dt;
-    p.m.scale.setScalar((p.t / 0.4 + 0.2) * (p.k || 1));
-  }
+  bitUpd(dt);
   for (const f of foes)
     if (f.fl > 0) {
       f.fl -= dt;
@@ -12279,6 +12330,7 @@ function useMed() {
   if (bleed) {
     bleed = false;
     MED--;
+    useShow("medkit"); // in the left hand, with its sound (25za)
     if (MED < 1 && autoMake("medkit")) say("Bleeding stopped. A new medkit was crafted");
     else say("Bleeding stopped");
   } else if (hp >= MAXHP) {
@@ -12287,6 +12339,7 @@ function useMed() {
   } else {
     hp = Math.min(MAXHP, hp + MAXHP * 0.2);
     MED--;
+    useShow("medkit");
     if (MED < 1 && autoMake("medkit")) say("+20% health. A new medkit was crafted");
     else say("+20% health");
   }
@@ -13223,7 +13276,6 @@ function sawCut() {
   }
 }
 function sawUpd(dt) {
-  sawFell(dt);
   // the chainsaw on the workbench: visible once Tess is vaccinated, until you take it
   const o = SAWO || null;
   if (VAC.tess && !gear.saw) {
@@ -13260,7 +13312,7 @@ function sawUpd(dt) {
   SAWS -= dt;
   if (SAWS > 0) return;
   SAWS = 0.1;
-  // trees within 3 m (a tree's collision keeps you about 1.2 m from its centre): cut down - it shrinks away over 0.7 s
+  // trees within 3 m (a tree's collision keeps you about 1.2 m from its centre): cut down
   for (const n of nodes) {
     if (n.type != "wood" || n.t > 0 || n.hp <= 0 || !n.m.visible) continue;
     const dx = n.x - px,
@@ -13268,29 +13320,11 @@ function sawUpd(dt) {
     if (dx * dx + dz * dz > 9) continue;
     n.hp = 0;
     inv.wood += n.gain;
-    SAWF.push({ n, t: 0, s: n.m.scale.clone(), y: n.m.position.y });
+    treeFell(n, dx, dz); // it falls away from the hero (25zc)
+    nodeTaken(n);
     sparks(n.x, 1.2, n.z, 0xc8a060, 10);
     say("+" + n.gain + " wood");
     ui();
-  }
-}
-// trees being cut: they shrink and sink, then are gone (and come back later like any harvested tree)
-const SAWF = [];
-function sawFell(dt) {
-  for (let i = SAWF.length - 1; i >= 0; i--) {
-    const f = SAWF[i];
-    f.t += dt;
-    const k = Math.min(1, f.t / 0.7),
-      e = 1 - k * k;
-    f.n.m.scale.set(f.s.x * Math.max(0.05, e), f.s.y * Math.max(0.05, e), f.s.z * Math.max(0.05, e));
-    f.n.m.position.y = f.y - k * 0.4;
-    if (k >= 1) {
-      f.n.m.visible = false;
-      f.n.m.scale.copy(f.s);
-      f.n.m.position.y = f.y;
-      nodeTaken(f.n);
-      SAWF.splice(i, 1);
-    }
   }
 }
 // ---- the invisibility cloak: turning above the floor next to Tess (once she is vaccinated).
@@ -15846,7 +15880,7 @@ var CEL = null;
 const FWC = [0xff3040, 0xffd24a, 0x4aa8ff, 0x6aff7a, 0xff7af0, 0xffffff, 0xff9a30];
 function celebrate() {
   if (CEL) return;
-  CEL = { t: 0, n: 0, sp: 0, fw: 0, ppl: [], pt: [] };
+  CEL = { t: 0, n: 0, sp: 0, fw: 0, ppl: [] };
   say("The monsters are gone! People are coming out of their houses");
 }
 function celebUpd(dt) {
@@ -15942,32 +15976,12 @@ function celebUpd(dt) {
       cx = px + Math.cos(a) * d,
       cz = pz + Math.sin(a) * d,
       cy = 24 + R() * 24,
-      col = FWC[(R() * FWC.length) | 0],
-      mt = FXM[col] || (FXM[col] = M(col, col));
+      col = FWC[(R() * FWC.length) | 0];
     for (let i = 0; i < 44; i++) {
       const u = R() * 6.283,
         v = Math.acos(2 * R() - 1),
-        s = 9 + R() * 6,
-        m = new THREE.Mesh(fxG, mt);
-      m.scale.setScalar(4);
-      m.position.set(cx, cy, cz);
-      scene.add(m);
-      CEL.pt.push({ m, vx: Math.sin(v) * Math.cos(u) * s, vy: Math.cos(v) * s, vz: Math.sin(v) * Math.sin(u) * s, t: 1.6 + R() * 0.5 });
-    }
-  }
-  for (let i = CEL.pt.length - 1; i >= 0; i--) {
-    const q = CEL.pt[i];
-    q.t -= dt;
-    q.vy -= 7 * dt;
-    q.vx *= 1 - 0.8 * dt;
-    q.vz *= 1 - 0.8 * dt;
-    q.m.position.x += q.vx * dt;
-    q.m.position.y += q.vy * dt;
-    q.m.position.z += q.vz * dt;
-    q.m.scale.setScalar(Math.max(0.01, Math.min(1, q.t / 0.6)) * 4);
-    if (q.t <= 0) {
-      scene.remove(q.m);
-      CEL.pt.splice(i, 1);
+        s = 9 + R() * 6;
+      bit(cx, cy, cz, Math.sin(v) * Math.cos(u) * s, Math.cos(v) * s, Math.sin(v) * Math.sin(u) * s, 1.6 + R() * 0.5, 4, col, 7, 0.8, 0.6); // (09)
     }
   }
 }
@@ -16064,7 +16078,7 @@ function rocketHit() {
   cd = 0.6;
   if (!(inv.rkt > 0)) return true;
   if (!heroOut()) return true;
-  swing = 1;
+  heldKick("rocket"); // (25za)
   inv.rkt--;
   const cp = Math.cos(pitch),
     dx = -Math.sin(yaw) * cp,
@@ -16391,6 +16405,7 @@ function flyFxInit() {
       g,
       new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthTest: false, depthWrite: false }),
     );
+    skyRain(FSKY.material); // grey in a shower (25d)
     FSKY.renderOrder = -1000;
     FSKY.frustumCulled = false;
     scene.add(FSKY);
@@ -16440,7 +16455,7 @@ function flyFxInit() {
 function flyFxShow(on) {
   FXON = on;
   for (const o of [FSH, FSKY, FWS]) if (o) o.visible = on;
-  if (FCL) for (const c of FCL) c.visible = on;
+  if (FCL) for (const c of FCL) c.visible = on; // (on foot and in the car: cloudsGround)
   ftShow(on);
   pkShow(on);
   if (!on) fcHide();
@@ -16476,47 +16491,87 @@ function flyFxOff() {
     cam.updateProjectionMatrix();
   }
 }
-// clouds on foot and in the car: they keep a real place in the world (userData.wp), but the camera only sees ~105 m,
-// so each one is drawn pulled towards the camera and shrunk by the same factor (looks exactly the same), behind
-// everything (drawn right after the sky, no depth test), without fog
-const CLV = new THREE.Vector3();
-let CLG = 0;
+// clouds on foot and in the car: all of them one mesh (25.12.2026: 12-20 draw calls before, each pulled towards the camera every
+// frame, because it sees only 120-165 m). Now they stand at their real places, and what lies past the camera's reach is put
+// at its very end (the depth, not the place): drawn right after the sky, no depth test, no fog, it looks the same
+let CLG = -1;
+const CLM = { m: null, P: [], at: [], w: [] }; // the mesh; for each cloud its corners round its own middle, where they are in the mesh, its place
+function cloudMerge() {
+  const N = [];
+  let n = 0;
+  const v = new THREE.Vector3();
+  for (const c of FCL) {
+    const p = c.geometry.attributes.position,
+      q = c.geometry.attributes.normal,
+      P = new Float32Array(p.count * 3);
+    c.updateMatrix();
+    for (let i = 0; i < p.count; i++) {
+      v.fromBufferAttribute(p, i).applyQuaternion(c.quaternion).toArray(P, i * 3);
+      v.fromBufferAttribute(q, i).applyQuaternion(c.quaternion);
+      N.push(v.x, v.y, v.z);
+    }
+    CLM.P.push(P);
+    CLM.at.push(n);
+    CLM.w.push(new THREE.Vector3(1e9, 0, 0));
+    n += P.length;
+  }
+  const g = new THREE.BufferGeometry(),
+    m = new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x8a96a8, fog: false, depthTest: false, depthWrite: false });
+  g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(n), 3));
+  g.setAttribute("normal", new THREE.Float32BufferAttribute(N, 3));
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader.replace("#include <project_vertex>", "#include <project_vertex>\ngl_Position.z=min(gl_Position.z,gl_Position.w*.99999);");
+  };
+  CLM.m = new THREE.Mesh(g, m);
+  CLM.m.frustumCulled = false;
+  CLM.m.matrixAutoUpdate = false;
+  CLM.m.renderOrder = -999;
+  CLM.m.visible = false;
+  scene.add(CLM.m);
+}
 function cloudMode(g) {
   if (CLG === g || !FCL) return;
   CLG = g;
-  const mt = FCL[0].material;
-  mt.fog = !g;
-  mt.depthTest = !g;
-  mt.depthWrite = !g;
-  mt.needsUpdate = true;
-  for (const c of FCL) {
-    c.renderOrder = g ? -999 : 0;
-    c.visible = true;
-    c.scale.setScalar(1);
-  }
+  for (const c of FCL) c.visible = !g;
+  if (CLM.m) CLM.m.visible = !!g;
 }
 function cloudsGround() {
   if (!FCL) return;
+  if (!CLM.m) cloudMerge();
   const px = pl.position.x,
     pz = pl.position.z,
     first = CLG !== 1;
   cloudMode(1);
-  // in a room they were drawn behind its ceiling: ~20 draw calls and new buffers at each turn of the camera
-  for (const c of FCL) c.visible = !INSIDE;
+  CLM.m.visible = !INSIDE; // (in a room they were drawn behind its ceiling)
   if (INSIDE && !first) return;
-  for (const c of FCL) {
-    const w = c.userData.wp || (c.userData.wp = new THREE.Vector3(1e9, 0, 0)),
+  const a = CLM.m.geometry.attributes.position;
+  for (let i = 0; i < CLM.P.length; i++) {
+    const w = CLM.w[i],
       dx = w.x - px,
       dz = w.z - pz;
-    if (first || dx * dx + dz * dz > 2000 * 2000) {
-      const a = Math.random() * 6.283,
-        d = first ? 250 + Math.random() * 1650 : 1400 + Math.random() * 500;
-      w.set(px + Math.cos(a) * d, c.userData.y, pz + Math.sin(a) * d);
+    if (!first && dx * dx + dz * dz < 2000 * 2000) continue;
+    const an = Math.random() * 6.283,
+      d = first ? 250 + Math.random() * 1650 : 1400 + Math.random() * 500,
+      P = CLM.P[i],
+      o = CLM.at[i];
+    w.set(px + Math.cos(an) * d, FCL[i].userData.y, pz + Math.sin(an) * d);
+    for (let k = 0; k < P.length; k += 3) {
+      a.array[o + k] = P[k] + w.x;
+      a.array[o + k + 1] = P[k + 1] + w.y;
+      a.array[o + k + 2] = P[k + 2] + w.z;
     }
-    CLV.copy(w).sub(cam.position);
-    const s = Math.min(1, (cam.far * 0.8) / Math.max(1, CLV.length()));
-    c.position.copy(cam.position).addScaledVector(CLV, s);
-    c.scale.setScalar(s);
+    if (!first) {
+      // one cloud at a time goes to the graphics chip, the next far one in the next frame
+      a.updateRange.offset = o;
+      a.updateRange.count = P.length;
+      a.needsUpdate = true;
+      return;
+    }
+  }
+  if (first) {
+    a.updateRange.offset = 0;
+    a.updateRange.count = -1;
+    a.needsUpdate = true;
   }
 }
 function flyFx() {
@@ -19552,18 +19607,13 @@ function popMesh() {
   m.frustumCulled = false;
   return m;
 }
-// n random letters side by side, the middle of the word at 0, 0 (y goes down on this screen)
-function popWord(m, n) {
+// the letters l (their numbers in ALPH) side by side, the middle of the word at 0, 0 (y goes down on this screen)
+function popWord(m, l) {
   const G = POPG,
     P = m.geometry.attributes.position,
-    U = m.geometry.attributes.uv,
-    l = [];
+    U = m.geometry.attributes.uv;
   let W = -G.GAP;
-  for (let i = 0; i < n; i++) {
-    const c = (Math.random() * ALPH.length) | 0;
-    l.push(c);
-    W += ALPH[c][0] * G.K + G.GAP;
-  }
+  for (let i = 0; i < l.length; i++) W += ALPH[l[i]][0] * G.K + G.GAP;
   const s = Math.min(1, G.W / W); // a long word is smaller
   let x = (-W / 2) * s;
   l.forEach((c, i) => {
@@ -19580,55 +19630,74 @@ function popWord(m, n) {
     x += (w + G.GAP) * s;
   });
   P.needsUpdate = U.needsUpdate = true;
-  m.geometry.setDrawRange(0, n * 6);
+  m.geometry.setDrawRange(0, l.length * 6);
 }
+// one word for each alien (the user, 25.12.2026; before, every hit made a word of its own, and in a crowd they lay one over another):
+// a hit while its word is still there makes the word longer and keeps it; it flies out once, waits beside
+// the alien while the fire goes on and fades 0.36 s before its end
 function dmgPop(f, d, kill) {
   if (!(d > 0) || !f || !f.m || !STKG.s) return;
   const k = f.m.scale.y || 1,
     p = f.m.position;
-  _pv.set(p.x, p.y + 1.1 * k, p.z).project(cam);
-  if (_pv.z > 1 || Math.abs(_pv.x) > 1.1 || Math.abs(_pv.y) > 1.1) return;
-  let e = POPS.find((q) => q.t <= 0);
+  let e = POPS.find((q) => q.t > 0 && q.f === f);
   if (!e) {
-    if (POPS.length < JUICE.POP_MAX) {
-      e = { m: popMesh() };
-      STKG.s.add(e.m);
-      POPS.push(e);
-    } else e = POPS.reduce((a, b) => (a.t < b.t ? a : b)); // the oldest one
+    _pv.set(p.x, p.y + 1.1 * k, p.z).project(cam);
+    if (_pv.z > 1 || Math.abs(_pv.x) > 1.1 || Math.abs(_pv.y) > 1.1) return;
+    e = POPS.find((q) => q.t <= 0);
+    if (!e) {
+      if (POPS.length < JUICE.POP_MAX) {
+        e = { m: popMesh(), w: { x: 0, y: 0, z: 0 } };
+        STKG.s.add(e.m);
+        POPS.push(e);
+      } else e = POPS.reduce((a, b) => (a.t < b.t ? a : b)); // the oldest one
+    }
+    e.f = f;
+    e.n = 0;
+    e.l = []; // its letters
+    e.p = 0; // the way out, 0..1
+    // to the sides and up, from 10 degrees over the horizon
+    POPA = (POPA + 0.618) % 1;
+    e.a = Math.PI * (1.055 + 0.89 * POPA); // (y goes down on this screen)
   }
   e.t = JUICE.POP_LIFE;
-  e.w = { x: p.x, y: p.y + 1.1 * k, z: p.z };
-  // the first hit on an enemy chooses the way (to the sides and up, from 10 degrees over the horizon), all the next ones
-  // follow it one after another; 1.5 s without a hit: the next one chooses anew
-  if (f.popA === undefined || Math.abs(T - f.popT) > 1.5) {
-    POPA = (POPA + 0.618) % 1;
-    f.popA = Math.PI * (1.055 + 0.89 * POPA); // (y goes down on this screen)
-  }
-  f.popT = kill ? -9 : T;
-  e.a = f.popA;
+  e.b = 0; // the short pop in size starts anew
+  e.w.x = p.x;
+  e.w.y = p.y + 1.1 * k;
+  e.w.z = p.z;
   // out of the body: its half width on the screen and 110 px more
   const pd = Math.max(1, Math.hypot(p.x - cam.position.x, p.z - cam.position.z));
   e.r = Math.min(innerHeight * 0.32, (1.1 * k * innerHeight) / (2 * pd * Math.tan((cam.fov * Math.PI) / 360))) + 110;
+  e.n += d;
   e.kill = kill;
   e.m.material.color.set(kill ? 0xff5a4a : 0xffe066);
-  popWord(e.m, Math.max(1, Math.min(POPG.MAX, Math.round(d))));
+  // a letter for each point, at most MAX; a full word: two of its letters change with each hit
+  const rl = () => (Math.random() * ALPH.length) | 0,
+    n = Math.max(1, Math.min(POPG.MAX, Math.round(e.n)));
+  if (e.l.length >= n) for (let i = 0; i < 2; i++) e.l[(Math.random() * n) | 0] = rl();
+  while (e.l.length < n) e.l.push(rl());
+  popWord(e.m, e.l);
 }
 // once a frame from stickDraw()
 function popsUpd() {
   const n = performance.now(),
-    dt = Math.min(0.05, (n - (POPS.n || n)) / 1000);
+    dt = Math.min(0.05, (n - (POPS.n || n)) / 1000),
+    L = JUICE.POP_LIFE;
   POPS.n = n;
   for (const e of POPS) {
-    if (e.t > 0) e.t -= dt;
-    const u = 1 - Math.max(0, e.t) / JUICE.POP_LIFE;
+    if (e.t > 0) {
+      e.t -= dt;
+      e.p = Math.min(1, e.p + dt / L);
+      e.b += dt / L;
+    }
     _pv.set(e.w.x, e.w.y, e.w.z).project(cam); // (stays with the place of the hit when the view turns)
     e.m.visible = e.t > 0 && _pv.z < 1;
     if (!e.m.visible) continue;
-    const o = 1 - Math.pow(1 - u, 1.3), // nearly even: a burst flies as a chain and does not pile up at the end
-      s = ((DBIG ? 19.5 : 15) / 46) * (e.kill ? 1.35 : 1) * (u < 0.12 ? 1.6 - u * 5 : 1);
+    const u = e.p,
+      o = 1 - Math.pow(1 - u, 1.3), // nearly even
+      s = ((DBIG ? 19.5 : 15) / 46) * (e.kill ? 1.35 : 1) * (e.b < 0.12 ? 1.6 - e.b * 5 : 1);
     e.m.position.set((_pv.x * 0.5 + 0.5) * innerWidth + Math.cos(e.a) * e.r * o, (0.5 - _pv.y * 0.5) * innerHeight + Math.sin(e.a) * e.r * o + 8 * u * u, 0);
     e.m.scale.set(s, s, 1);
-    e.m.material.opacity = u < 0.55 ? 1 : (1 - u) / 0.45;
+    e.m.material.opacity = Math.min(1, e.t / (0.45 * L));
   }
 }
 // called from hitFx(): the damage is the drop in the enemy's health since the last hit
@@ -19656,6 +19725,7 @@ function juiceHit(f, kill) {
 const KICK = { p: 0, BACK: 14, pistol: 0.022, shotgun: 0.06, rifle: 0.011, MAX: 0.08 };
 function kickShot(t) {
   KICK.p = Math.min(KICK.MAX, KICK.p + (KICK[t] || 0.02));
+  heldKick(t); // the gun itself: the muzzle up and back (25za)
   // (no light on the world: a shot made the sky light 40 % stronger for 0.07 s, the whole real world to 120 m went 24 %
   // brighter and the pictures and the sky did not; with the rifle the view flickered 9 times a second. The user,
   // 24.12.2026: "when you shoot the picture changes". The flash at the barrel stays, muzzleFlash in 09)
@@ -19953,26 +20023,29 @@ function tcbShow(title, line) {
   STG.e.classList.add("on");
   sfx("done");
 }
-// ---- a tree / rock / crystal hit with the axe: a short wobble and a spray of chips in its colour ----
+// ---- a tree / rock / crystal hit with the axe: a short wobble along the blow, chips in its colour; a tree leans over a little
+// more with each blow, a rock or a crystal loses two pieces (25zc) ----
 const WOB = [],
   CHIPC = { wood: 0x8a5a2b, stone: 0xa3a3ae, crystal: 0x7fd0ff };
 function nodeHitFx(n) {
   if (!n || !n.m) return;
   sparks(n.x, 1.0 * (n.bs || 1), n.z, CHIPC[n.type] || 0xaaaaaa, 9);
+  if (n.type != "wood") stoneBits(n, 2, 2.6);
+  if (n.hp <= 0) return; // (the last blow: it falls or breaks, meleeDmg)
   if (!WOB.includes(n)) WOB.push(n);
   n.wob = 0.3;
-  n.wr0 = n.wr0 === undefined ? n.m.rotation.z : n.wr0;
+  if (!n.q0) n.q0 = n.m.quaternion.clone(); // how it stands
+  if (!n.wax) n.wax = new THREE.Vector3();
+  fellAxis(n.wax, n.x - pl.position.x, n.z - pl.position.z);
+  if (n.type == "wood") n.ln = FELL.LEAN * (n.max - n.hp);
 }
 function nodeWobUpd(dt) {
   for (let i = WOB.length - 1; i >= 0; i--) {
     const n = WOB[i];
     n.wob -= dt;
-    if (n.wob <= 0 || !n.m) {
-      if (n.m) n.m.rotation.z = n.wr0 || 0;
-      WOB.splice(i, 1);
-      continue;
-    }
-    n.m.rotation.z = (n.wr0 || 0) + Math.sin(n.wob * 55) * 0.09 * (n.wob / 0.3); // dies away in 0.3 s
+    const on = n.wob > 0 && !!n.m;
+    if (n.m && !(n.t > 0)) n.m.quaternion.copy(FELL.q.setFromAxisAngle(n.wax, (n.ln || 0) + (on ? Math.sin(n.wob * 55) * 0.05 * (n.wob / 0.3) : 0))).multiply(n.q0); // dies away in 0.3 s
+    if (!on || n.t > 0) WOB.splice(i, 1);
   }
 }
 // ---- spores in the air: a few dozen faint glowing motes drifting around the hero (one draw call) ----
@@ -20306,6 +20379,51 @@ const SFX = {
     audNoise(t, 0.03, 4000, 2, "highpass", 0.35);
     audTone(t, 0.03, 1800, 0, "square", 0.08);
   },
+  // the swap: cloth, then a soft click
+  swap: (t) => {
+    audNoise(t, 0.09, 1500, 1.2, "bandpass", 0.14, 2600);
+    audNoise(t + 0.12, 0.03, 3600, 2, "highpass", 0.16);
+    audTone(t + 0.12, 0.03, 1200, 0, "square", 0.04);
+  },
+  // the medkit: its lock, then three warm notes up
+  heal: (t) => {
+    audNoise(t, 0.04, 3200, 2, "highpass", 0.22);
+    audNoise(t + 0.08, 0.16, 1400, 1.4, "bandpass", 0.2, 3000);
+    audTone(t + 0.16, 0.16, 523, 0, "triangle", 0.15);
+    audTone(t + 0.26, 0.16, 659, 0, "triangle", 0.15);
+    audTone(t + 0.36, 0.3, 784, 0, "triangle", 0.17);
+  },
+  // the can: it hisses open, two gulps
+  drink: (t) => {
+    audNoise(t, 0.05, 2400, 2, "bandpass", 0.35);
+    audNoise(t + 0.03, 0.2, 5200, 0.8, "highpass", 0.22);
+    audTone(t + 0.26, 0.09, 260, 150, "sine", 0.32);
+    audTone(t + 0.42, 0.09, 240, 140, "sine", 0.3);
+  },
+  punch: (t) => {
+    audNoise(t, 0.09, 620, 0.9, "lowpass", 0.6, 200);
+    audTone(t, 0.09, 150, 65, "sine", 0.4);
+  },
+  // a tree goes over: the wood creaks and tears, the leaves rush
+  timber: (t) => {
+    audNoise(t, 0.12, 1700, 3, "bandpass", 0.45, 900);
+    audTone(t + 0.05, 0.5, 210, 85, "sawtooth", 0.05);
+    audNoise(t + 0.1, 0.55, 900, 4, "bandpass", 0.3, 380);
+    audNoise(t + 0.45, 0.6, 2400, 0.5, "highpass", 0.06);
+  },
+  // ... and hits the ground
+  thud: (t) => {
+    audNoise(t, 0.4, 420, 0.7, "lowpass", 0.8, 80);
+    audTone(t, 0.32, 78, 34, "sine", 0.7);
+    audNoise(t, 0.35, 2600, 0.5, "highpass", 0.12);
+  },
+  // a stone breaks
+  crack: (t) => {
+    audNoise(t, 0.08, 2600, 1.4, "bandpass", 0.6, 900);
+    audNoise(t + 0.04, 0.22, 760, 0.8, "lowpass", 0.45, 200);
+    audNoise(t + 0.2, 0.05, 1500, 2, "bandpass", 0.16);
+    audNoise(t + 0.29, 0.05, 1200, 2, "bandpass", 0.12);
+  },
   step: (t) => {
     audNoise(t, 0.07, 420 + Math.random() * 160, 0.9, "lowpass", 0.16);
   },
@@ -20323,7 +20441,7 @@ const SFX = {
   },
 };
 // gap (s) below which the same sound is not started again (a rifle burst or many pickups in one frame)
-const SFXGAP = { laser: 0.2, lzcharge: 1, rifle: 0.06, pick: 0.06, kill: 0.05, hurt: 0.15, chop: 0.05, step: 0.18, growl: 0.5, roar: 3, click: 0.2, beat: 0.3 };
+const SFXGAP = { timber: 0.2, thud: 0.15, crack: 0.08, swap: 0.25, heal: 0.3, drink: 0.3, laser: 0.2, lzcharge: 1, rifle: 0.06, pick: 0.06, kill: 0.05, hurt: 0.15, chop: 0.05, step: 0.18, growl: 0.5, roar: 3, click: 0.2, beat: 0.3 };
 function sfx(name) {
   if (!AUD.ctx || !AUD.on || !SFX[name] || AUD.ctx.state != "running") return;
   const t = AUD.ctx.currentTime;
@@ -20584,6 +20702,19 @@ function envUpd(dt) {
   }
   const sky = ENVS.sky.map((v) => v * (1 - 0.35 * r) + 0.62 * 0.35 * r);
   if (FSKY) FSKY.material.color.setRGB(sky[0], sky[1], sky[2]);
+  SKYG.r.value = Math.min(1, r * 1.15) * 0.95;
+  if (r > 0.001) {
+    // (the colour of the hour, which the dome is multiplied by, taken out: a shower in the evening is grey too)
+    const l = (sky[0] + sky[1] + sky[2]) / 3;
+    SKYG.lo.value.setRGB((SKYG.LO[0] * l) / sky[0], (SKYG.LO[1] * l) / sky[1], (SKYG.LO[2] * l) / sky[2]);
+    SKYG.hi.value.setRGB((SKYG.HI[0] * l) / sky[0], (SKYG.HI[1] * l) / sky[1], (SKYG.HI[2] * l) / sky[2]);
+  }
+  if (FCL) {
+    // the clouds of a shower: dark grey, darker below
+    const m = (FLYING || !CLM.m ? FCL[0] : CLM.m).material;
+    m.color.setRGB(1 - 0.66 * r, 1 - 0.63 * r, 1 - 0.66 * r); // (little of the violet light from below)
+    m.emissive.setRGB(0.541 - 0.22 * r, 0.588 - 0.21 * r, 0.659 - 0.25 * r);
+  }
   sun.color.copy(_esun);
   sun.intensity = ENVS.si * (1 - 0.5 * r);
   ENV.hemi.intensity = ENVS.hi * (1 - 0.15 * r);
@@ -20599,27 +20730,99 @@ function envUpd(dt) {
   }
   rainFx(dt, r);
 }
+// the blue of the dome only got darker in a shower (its colour is multiplied): here it turns grey, light at the horizon (the
+// colour of the haze) and dark overhead (the user, 25.12.2026). In the corners of the dome, not in each pixel: the sky is half the screen
+const SKYG = { r: { value: 0 }, lo: { value: new THREE.Color() }, hi: { value: new THREE.Color() }, LO: [0.819, 0.868, 0.918], HI: [0.53, 0.58, 0.65] };
+function skyRain(m) {
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uSkR = SKYG.r;
+    sh.uniforms.uSkLo = SKYG.lo;
+    sh.uniforms.uSkHi = SKYG.hi;
+    sh.vertexShader = sh.vertexShader
+      .replace("#include <common>", "#include <common>\nuniform float uSkR;uniform vec3 uSkLo,uSkHi;")
+      .replace("#include <color_vertex>", "#include <color_vertex>\nvColor=mix(vColor,mix(uSkHi,uSkLo,smoothstep(.55,.92,dot(vColor,vec3(.3,.59,.11)))),uSkR);");
+  };
+}
+// ---- drops hitting the ground round the hero: a small ring and three spikes of water, 0.28 s each (one draw call, only in a shower) ----
+const SPL = { m: null, N: 48, T: 0.28, D: null };
+function splInit() {
+  if (SPL.m) return;
+  const P = [],
+    n = 7,
+    at = (i, r, y) => [Math.cos((i / n) * 6.2832) * r, y, Math.sin((i / n) * 6.2832) * r];
+  for (let i = 0; i < n; i++) P.push(...at(i, 0.62, 0), ...at(i, 1, 0), ...at(i + 1, 1, 0), ...at(i, 0.62, 0), ...at(i + 1, 1, 0), ...at(i + 1, 0.62, 0));
+  for (const i of [0.4, 2.8, 5.1]) P.push(...at(i - 0.35, 0.5, 0), ...at(i + 0.35, 0.5, 0), ...at(i, 0.85, 1.5));
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3));
+  const m = new THREE.InstancedMesh(
+    g,
+    new THREE.MeshBasicMaterial({ color: 0xe8f0f8, transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 }),
+    SPL.N,
+  );
+  m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  m.instanceMatrix.array.fill(0);
+  for (let i = 0; i < SPL.N; i++) m.instanceMatrix.array[i * 16 + 15] = 1;
+  m.frustumCulled = false;
+  m.matrixAutoUpdate = false;
+  m.renderOrder = 2;
+  m.visible = false;
+  scene.add(m);
+  SPL.m = m;
+  SPL.D = new Float32Array(SPL.N); // seconds left of each
+}
+function splUpd(dt, r) {
+  const m = SPL.m,
+    on = r > 0.15 && !FLYING;
+  if (!m) return void (on && splInit());
+  if (m.visible !== on) m.visible = on;
+  if (!on) return;
+  const A = m.instanceMatrix.array,
+    n = Math.round(SPL.N * Math.min(1, r));
+  m.count = n;
+  for (let i = 0; i < n; i++) {
+    const a = i * 16;
+    SPL.D[i] -= dt;
+    if (SPL.D[i] <= 0) {
+      // the next drop: in front of the camera, 1.6 to 14 m away
+      const w = yaw + Math.PI + (Math.random() - 0.5) * 2.1,
+        d = 1.6 + 12.4 * Math.pow(Math.random(), 1.4);
+      SPL.D[i] = SPL.T * (0.7 + Math.random() * 0.6);
+      A[a + 12] = cam.position.x + Math.sin(w) * d;
+      A[a + 13] = 0.1; // (over the roads)
+      A[a + 14] = cam.position.z + Math.cos(w) * d;
+    }
+    const u = 1 - Math.min(1, SPL.D[i] / SPL.T),
+      s = 0.045 + 0.13 * u;
+    A[a] = A[a + 10] = s;
+    A[a + 5] = 0.12 * Math.sin(Math.PI * Math.min(1, u * 1.15 + 0.1));
+  }
+  m.instanceMatrix.needsUpdate = true;
+}
 // ---- rain drops: short slanting streaks round the camera (one draw call) ----
 const RAIN = { m: null, N: 320, R: 16, H: 14 };
-function rainFx(dt, r) {
-  if (!RAIN.m) {
-    const geo = new THREE.BufferGeometry(),
-      p = new Float32Array(RAIN.N * 6);
-    for (let i = 0; i < RAIN.N; i++) {
-      const x = (Math.random() * 2 - 1) * RAIN.R,
-        y = Math.random() * RAIN.H,
-        z = (Math.random() * 2 - 1) * RAIN.R;
-      p.set([x, y, z, x + 0.12, y + 0.9, z], i * 6);
-    }
-    geo.setAttribute("position", new THREE.BufferAttribute(p, 3));
-    RAIN.m = new THREE.LineSegments(
-      geo,
-      new THREE.LineBasicMaterial({ color: 0xdce6f2, transparent: true, opacity: 0, depthWrite: false }),
-    );
-    RAIN.m.frustumCulled = false;
-    scene.add(RAIN.m);
+function rainInit() {
+  if (RAIN.m) return;
+  const geo = new THREE.BufferGeometry(),
+    p = new Float32Array(RAIN.N * 6);
+  for (let i = 0; i < RAIN.N; i++) {
+    const x = (Math.random() * 2 - 1) * RAIN.R,
+      y = Math.random() * RAIN.H,
+      z = (Math.random() * 2 - 1) * RAIN.R;
+    p.set([x, y, z, x + 0.12, y + 0.9, z], i * 6);
   }
+  geo.setAttribute("position", new THREE.BufferAttribute(p, 3));
+  RAIN.m = new THREE.LineSegments(
+    geo,
+    new THREE.LineBasicMaterial({ color: 0xdce6f2, transparent: true, opacity: 0, depthWrite: false }),
+  );
+  RAIN.m.frustumCulled = false;
+  RAIN.m.visible = false;
+  scene.add(RAIN.m);
+}
+function rainFx(dt, r) {
+  if (!RAIN.m) rainInit();
   RAIN.m.visible = r > 0.02;
+  splUpd(dt, r);
   if (typeof audLvl == "function" && AUD.ctx && AUD.ctx.state == "running")
     audLvl(audLoop("rain", "sine", 1, 5200, 0.4, 1), MENUON ? 0 : r * 0.07, 0, 0.5);
   if (!RAIN.m.visible) return;
@@ -20758,7 +20961,7 @@ const PROF = {
   fr: 0,
   f: {},
   st: [],
-  list: ("fxUpd nearObs inInt ui runBtn meleeDmg axeAnim bobApply die foeLod animNear cmpUpd storyUpd combatUpd kzAdd retype bossTick phA sparks boom slam hurt swCount warKill sfx fprWay shBlock dmgMsg crowdUpd thrUpd flyCam flyFxOff shUI craftHave useDrink nodeHitFx hitFx dropFor deathStart obj0 streamIn mkPlane villageEnsure cryoUpd houseUpd hcelUpd flightUpd droneUpd zoneUpd cloakUpd shipUpd nestUpd endgameUpd rvUpd magUpd gateUpd harvUpd sawUpd cloakTableUpd rhUpd gshUpd fadeWatch audUpd resWatch deathFxUpd stageWatch nodeWobUpd sporeUpd envUpd deathFxReset questMarkUpd autoTool dispUpd poiFar carsClear furnish dressExt addMeds intVis carSmokeUpd carFx nearHN medNear dispNear rktNear nearSurv emptyRec survPose obj tdirUpd heartsUpd boomUpd carFlyUpd waveUpd cubeUpd cdropUpd colUpd magnetUpd mineUpd driveUpd riverGuard shoot mkProj assignType bossAnimUpd swZoneAt segRect shFx flyFx flyFxInit cloudsGround wIcon autoMake blkSync juiceHit bossDown deathBoom objStage nearestBoss decoCull restoreCars lampsFly signLod fscUpd farRoads farShow roadFlyMat hideSmall showPpl hidePpl buildRoads dropChunk genChunk chunkScan mkPlaneOld mkCube villageEnsure2 vilDesc buildVillage cleanArea padD padGlow enterHouse exitHouse addHouseLoot lootTake hcelDrop hum goManual roadNear landRoad landFlight sprayPuff endFlight droneKill mkDrone drBanner droneAvoid dSh zoneKill addFoe nestGuards shipBoom swUpd hatch rktUpd nestBoom crBanner endNpcUpd podsInit nestSpawn freedUpd walkersUpd rvEnd sawCut harvRock sawFell sawPrep cloakObj rhObj gshInit gshPut fadeFlash audLoop envAt rainFx setW poiFar0 mergeFar furn bld rectPad signTex medSpot mkMedkit carVig carBoom carSmoke carMats tdirArrow medUpd showRecipe autoCraft magPaint bombHurt carHurt mineFix magFix harvFix sawFix muzzleFlash bossPlay cloudMode" + " signsForChunk segInfo junctionsNear ksBoard mergeTiles tileCell mkBridge poiHit buildRiver tilePick poiBuild poiUnload poiFreeUpd hideDecor hideSmall decoFlush ypFlush ypPump enterVan exitVan sickSpawn human skinSurv deco addNode kskin kput tintObj treeNodeFor").split(" "),
+  list: ("fxUpd nearObs inInt ui runBtn meleeDmg axeAnim bobApply die foeLod animNear cmpUpd storyUpd combatUpd kzAdd retype bossTick phA sparks boom slam hurt swCount warKill sfx fprWay shBlock dmgMsg crowdUpd thrUpd flyCam flyFxOff shUI craftHave useDrink nodeHitFx hitFx dropFor deathStart obj0 streamIn mkPlane villageEnsure cryoUpd houseUpd hcelUpd flightUpd droneUpd zoneUpd cloakUpd shipUpd nestUpd endgameUpd rvUpd magUpd gateUpd harvUpd sawUpd cloakTableUpd rhUpd gshUpd fadeWatch audUpd resWatch deathFxUpd stageWatch nodeWobUpd sporeUpd envUpd deathFxReset questMarkUpd autoTool dispUpd poiFar carsClear furnish dressExt addMeds intVis carSmokeUpd carFx nearHN medNear dispNear rktNear nearSurv emptyRec survPose obj tdirUpd heartsUpd boomUpd carFlyUpd waveUpd cubeUpd cdropUpd colUpd magnetUpd mineUpd driveUpd riverGuard shoot mkProj assignType bossAnimUpd swZoneAt segRect shFx flyFx flyFxInit cloudsGround wIcon autoMake blkSync juiceHit bossDown deathBoom objStage nearestBoss decoCull restoreCars lampsFly signLod fscUpd farRoads farShow roadFlyMat hideSmall showPpl hidePpl buildRoads dropChunk genChunk chunkScan mkPlaneOld mkCube villageEnsure2 vilDesc buildVillage cleanArea padD padGlow enterHouse exitHouse addHouseLoot lootTake hcelDrop hum goManual roadNear landRoad landFlight sprayPuff endFlight droneKill mkDrone drBanner droneAvoid dSh zoneKill addFoe nestGuards shipBoom swUpd hatch rktUpd nestBoom crBanner endNpcUpd podsInit nestSpawn freedUpd walkersUpd rvEnd sawCut harvRock fellUpd stoneUpd bitUpd bitDraw splUpd heldUpd heldDraw hndUpd cabUpd cabShow sawPrep cloakObj rhObj gshInit gshPut fadeFlash audLoop envAt rainFx setW poiFar0 mergeFar furn bld rectPad signTex medSpot mkMedkit carVig carBoom carSmoke carMats tdirArrow medUpd showRecipe autoCraft magPaint bombHurt carHurt mineFix magFix harvFix sawFix muzzleFlash bossPlay cloudMode" + " signsForChunk segInfo junctionsNear ksBoard mergeTiles tileCell mkBridge poiHit buildRiver tilePick poiBuild poiUnload poiFreeUpd hideDecor hideSmall decoFlush ypFlush ypPump enterVan exitVan sickSpawn human skinSurv deco addNode kskin kput tintObj treeNodeFor").split(" "),
 };
 function profOn() {
   if (PROF.on) return;
@@ -20989,7 +21192,7 @@ function whereTxt() {
   try {
     h = location.host || location.protocol;
   } catch (e) {}
-  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build aea6a7";
+  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build e96215";
 }
 function steerTxt() {
   const st = Math.min(1, Math.hypot(jx, jz));
@@ -21355,7 +21558,12 @@ function shWarm() {
     // the ground, the river, the clouds and the fireflies were also built only in the game
     put(GMAT, vc);
     if (typeof WATERM != "undefined" && WATERM) put(WATERM);
-    put(new THREE.MeshLambertMaterial({ flatShading: true, fog: false })); // (the clouds: 20-plane)
+    // the sky, the clouds (20)
+    if (!FSH) {
+      flyFxInit();
+      flyFxShow(false);
+    }
+    if (!CLM.m) cloudMerge();
     {
       const pg = new THREE.BufferGeometry();
       pg.setAttribute("position", new THREE.Float32BufferAttribute([0, 0, 0], 3));
@@ -21379,6 +21587,12 @@ function shWarm() {
         }
       } catch (e) {}
     }
+    bitInit(); // the sparks (09), the pieces of stones (25zc)
+    chkInit();
+    rainInit(); // a shower and its drops on the ground (25d)
+    splInit();
+    brFly(); // the bridges of the plane (25p)
+    if (BRF.m) BRF.m.visible = false;
     scene.add(g);
     ren.compile(scene, cam);
     // the held things and the hands have a scene of their own without fog: other programs, built until now at the first
@@ -21387,11 +21601,24 @@ function shWarm() {
     magFix();
     harvFix();
     sawFix();
+    for (const k in TOOLX) heldMerge(k); // each of them one mesh (25za)
     for (const k in HNDS) hndOf(k).visible = false;
+    useInit(); // the medkit and the can in the hand, the fists (25za)
+    fistInit();
+    cabInit(); // the cabin of a car (25zb)
     const fw = [new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide }), new THREE.MeshBasicMaterial({ map: tx, transparent: true, depthWrite: false, side: THREE.DoubleSide })].map((m) => new THREE.Mesh(geo, m)); // (the flash of a shot, muzzleFlash in 09)
     for (const o of fw) WSC.add(o), tmp.push(o.material);
     ren.compile(WSC, WCAM);
     for (const o of fw) WSC.remove(o);
+    // the first damage word (25a), in the scene of the stick
+    if (!STKG.s) stickInit();
+    if (!POPS.length) {
+      const e = { m: popMesh(), w: { x: 0, y: 0, z: 0 }, t: 0, p: 0, b: 0 };
+      e.m.visible = false;
+      STKG.s.add(e.m);
+      POPS.push(e);
+    }
+    ren.compile(STKG.s, STKG.c);
     scene.remove(g);
     for (const im of hcw) (im.visible = false), scene.add(im);
     fcHide();
@@ -23674,7 +23901,7 @@ function farSky(on) {
   const L = on ? 3 : 0;
   if (FAR.sky === L) return;
   FAR.sky = L;
-  for (const o of [FSKY, SUN.m, ...(FCL || [])]) if (o) o.traverse((c) => c.layers.set(L));
+  for (const o of [FSKY, SUN.m, CLM.m, ...(FCL || [])]) if (o) o.traverse((c) => c.layers.set(L));
   scene.traverse((o) => {
     if (o.isLight) o.layers.enable(2), o.layers.enable(3), o.layers.enable(4);
   });
@@ -23855,7 +24082,9 @@ function farHide() {
           const c = chunks.get(Math.floor(x / CS) + "," + Math.floor(z / CS));
           here = !!c && !c.fill && !c.lite;
         } else if (F.kind == "poi") here = V.includes(F.p);
-        else here = V.some((p) => Math.hypot(x - p.x, z - p.z) < (p.fr || p.r || 40) + 25);
+        // (the park in the middle of the city is no place of its own: its real trees and things are always there. Without this
+        // their pictures stood over them, and a felled tree went on standing; 25.12.2026)
+        else here = Math.hypot(x, z) < 45 || V.some((p) => Math.hypot(x - p.x, z - p.z) < (p.fr || p.r || 40) + 25);
       }
       if (here) {
         if (!F.ht[i]) F.ht[i] = now;
@@ -24351,7 +24580,11 @@ function hndArm() {
 function hndOf(k) {
   if (HND.M[k] || !HNDS[k]) return HND.M[k];
   const o = { P: [], C: [] };
-  for (const q of HNDS[k]) hndMake(o, q);
+  for (const q of HNDS[k]) {
+    q.v0 = o.P.length; // this hand's corners in the mesh
+    hndMake(o, q);
+    q.v1 = o.P.length;
+  }
   tool.add((HND.M[k] = hndMesh(o)));
   while (HND.arm.length < 2) {
     const a = hndArm();
@@ -24363,29 +24596,926 @@ function hndOf(k) {
   return HND.M[k];
 }
 const HNA = [0, 1, 2, 3].map(() => new THREE.Vector3());
+// sleeve i to the hand q, which stands in the space of the matrix M (s: how much that space is scaled; dy: the elbow so much lower)
+function hndSleeve(i, q, M, s, dy) {
+  const a = HND.arm[i],
+    w = HNA[0],
+    d = HNA[1],
+    x = HNA[2],
+    y = HNA[3];
+  if (!a) return;
+  a.visible = true;
+  w.copy(q.w).applyMatrix4(M);
+  d.set(q.e[0], q.e[1] - (dy || 0), q.e[2]).sub(w).normalize();
+  y.copy(q.b).transformDirection(M);
+  x.crossVectors(y, d).normalize();
+  y.crossVectors(d, x);
+  s *= q.s;
+  a.matrix.makeBasis(x, y, d);
+  a.matrix.scale(y.set(s, s, s)).setPosition(w);
+  a.matrixWorldNeedsUpdate = true;
+}
 // each frame, right before the held thing is drawn: which hands show, and the sleeves from the wrists to the elbows
 function hndUpd() {
-  let cur = th.visible ? "melee" : null;
-  for (const k in TOOLX) if (TOOLX[k].visible) cur = k;
-  const m = cur && hndOf(cur);
+  const cur = tool.visible ? heldKey() : null,
+    m = cur && hndOf(cur),
+    us = HM.g && HM.g.visible; // the left hand has the medkit or the can (25za)
+  let n = 0;
   for (const k in HND.M) HND.M[k].visible = HND.M[k] === m;
-  if (m) tool.updateMatrix(); // (the held things' scene has no transform of its own: this is its place in the world too)
-  for (let i = 0; i < HND.arm.length; i++) {
-    const a = HND.arm[i],
-      q = m && HNDS[cur][i];
-    a.visible = !!q;
-    if (!q) continue;
-    const [w, d, x, y] = HNA;
-    w.copy(q.w).applyMatrix4(tool.matrix);
-    d.set(q.e[0], q.e[1], q.e[2]).sub(w).normalize();
-    y.copy(q.b).transformDirection(tool.matrix);
-    x.crossVectors(y, d).normalize();
-    y.crossVectors(d, x);
-    const s = q.s * tool.scale.x;
-    a.matrix.makeBasis(x, y, d);
-    a.matrix.scale(HNA[3].set(s, s, s)).setPosition(w);
-    a.matrixWorldNeedsUpdate = true;
+  if (m) {
+    const L = HNDS[cur];
+    let r = null;
+    tool.updateMatrix(); // (the held things' scene has no transform of its own: this is its place in the world too)
+    for (let i = 0; i < L.length; i++) {
+      if (us && L[i].h < 0) continue;
+      r = L[i];
+      hndSleeve(n++, r, tool.matrix, tool.scale.x, HM.dy);
+    }
+    m.visible = !!r;
+    if (us && r) m.geometry.setDrawRange(r.v0, r.v1 - r.v0);
+    else m.geometry.setDrawRange(0, Infinity);
   }
+  if (us) hndSleeve(n++, HNDU[HM.use], HM.g.matrix, 1);
+  for (let i = 0; i < HM.F.length; i++) if (HM.F[i].visible) hndSleeve(n++, HNDF[i], HM.F[i].matrix, 1);
+  if (CAB.on) for (let i = 0; i < 2; i++) hndSleeve(n++, HNDW[i], CAB.wh.matrix, 1); // the hands on the wheel (25zb)
+  for (; n < HND.arm.length; n++) HND.arm[n].visible = false;
+}
+
+// ---- the held things in motion (the user, 25.12.2026): the kick of a gun, the swap, bare fists before the axe, the medkit and
+// the can in the left hand. Only the picture moves: damage, reach and times of the weapons are as they were ----
+const HM = {
+  k: null, // the thing in the hands (a key of TOOLX, "melee" = sword or spear, null = nothing)
+  o: null, // the one before it, on its way down
+  t: 0, // seconds left of the swap: the old one goes down in DOWN, the new one comes up in UP
+  DOWN: 0.1,
+  UP: 0.15,
+  a: 0, // the kick of a gun: how far the muzzle is up (radians)
+  z: 0, // and how far the gun is back
+  BACK: 11, // it dies away in about 0.25 s
+  KICK: { shotgun: [10, 0.12], pistol: [5, 0.06], rifle: [2, 0.03], rocket: [8, 0.16] }, // degrees up, back
+  sw: 0, // a blow with the thing in the hands (a capsule broken, a bomb planted), not a shot
+  use: null, // "medkit" or "energy" in the left hand
+  ut: 0, // seconds left of it
+  USE: 0.6,
+  g: null, // the left hand with it
+  U: {},
+  F: [], // the two fists
+  ft: 0, // seconds they stay up
+  fr: 0, // how far they are up, 0..1
+  fj: 0, // seconds left of the punch
+  FJ: 0.28,
+  fs: 0, // which hand punches
+  dy: 0, // how far the swap has it down
+  tv: false,
+};
+const HMQ = new THREE.Quaternion(),
+  HMX = new THREE.Vector3(1, 0, 0);
+function heldKey() {
+  if (th.visible) return "melee";
+  for (const k in TOOLX) if (TOOLX[k].visible) return k;
+  return null;
+}
+function heldVis(k, v) {
+  if (k == "melee") th.visible = tb.visible = v;
+  else if (k) TOOLX[k].visible = v;
+}
+// a shot: the muzzle jumps up and the gun back; a swap still going on ends at once
+function heldKick(k) {
+  const q = HM.KICK[k];
+  if (!q) return;
+  HM.t = 0;
+  HM.a = Math.min(q[0] * 1.3, (HM.a * 180) / Math.PI + q[0]) * (Math.PI / 180);
+  HM.z = Math.min(q[1] * 1.3, HM.z + q[1]);
+}
+// once a frame, right before they are drawn (01: earlier, the new weapon stood in its place for a frame before the swap began)
+function heldUpd(dt, moving, run) {
+  const k = tool.visible && !INSIDE ? heldKey() : null;
+  if (k !== HM.k) {
+    const two = k && HM.k;
+    HM.o = HM.k;
+    HM.k = k;
+    HM.a = HM.z = 0;
+    HM.t = k ? HM.UP + (two ? HM.DOWN : 0) : 0;
+    if (two) sfx("swap");
+  }
+  if (swing > 0.3) {
+    HM.sw = 1;
+    HM.t = 0;
+  } else if (swing <= 0) HM.sw = 0;
+  const s = HM.t > HM.UP ? HM.o : k;
+  if (s == "axe") axeAnim(s == k ? 1 - swing : 1);
+  else {
+    const g = HM.KICK[s];
+    tool.rotation.set(s == "saw" ? 0 : g && !HM.sw ? HM.a : s == k ? -swing * 1.6 : 0, Math.PI, 0); // (the saw does not jerk up and down)
+    tool.position.set(0.45, -0.4, -0.5 + (g ? HM.z : 0));
+  }
+  const q = Math.exp(-dt * HM.BACK);
+  HM.a *= q;
+  HM.z *= q;
+  bobApply(dt, moving, run); // the held item sways while walking, breathes when standing
+  HM.dy = 0;
+  if (HM.t > 0) {
+    const e = HM.t > HM.UP ? 1 - (HM.t - HM.UP) / HM.DOWN : HM.t / HM.UP; // 0 in place .. 1 under the edge of the screen
+    HM.dy = 0.85 * e * e;
+    tool.position.y -= HM.dy;
+    tool.quaternion.premultiply(HMQ.setFromAxisAngle(HMX, -0.6 * e * e));
+    HM.t = Math.max(0, HM.t - dt);
+  }
+  if (HM.ut > 0) useUpd(dt);
+  if (HM.ft > 0 || HM.fr > 0) fistUpd(dt);
+}
+// ---- the medkit or the can in the left hand: up, held, down, 0.6 s; the weapon stays in the right one ----
+// Where the hand holds them (the fields are those of HNDS, 25z; here in the space of the thing itself)
+const HNDU = {
+  medkit: { h: -1, c: [-0.2, -0.01, 0], t: [0, 1, 0], n: [1, 0, 0.1], r: 0.075, s: 0.2, tf: 0.2, e: [-0.55, -1.5, -0.2] },
+  energy: { h: -1, c: [0, 0, 0], t: [0, 1, 0], n: [1, 0, 0.25], r: 0.078, s: 0.2, e: [-0.5, -1.4, -0.1] },
+};
+function useInit() {
+  if (HM.g) return;
+  HM.g = new THREE.Group();
+  HM.g.visible = false;
+  HM.g.matrixAutoUpdate = false;
+  WSC.add(HM.g);
+  for (const k in HNDU) {
+    const o = { P: [], C: [] };
+    hndMake(o, HNDU[k]);
+    if (k == "medkit") {
+      if (!MKG.g) boxGeo(MKG); // (the box that lies in the houses, 15)
+      if (MKG.g) {
+        const p = MKG.g.attributes.position,
+          c = MKG.g.attributes.color,
+          col = new THREE.Color();
+        for (let i = 0; i < p.count; i++) {
+          o.P.push(new THREE.Vector3().fromBufferAttribute(p, i).multiplyScalar(0.44));
+          if (i % 3 == 0) o.C.push(col.fromBufferAttribute(c, i).getHex());
+        }
+      }
+    } else {
+      // the can of the Craft tab: yellow with a dark bolt
+      const put = (g, c, x, y, z, rz) => {
+        const m = new THREE.Matrix4().makeRotationZ(rz || 0).setPosition(x, y, z).premultiply(new THREE.Matrix4().makeScale(0.17, 0.17, 0.17));
+        const p = g.toNonIndexed().attributes.position;
+        for (let i = 0; i < p.count; i++) {
+          o.P.push(new THREE.Vector3().fromBufferAttribute(p, i).applyMatrix4(m));
+          if (i % 3 == 0) o.C.push(c);
+        }
+      };
+      put(Cy(0.45, 0.45, 1.25, 12), 0xffd21f, 0, 0, 0);
+      put(Cy(0.36, 0.45, 0.12, 12), 0xcfd6dd, 0, 0.68, 0);
+      put(Cy(0.45, 0.36, 0.12, 12), 0xcfd6dd, 0, -0.68, 0);
+      put(Bx(0.2, 0.03, 0.2), 0x2b2350, 0, 0.75, 0.14); // it is open
+      put(Bx(0.17, 0.5, 0.1), 0x2b2350, 0.09, 0.21, 0.43, -0.4);
+      put(Bx(0.17, 0.5, 0.1), 0x2b2350, -0.09, -0.17, 0.43, -0.4);
+      put(Bx(0.4, 0.13, 0.1), 0x2b2350, 0, 0.02, 0.43);
+    }
+    const m = (HM.U[k] = hndMesh(o));
+    m.visible = false;
+    HM.g.add(m);
+  }
+}
+function useShow(k) {
+  sfx(k == "medkit" ? "heal" : "drink");
+  if (DRIVE || FLYING) return; // (both hands are on the wheel)
+  HM.use = k;
+  HM.ut = HM.USE;
+}
+const HME = new THREE.Euler();
+function useUpd(dt) {
+  HM.ut = Math.max(0, HM.ut - dt);
+  if (!HM.g) return;
+  const u = 1 - HM.ut / HM.USE,
+    sm = (x) => {
+      x = Math.max(0, Math.min(1, x));
+      return x * x * (3 - 2 * x);
+    },
+    k = sm(u / 0.25) * (1 - sm((u - 0.76) / 0.24)), // how far it is up
+    d = HM.use == "energy" ? sm((u - 0.22) / 0.25) * (1 - sm((u - 0.7) / 0.15)) : 0, // the can to the mouth
+    w = HM.use == "medkit" ? Math.sin(u * 22) * 0.06 * k : 0; // the medkit is shaken a little
+  HME.set(0.12 + d * 0.95, 0.3 - d * 0.25, w - 0.06);
+  HM.g.matrix.makeRotationFromEuler(HME).setPosition(-0.3 + d * 0.16, -1.1 + 0.8 * k + d * 0.12, -0.86 + d * 0.16);
+  HM.g.matrixWorldNeedsUpdate = true;
+}
+// ---- bare fists: before the axe is found Hit punches; they come up with the first blow and go down 1.2 s after the last one ----
+const HNDF = [
+  { h: 1, c: [0, 0, 0], t: [-1, 0.1, 0], n: [0, -1, 0], r: 0.018, s: 0.2, e: [0.62, -1.15, 0.3] },
+  { h: -1, c: [0, 0, 0], t: [1, 0.1, 0], n: [0, -1, 0], r: 0.018, s: 0.2, e: [-0.62, -1.15, 0.3] },
+];
+function fistInit() {
+  if (HM.F.length) return;
+  for (const q of HNDF) {
+    const o = { P: [], C: [] };
+    hndMake(o, q);
+    const m = hndMesh(o);
+    m.visible = false;
+    m.matrixAutoUpdate = false;
+    WSC.add(m);
+    HM.F.push(m);
+  }
+}
+// Hit with nothing in the hands (01)
+function fistHit() {
+  if (tool.visible || INSIDE) return;
+  HM.ft = 1.2;
+  HM.fj = HM.FJ;
+  HM.fs = 1 - HM.fs;
+}
+function fistUpd(dt) {
+  HM.ft = tool.visible || INSIDE || DRIVE || FLYING ? 0 : Math.max(0, HM.ft - dt);
+  HM.fr = HM.ft > 0 ? Math.min(1, HM.fr + dt / 0.1) : Math.max(0, HM.fr - dt / 0.2);
+  HM.fj = Math.max(0, HM.fj - dt);
+  const u = 1 - HM.fj / HM.FJ,
+    j = u < 0.3 ? 1 - (1 - u / 0.3) ** 2 : (1 - (u - 0.3) / 0.7) ** 2, // out in 0.08 s, back in 0.2 s
+    dn = (1 - HM.fr) * (1 - HM.fr) * 0.7;
+  for (let i = 0; i < 2; i++) {
+    const sd = i ? -1 : 1,
+      p = i == HM.fs && HM.fj > 0 ? j : 0,
+      m = HM.F[i];
+    if (!m) return;
+    HME.set(0.35 - 0.3 * p, sd * (0.3 - 0.12 * p), sd * -0.35 * (1 - p));
+    m.matrix.makeRotationFromEuler(HME).setPosition(sd * (0.25 - 0.18 * p), -0.36 + 0.2 * p - dn, -0.66 - 0.3 * p);
+    m.matrixWorldNeedsUpdate = true;
+  }
+}
+// ---- what the pass of the held things draws this frame (01); false = nothing, no pass ----
+function heldOn() {
+  const tl = tool.visible && !INSIDE,
+    us = HM.ut > 0 && !DRIVE && !FLYING && !!HM.g,
+    fi = HM.fr > 0 && HM.F.length > 0;
+  if (!tl && !us && !fi) return false;
+  HM.tv = tool.visible;
+  tool.visible = tl;
+  if (HM.t > HM.UP && HM.o) {
+    heldVis(HM.k, false); // the old one is still on its way down
+    heldVis(HM.o, true);
+  }
+  if (HM.g) {
+    HM.g.visible = us;
+    for (const k in HM.U) HM.U[k].visible = k == HM.use;
+  }
+  for (let i = 0; i < HM.F.length; i++) HM.F[i].visible = fi && !(us && i);
+  return true;
+}
+function heldOff() {
+  if (HM.t > HM.UP && HM.o) {
+    heldVis(HM.o, false);
+    heldVis(HM.k, true);
+  }
+  tool.visible = HM.tv;
+}
+// the pass of the held things, over the finished picture of the world (from loop, 01)
+function heldDraw(dt, moving, run) {
+  heldUpd(dt, moving, run);
+  const cb = CAB.on;
+  if (!cb && !heldOn()) return;
+  if (cb) cabShow(true);
+  ren.clearDepth();
+  WCAM.fov = cam.fov + 16; // held item ~25% smaller on screen
+  WCAM.aspect = cam.aspect;
+  // ... and a bit lower; the cabin slides with the look
+  const W = 1000,
+    h = Math.round(W / cam.aspect);
+  WCAM.setViewOffset(W, h, cb ? Math.round(-CAB.sx * W) : 0, -Math.round(h * (0.07 + (cb ? CAB.sy : 0))), W, h);
+  hndUpd(); // the hands and the sleeves (25z)
+  WCAM.near = 0.02;
+  WCAM.far = 50;
+  WCAM.updateProjectionMatrix();
+  ren.autoClear = false;
+  ren.render(WSC, WCAM);
+  ren.autoClear = true;
+  if (cb) cabShow(false);
+  else heldOff();
+}
+// ---- the pieces of a held thing as one mesh ----
+// A model comes as 4 to 20 pieces that differ only by their colour: 5 draw calls for the rifle, 20 for the launcher. The
+// colours go into the corners and all of it is one mesh, the same to look at (flat faces, no shine). Left apart: the
+// chain of the saw, the disc of the harvester (they move), the flash of a shot
+const HELDM = {};
+function heldMerge(k) {
+  const o = TOOLX[k];
+  if (o._mg) return;
+  const ap = new Set(),
+    F = new Map(), // flat pieces by their glow
+    S = [], // the shiny ones of the harvester
+    E = [], // its dark edge lines
+    away = [],
+    un = (m) => m && m.traverse && m.traverse((q) => ap.add(q));
+  un(o.userData.fl);
+  un(o.userData.drum);
+  if (o.userData.chain && o.userData.chain.top) for (const m of [...o.userData.chain.top, ...o.userData.chain.bot]) ap.add(m);
+  o.updateMatrixWorld(true);
+  const inv = o.matrixWorld.clone().invert(),
+    see = (m) => {
+      for (let p = m; p && p !== o; p = p.parent) if (!p.visible) return false;
+      return true;
+    };
+  o.traverse((m) => {
+    if (ap.has(m) || !(m.isMesh || m.isLineSegments) || Array.isArray(m.material)) return;
+    const t = m.material;
+    if (!see(m)) return void away.push(m);
+    if (m.isLineSegments) E.push(m);
+    else if (t.map || t.transparent || t.side != THREE.FrontSide) return;
+    else if (t.flatShading) {
+      const e = t.emissive.getHex();
+      if (!F.has(e)) F.set(e, []);
+      F.get(e).push(m);
+    } else S.push(m);
+  });
+  const M4 = new THREE.Matrix4(),
+    N3 = new THREE.Matrix3(),
+    v = new THREE.Vector3(),
+    bake = (L, smooth) => {
+      const P = [],
+        N = [],
+        C = [];
+      for (const m of L) {
+        const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry,
+          p = g.attributes.position,
+          n = g.attributes.normal,
+          c = m.material.color;
+        M4.multiplyMatrices(inv, m.matrixWorld);
+        N3.getNormalMatrix(M4);
+        const flip = !m.isLineSegments && M4.determinant() < 0;
+        for (let i = 0; i < p.count; i++) {
+          const j = flip ? i - (i % 3) + (2 - (i % 3)) : i; // (a mirrored piece: its corners the other way round)
+          v.fromBufferAttribute(p, j).applyMatrix4(M4);
+          P.push(v.x, v.y, v.z);
+          if (smooth) {
+            v.fromBufferAttribute(n, j).applyMatrix3(N3).normalize();
+            N.push(v.x, v.y, v.z);
+          }
+          if (!m.isLineSegments) C.push(c.r, c.g, c.b);
+        }
+        away.push(m);
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3));
+      if (C.length) g.setAttribute("color", new THREE.Float32BufferAttribute(C, 3));
+      if (smooth) g.setAttribute("normal", new THREE.Float32BufferAttribute(N, 3));
+      else if (C.length) g.computeVertexNormals(); // (no shared corners: each face has its own light)
+      return g;
+    },
+    put = (g, m, line) => {
+      const q = line ? new THREE.LineSegments(g, m) : new THREE.Mesh(g, m);
+      q.frustumCulled = false;
+      add.push(q);
+    },
+    add = [];
+  for (const [e, L] of F) put(bake(L), HELDM[e] || (HELDM[e] = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: e })));
+  if (S.length) {
+    const t = S[0].material;
+    put(bake(S, true), new THREE.MeshPhongMaterial({ vertexColors: true, specular: t.specular.clone(), shininess: t.shininess }));
+  }
+  if (E.length) put(bake(E), E[0].material, true);
+  // the two halves of the harvester's disc turn together and have one material
+  const D = [];
+  if (o.userData.drum && o.userData.drum.isGroup) for (const m of o.userData.drum.children) if (m.isMesh) D.push(m);
+  if (D.length > 1) {
+    const P = [],
+      N = [],
+      U = [];
+    for (const m of D) {
+      m.updateMatrix();
+      const g = (m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone()).applyMatrix4(m.matrix);
+      P.push(...g.attributes.position.array);
+      N.push(...g.attributes.normal.array);
+      U.push(...g.attributes.uv.array);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3));
+    g.setAttribute("normal", new THREE.Float32BufferAttribute(N, 3));
+    g.setAttribute("uv", new THREE.Float32BufferAttribute(U, 2));
+    const q = new THREE.Mesh(g, D[0].material);
+    for (const m of D) o.userData.drum.remove(m);
+    o.userData.drum.add(q);
+  }
+  for (const m of away) if (m.parent) m.parent.remove(m);
+  for (const q of add) o.add(q);
+  o._mg = add.length;
+}
+
+// ---- the cabin of a car (the user, 25.12.2026; before, the camera flew over the road and nothing of the car was seen) ----
+// A panel, the edge of the bonnet in the car's own colour and a wheel held by two hands; the wheel turns as the car does.
+// It is made from numbers like the hands (25z), in the space of the eye: x right, y up, z back, and is drawn in the pass of the
+// held things (heldDraw, 25za). The camera stays where it was, so nothing of the road is hidden that matters: the panel
+// takes the lowest 21 % of the screen, the ground nearer than 5 m. When the view turns away from the way the car drives, the whole picture
+// of the cabin slides to the side by a part of it; it goes down out of sight when one looks back
+const CAB = {
+  g: null, // all of it
+  hd: null, // the bonnet: its material has the colour of the car
+  wh: null, // the wheel with the hands
+  p: null, // the panel (its last corners are the needles)
+  v: null, // the car it is painted for
+  R: 0.36, // the wheel: radius,
+  TILT: 0.5, // how far it leans away (radians),
+  TURN: 1.25, // how far it turns with the wheels full over
+  a: 0,
+  n0: 0,
+  nd: [99, 99],
+  sx: 0, // the slide, parts of the screen's width and height
+  sy: 0,
+  TOP: 0.785, // where the panel begins, part of the screen's height from the top
+  on: false,
+  // the bonnet: its colour, its length and its width (1 = a sedan's)
+  C: {
+    sedan: [0xe66048, 1, 1],
+    taxi: [0xffb348, 1, 1],
+    suv: [0x43ac7c, 1, 1.05],
+    "hatchback-sports": [0x3ba579, 1.05, 0.95],
+    police: [0x72758a, 1, 1],
+    truck: [0x3ba579, 1, 1.05],
+    van: [0x5e72c9, 0.75, 1],
+    ambulance: [0xd4d4e4, 0.75, 1],
+    delivery: [0xd6d6e5, 0.75, 1],
+    "garbage-truck": [0x52bc84, 0.4, 1.1],
+    firetruck: [0xf56843, 0.3, 1.1],
+    "tractor-shovel": [0x3ea87a, 0.9, 0.6],
+  },
+};
+// the hands on the wheel, at ten and two; in the space of the wheel (its plane x, y; z to the driver)
+const HNDW = [1, -1].map((h) => {
+  const f = 0.56,
+    c = Math.cos(f),
+    s = Math.sin(f);
+  return { h, c: [h * CAB.R * c, CAB.R * s, 0], t: [-h * s, c, 0], n: [-h * c, -s, -0.55], r: 0.027, s: 0.155, tf: 0.15, e: [h * 0.78, -1.3, 0.15] };
+});
+function cabInit() {
+  if (CAB.g) return;
+  CAB.g = new THREE.Group();
+  CAB.g.visible = false;
+  const V = (x, y, z) => new THREE.Vector3(x, y, z),
+    o = { P: [], C: [] },
+    quad = (q, a, b, c, d, k) => {
+      q.P.push(a, b, c, a, c, d);
+      q.C.push(k, k);
+    },
+    // a box; k: colours of the front (to the driver), the top, the other sides
+    box = (q, x0, x1, y0, y1, z0, z1, k) => {
+      const [f, t, s] = k.length ? k : [k, k, k];
+      quad(q, V(x0, y0, z1), V(x1, y0, z1), V(x1, y1, z1), V(x0, y1, z1), f);
+      quad(q, V(x0, y1, z1), V(x1, y1, z1), V(x1, y1, z0), V(x0, y1, z0), t);
+      quad(q, V(x0, y0, z0), V(x0, y0, z1), V(x0, y1, z1), V(x0, y1, z0), s);
+      quad(q, V(x1, y0, z1), V(x1, y0, z0), V(x1, y1, z0), V(x1, y1, z1), s);
+    },
+    // a flat disc of n corners in the plane through c with the axes u, v
+    disc = (q, c, u, v, r, n, k) => {
+      const at = (i) => c.clone().addScaledVector(u, Math.cos((i / n) * 6.2832) * r).addScaledVector(v, Math.sin((i / n) * 6.2832) * r);
+      for (let i = 0; i < n; i++) {
+        q.P.push(c, at(i), at(i + 1));
+        q.C.push(k);
+      }
+    };
+  // ---- the panel: a long bar across the whole screen, seen from above and behind ----
+  const S = [
+      [-0.602, -1.5, 0x24222f], // [y, z, the colour from here to the next edge]
+      [-0.53, -1.16, 0x353344],
+      [-0.505, -1.0, 0x4a475c],
+      [-0.56, -0.95, 0x8d88a6], // a thin light strip
+      [-0.575, -0.948, 0x3b394a],
+      [-0.8, -0.93, 0x2a2836],
+      [-1.5, -0.85, 0],
+    ],
+    X = 4.6;
+  for (let i = 0; i < S.length - 1; i++) {
+    const [y0, z0, k] = S[i],
+      [y1, z1] = S[i + 1];
+    quad(o, V(-X, y1, z1), V(X, y1, z1), V(X, y0, z0), V(-X, y0, z0), k);
+  }
+  // the hood over the instruments, and their board under it, leaning back
+  {
+    const w0 = 0.4,
+      w1 = 0.33,
+      yt = -0.385,
+      zb = -1.2,
+      zf = -0.985;
+    quad(o, V(-w0, -0.52, zf + 0.02), V(-w1, yt, zf), V(-w1, yt - 0.03, zb), V(-w0, -0.56, zb), 0x2b2938);
+    quad(o, V(w1, yt, zf), V(w0, -0.52, zf + 0.02), V(w0, -0.56, zb), V(w1, yt - 0.03, zb), 0x2b2938);
+    quad(o, V(-w1, yt, zf), V(w1, yt, zf), V(w1, yt - 0.03, zb), V(-w1, yt - 0.03, zb), 0x3f3c50);
+    quad(o, V(-w0, -0.56, zf - 0.035), V(w0, -0.56, zf - 0.035), V(w1, yt - 0.012, zf - 0.075), V(-w1, yt - 0.012, zf - 0.075), 0x15141c);
+  }
+  // two round instruments: the speed on the left, the state of the car on the right; ticks, the needles last
+  const u = V(1, 0, 0),
+    v = V(0, 0.975, -0.222).normalize(),
+    nn = V(0, 0.222, 0.975),
+    G = [-0.155, 0.155].map((x) => V(x, -0.478, -1.028)),
+    at = (c, a, r, h) => c.clone().addScaledVector(u, Math.sin(a) * r).addScaledVector(v, Math.cos(a) * r).addScaledVector(nn, h);
+  CAB.at = at;
+  CAB.G = G;
+  G.forEach((c, i) => {
+    disc(o, at(c, 0, 0, 0.004), u, v, 0.088, 16, 0x5a5770);
+    disc(o, at(c, 0, 0, 0.006), u, v, 0.08, 16, 0x0e0d14);
+    for (let k = 0; k <= 8; k++) {
+      const a = -2.1 + (k / 8) * 4.2,
+        d = 0.02 / (k % 2 ? 2.4 : 1),
+        w = 0.05,
+        col = i && k < 2 ? 0xff4a3a : k % 2 ? 0x8f8caa : 0xf0eefc;
+      quad(o, at(c, a - w, 0.074 - d, 0.009), at(c, a + w, 0.074 - d, 0.009), at(c, a + w, 0.074, 0.009), at(c, a - w, 0.074, 0.009), col);
+    }
+  });
+  // air vents to the sides, a row of buttons, the red lamp of the hazard lights
+  for (const x of [-0.92, 0.92]) {
+    box(o, x - 0.17, x + 0.17, -0.7, -0.595, -0.96, -0.925, [0x1b1a24, 0x4a475c, 0x2a2836]);
+    for (let k = 0; k < 3; k++) box(o, x - 0.15, x + 0.15, -0.685 + k * 0.032, -0.67 + k * 0.032, -0.93, -0.915, [0x4a475c, 0x6b6786, 0x2a2836]);
+  }
+  for (let k = 0; k < 4; k++) box(o, 0.46 + k * 0.07, 0.51 + k * 0.07, -0.665, -0.625, -0.95, -0.922, [k == 1 ? 0xd8453c : 0x5a5770, 0x7a7694, 0x2a2836]);
+  CAB.n0 = o.P.length;
+  for (let i = 0; i < 2; i++) {
+    for (let k = 0; k < 3; k++) o.P.push(V(0, 0, 0));
+    o.C.push(i ? 0x6fe08a : 0xff8a2a);
+  }
+  // (the normals of the needles, which have no size yet)
+  cabNeedle(o.P, CAB.n0, 0, 0);
+  cabNeedle(o.P, CAB.n0 + 3, 1, 0);
+  CAB.p = hndMesh(o);
+  CAB.g.add(CAB.p);
+  // ---- the bonnet: 1 unit long and 1 wide (scaled for each car), in greys on the colour of its material ----
+  {
+    const q = { P: [], C: [] },
+      // [z, y, half width]; the middle part is a little higher, the sides fall away
+      L = [
+        [-1.62, -0.655, 1.2],
+        [-2.3, -0.735, 1.14],
+        [-3.1, -0.875, 1.02],
+        [-3.3, -1.02, 0.96],
+      ];
+    for (let i = 0; i < 3; i++) {
+      const [z0, y0, w0] = L[i],
+        [z1, y1, w1] = L[i + 1],
+        k = [0xffffff, 0xf4f4f4, 0xd8d8d8][i],
+        m = 0.56;
+      quad(q, V(-w0 * m, y0, z0), V(w0 * m, y0, z0), V(w1 * m, y1, z1), V(-w1 * m, y1, z1), k);
+      quad(q, V(-w0, y0 - 0.075, z0), V(-w0 * m, y0, z0), V(-w1 * m, y1, z1), V(-w1, y1 - 0.085, z1), k);
+      quad(q, V(w0 * m, y0, z0), V(w0, y0 - 0.075, z0), V(w1, y1 - 0.085, z1), V(w1 * m, y1, z1), k);
+    }
+    CAB.hd = hndMesh(q);
+    CAB.hd.material = new THREE.MeshLambertMaterial({ vertexColors: true });
+    CAB.g.add(CAB.hd);
+  }
+  // ---- the wheel with the hands ----
+  {
+    const q = { P: [], C: [] },
+      R = CAB.R,
+      take = (g, m, k) => {
+        const p = g.toNonIndexed().attributes.position;
+        for (let i = 0; i < p.count; i++) {
+          const c = V(0, 0, 0).fromBufferAttribute(p, i);
+          q.P.push(m ? c.applyMatrix4(m) : c);
+          if (i % 3 == 0) q.C.push(k);
+        }
+      };
+    take(new THREE.TorusGeometry(R, 0.027, 6, 30), null, 0x1d1b26);
+    for (const a of [0, Math.PI, -Math.PI / 2]) take(new THREE.BoxGeometry(R - 0.08, 0.05, 0.022), new THREE.Matrix4().makeRotationZ(a).multiply(new THREE.Matrix4().makeTranslation((R + 0.05) / 2, 0, -0.012)), 0x55526a);
+    take(new THREE.CylinderGeometry(0.1, 0.115, 0.05, 8), new THREE.Matrix4().makeRotationX(Math.PI / 2), 0x3a384a);
+    take(new THREE.CylinderGeometry(0.036, 0.04, 0.02, 6), new THREE.Matrix4().makeTranslation(0, 0, 0.032).multiply(new THREE.Matrix4().makeRotationX(Math.PI / 2)), 0xc9c4e0);
+    for (const h of HNDW) hndMake(q, h);
+    CAB.wh = hndMesh(q);
+    CAB.wh.matrixAutoUpdate = false;
+    CAB.g.add(CAB.wh);
+  }
+  for (const m of [CAB.p, CAB.hd, CAB.wh]) m.frustumCulled = false;
+  WSC.add(CAB.g);
+}
+// the three corners of needle i (0 the speed, 1 the car) at the angle a, into the list P from place n on
+function cabNeedle(P, n, i, a) {
+  const c = CAB.G[i],
+    A = CAB.at(c, a, 0.064, 0.013),
+    B = CAB.at(c, a - 1.9, 0.009, 0.013),
+    D = CAB.at(c, a + 1.9, 0.009, 0.013);
+  P[n].copy(B);
+  P[n + 1].copy(D);
+  P[n + 2].copy(A);
+}
+const CBN = [0, 1, 2].map(() => new THREE.Vector3()),
+  CBM = new THREE.Matrix4(),
+  CBR = new THREE.Matrix4();
+function cabDial(i, a) {
+  if (Math.abs(CAB.nd[i] - a) < 0.012) return; // (nothing to send for less than half a degree)
+  CAB.nd[i] = a;
+  cabNeedle(CBN, 0, i, a);
+  const p = CAB.p.geometry.attributes.position,
+    n = CAB.n0 + i * 3;
+  for (let k = 0; k < 3; k++) CBN[k].toArray(p.array, (n + k) * 3);
+  p.updateRange.offset = CAB.n0 * 3; // only the two needles go to the graphics chip
+  p.updateRange.count = 18;
+  p.needsUpdate = true;
+}
+// once a frame while driving, before the world is drawn: where the cabin is on the screen, and the world is not drawn under the panel
+// (the ground there costs more than the panel over it)
+function cabUpd() {
+  CAB.on = DRIVE && !!VAN && !!CAB.g && !FLYING;
+  if (!CAB.on) return;
+  const V = VAN,
+    rl = Math.atan2(Math.sin(yaw - V.th - Math.PI), Math.cos(yaw - V.th - Math.PI));
+  CAB.sx = Math.max(-0.12, Math.min(0.12, rl * 0.2));
+  CAB.sy = Math.max(-0.05, Math.min(0.3, pitch * 0.4)) + (1 - CAMF.k) * 0.5;
+  if (CAB.sy > 0.3) {
+    CAB.on = false; // looking back
+    return;
+  }
+  const h = Math.floor((1 - CAB.TOP - CAB.sy - 0.012) * innerHeight);
+  if (h > 12) {
+    ren.clear(); // (the whole picture once, so that the chip need not fetch the old one)
+    ren.setScissor(0, h, innerWidth, innerHeight - h);
+    ren.setScissorTest(true);
+  }
+}
+function cabShow(on) {
+  CAB.g.visible = on;
+  if (!on) return void HND.mat.color.setRGB(1, 1, 1);
+  if (HM.g) HM.g.visible = false; // (nothing of what was in the hands on foot)
+  for (const m of HM.F) m.visible = false;
+  const V = VAN,
+    // the things of this pass have a light of their own: in the dusk and in rain the cabin gets darker with the world
+    lt = 0.35 + 0.65 * Math.min(1, ((ENVS.si / 0.8) * 0.4 + (ENVS.hi / 0.95) * 0.6) * (1 - 0.29 * ENV.rain));
+  HND.mat.color.setRGB(lt, lt, lt);
+  if (CAB.v !== V) {
+    CAB.v = V;
+    const [, l, w] = CAB.C[V.name] || CAB.C.sedan;
+    CAB.hd.scale.x = w;
+    // a shorter bonnet: its far end nearer, along the same line of sight
+    const p = CAB.hd.geometry.attributes.position,
+      q = CAB.hp || (CAB.hp = p.array.slice());
+    for (let i = 0; i < p.count; i++) {
+      const z = q[i * 3 + 2],
+        k = (-1.62 + (z + 1.62) * l) / z;
+      p.array[i * 3 + 2] = z * k;
+      p.array[i * 3 + 1] = q[i * 3 + 1] * k;
+      p.array[i * 3] = q[i * 3];
+    }
+    p.needsUpdate = true;
+  }
+  // the car's own colour, darker with the damage as outside (carFx, 07)
+  CAB.hd.material.color.setHex((CAB.C[V.name] || CAB.C.sedan)[0]).multiplyScalar(lt * (V._ex ? 0.03 : 0.04 + 0.96 * (V.hp ?? 1)));
+  const tr = (2.4 * (0.4 + 0.6 * Math.min(1, Math.abs(V.v) / 8))) / (1 + Math.abs(V.v) / 25); // (the greatest turn at this speed: driveUpd)
+  CAB.a = Math.max(-1, Math.min(1, (V.yr || 0) / tr)) * CAB.TURN;
+  CAB.wh.matrix.makeTranslation(0, -0.62, -0.8).multiply(CBM.makeRotationX(-CAB.TILT)).multiply(CBR.makeRotationZ(CAB.a));
+  CAB.wh.matrixWorldNeedsUpdate = true;
+  cabDial(0, -2.1 + 4.2 * Math.min(1, Math.abs(V.v) / 50));
+  cabDial(1, -2.1 + 4.2 * Math.max(0, Math.min(1, V.hp ?? 1)));
+}
+
+// ---- a felled tree falls, a stone breaks into pieces (the user, 25.12.2026; before, they got smaller with each blow and were
+// gone in one frame after the last one) ----
+// The tree goes over away from the axe (or the way the car drives), slowly at first, hits the ground with leaves and dust,
+// lies a moment and sinks, as the killed aliens do. It is taken at once (nodeTaken): nobody bumps into a falling tree
+const FELL = { l: [], T: 1, CAR: 0.5, LIE: 0.5, SINK: 0.9, LEAN: 0.035, c: new Map(), st: [], sg: null, q: new THREE.Quaternion(), a: new THREE.Vector3(), b: null };
+// the way the tree goes over: the axis for the direction dx, dz
+function fellAxis(o, dx, dz) {
+  const l = Math.hypot(dx, dz) || 1;
+  return o.set(dz / l, 0, -dx / l);
+}
+function treeFell(n, dx, dz, car) {
+  const m = n.m;
+  if (!n.q0) n.q0 = m.quaternion.clone();
+  n.wob = 0;
+  // how wide the crown is: so deep it has to sink
+  const b = FELL.b || (FELL.b = new THREE.Box3());
+  b.setFromObject(m);
+  const f = { n, t: 0, ax: fellAxis(new THREE.Vector3(), dx, dz), dx, dz, p0: m.position.clone(), w: new THREE.Vector3(), y: m.position.y, T: car ? FELL.CAR : FELL.T, h: b.max.y - b.min.y, r: Math.min(b.max.x - b.min.x, b.max.z - b.min.z) / 2, a0: n.ln || 0, hit: false, s: null };
+  // it turns round the foot of its trunk, which is not always where the model has its zero
+  const L = treeLook(n);
+  if (L.c)
+    m.traverse((o) => {
+      if (o.isMesh && o.material.map) o.localToWorld(f.w.copy(L.c)).sub(m.position);
+    });
+  FELL.l.push(f);
+  n.ln = 0;
+  if (car) return;
+  f.s = stumpPut(f);
+  sfx("timber");
+}
+// what a kind of tree looks like, worked out at the first one felled: the colours of its leaves and its bark (from the palette
+// picture) and how thick the trunk is at the ground, as a part of the height
+function treeLook(n) {
+  let L = FELL.c.get(n.kd);
+  if (!L) {
+    L = { lf: 0x5f8f3a, bk: 0x7a5434, r: 0.03, c: null };
+    try {
+      n.m.traverse((o) => {
+        const im = o.isMesh && o.material.map && o.material.map.image;
+        if (!im) return;
+        const p = o.geometry.attributes.position,
+          u = o.geometry.attributes.uv;
+        let hi = 0,
+          lo = 0,
+          r = 0;
+        for (let i = 1; i < p.count; i++) {
+          if (p.getY(i) > p.getY(hi)) hi = i;
+          if (p.getY(i) < p.getY(lo)) lo = i;
+        }
+        const y0 = p.getY(lo),
+          h = p.getY(hi) - y0;
+        // the foot of the trunk: its middle (not always where the model has its zero) and how wide it is
+        let cx = 0,
+          cz = 0,
+          c = 0;
+        const foot = (f) => {
+          for (let i = 0; i < p.count; i++) if (p.getY(i) < y0 + h * 0.02) f(p.getX(i), p.getZ(i));
+        };
+        foot((x, z) => ((cx += x), (cz += z), c++));
+        cx /= c || 1;
+        cz /= c || 1;
+        foot((x, z) => (r = Math.max(r, Math.hypot(x - cx, z - cz))));
+        L.c = new THREE.Vector3(cx, y0, cz);
+        const cv = document.createElement("canvas"),
+          x = cv.getContext("2d"),
+          at = (k) => {
+            x.drawImage(im, Math.floor(u.getX(k) * im.width), Math.floor(u.getY(k) * im.height), 1, 1, 0, 0, 1, 1);
+            const d = x.getImageData(0, 0, 1, 1).data;
+            return (d[0] << 16) | (d[1] << 8) | d[2];
+          };
+        cv.width = cv.height = 1;
+        L.lf = at(hi);
+        // the bark: the mean colour of the corners of the trunk a little over the ground (dark at the foot, lighter further up),
+        // without the green ones: on some trees the lowest leaves hang as low
+        const V = [];
+        for (let i = 0; i < p.count; i++) {
+          const y = (p.getY(i) - y0) / h;
+          if (y > 0.015 && y < 0.25 && Math.hypot(p.getX(i) - cx, p.getZ(i) - cz) <= r * 1.6) V.push(i);
+        }
+        const Q = [],
+          st = Math.max(1, Math.floor(V.length / 40)),
+          red = (q) => ((q >> 16) & 255) > ((q >> 8) & 255);
+        for (let i = 0; i < V.length; i += st) Q.push(at(V[i]));
+        const B = Q.some(red) ? Q.filter(red) : [at(lo)],
+          ch = (k) => Math.round(B.reduce((a, q) => a + ((q >> k) & 255), 0) / B.length);
+        L.bk = (ch(16) << 16) | (ch(8) << 8) | ch(0);
+        if (r > 0) L.r = Math.min(0.08, r / h);
+      });
+    } catch (e) {}
+    FELL.c.set(n.kd, L);
+  }
+  return L;
+}
+// the tint of the place on that colour, k times as bright
+function fellTint(n, c, k) {
+  let t = null;
+  n.m.traverse((o) => {
+    if (o.isMesh && o.material.map) t = o.material.color;
+  });
+  return new THREE.Color(c).multiply(t || new THREE.Color(1, 1, 1)).multiplyScalar(k);
+}
+// the stump: it stands while the tree lies (the trunk of the model has no end: one looked into it)
+function stumpPut(f) {
+  let m = FELL.st.find((q) => !q.visible);
+  if (!m) {
+    if (FELL.st.length >= 6) return null;
+    if (!FELL.sg) {
+      const g = new THREE.CylinderGeometry(0.98, 1.12, 1, 8).toNonIndexed(),
+        n = g.attributes.normal,
+        C = [];
+      g.computeVertexNormals();
+      for (let i = 0; i < n.count; i++) C.push(...(n.getY(i) > 0.9 ? [1.5, 1.75, 2.1] : [1, 1, 1])); // the cut is lighter
+      g.setAttribute("color", new THREE.Float32BufferAttribute(C, 3));
+      FELL.sg = g;
+    }
+    m = new THREE.Mesh(FELL.sg, new THREE.MeshLambertMaterial({ vertexColors: true }));
+    scene.add(m);
+    FELL.st.push(m);
+  }
+  const L = treeLook(f.n),
+    r = L.r * f.h * 1.04;
+  m.material.color.copy(fellTint(f.n, L.bk, 1));
+  m.scale.set(r, r * 1.5, r);
+  m.position.set(f.p0.x + f.w.x, f.y + r * 0.75, f.p0.z + f.w.z);
+  m.visible = true;
+  return m;
+}
+function fellUpd(dt) {
+  const F = FELL;
+  for (let i = F.l.length - 1; i >= 0; i--) {
+    const f = F.l[i],
+      m = f.n.m;
+    f.t += dt;
+    const k = Math.min(1, f.t / f.T),
+      q = f.t - f.T;
+    let a = f.a0 + (1.53 - f.a0) * Math.pow(k, 2.6); // slowly at first
+    if (q > 0 && q < 0.22) a -= 0.06 * Math.sin((q / 0.22) * Math.PI); // it springs up once
+    F.q.setFromAxisAngle(f.ax, a);
+    m.quaternion.copy(F.q).multiply(f.n.q0);
+    m.position.copy(f.p0).add(f.w).sub(F.a.copy(f.w).applyQuaternion(F.q));
+    if (q >= 0 && !f.hit) {
+      f.hit = true;
+      fellHit(f);
+    }
+    const s = (q - F.LIE) / F.SINK;
+    if (s > 0) {
+      m.position.y -= (f.r + 0.4) * s * s;
+      if (f.s) f.s.position.y = f.y + f.s.scale.x * 0.75 - f.s.scale.y * s * s;
+    }
+    if (s >= 1) {
+      if (f.s) f.s.visible = false;
+      m.visible = false;
+      m.position.copy(f.p0);
+      m.quaternion.copy(f.n.q0);
+      F.l.splice(i, 1);
+    }
+  }
+}
+// the crown hits the ground: leaves, dust, a thud and a short shake
+function fellHit(f) {
+  const l = Math.hypot(f.dx, f.dz) || 1,
+    ux = f.dx / l,
+    uz = f.dz / l,
+    lf = fellTint(f.n, treeLook(f.n).lf, 0.5).getHex(), // (a bit glows by itself about twice as bright as its colour: 09)
+    d = Math.hypot(f.n.x - pl.position.x, f.n.z - pl.position.z);
+  if (d > 60) return;
+  for (let i = 0; i < 26; i++) {
+    const a = f.h * (0.25 + 0.75 * Math.random()),
+      b = (Math.random() - 0.5) * 2 * f.r * (a > f.h * 0.45 ? 1 : 0.2),
+      leaf = i < 18;
+    bit(f.n.x + ux * a - uz * b, 0.3 + (leaf ? Math.random() * f.r * 0.8 : 0), f.n.z + uz * a + ux * b, (Math.random() - 0.5) * 5, 1.5 + Math.random() * 3.5, (Math.random() - 0.5) * 5, 0.5 + Math.random() * 0.4, leaf ? 2.4 : 3.2, leaf ? lf : 0x5c5038, leaf ? 7 : 5, 1.2, 0.35);
+  }
+  sfx("thud");
+  if (d < 25) {
+    SHK = Math.max(SHK, 0.03 * (1 - d / 25));
+    vib(20);
+  }
+}
+// ---- pieces of a stone or a crystal: they fly apart, bounce once, lie and shrink away; one instanced mesh, drawn only while there
+// are any ----
+const CHK = { MAX: 60, n: 0, m: null, p: [], q: new THREE.Quaternion(), M: new THREE.Matrix4(), P: new THREE.Vector3(), S: new THREE.Vector3(), a: new THREE.Vector3(), C: { stone: [0x7a7f95, 0x8b8ea0, 0x6a6c80], crystal: [0x6a86e6, 0x5a66d2, 0x86a4f2] } };
+function chkInit() {
+  if (CHK.m) return;
+  // a lump with flat faces: a ball of 20 faces, its corners pushed in and out
+  const g = new THREE.IcosahedronGeometry(1, 0),
+    p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i),
+      y = p.getY(i),
+      z = p.getZ(i),
+      k = 0.78 + 0.3 * Math.abs(Math.sin(x * 12.9 + y * 7.3 + z * 4.1));
+    p.setXYZ(i, x * k, y * k * 0.85, z * k);
+  }
+  g.computeVertexNormals();
+  const m = new THREE.InstancedMesh(g, new THREE.MeshLambertMaterial({ color: 0xffffff }), CHK.MAX);
+  m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(CHK.MAX * 3), 3);
+  m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  m.frustumCulled = false;
+  m.matrixAutoUpdate = false;
+  m.count = 0;
+  m.visible = false;
+  scene.add(m);
+  CHK.m = m;
+  for (let i = 0; i < CHK.MAX; i++) CHK.p.push({ t: 0, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, s: 1, sy: 1, r: 0, w: 0, ax: new THREE.Vector3(0, 1, 0), c: new THREE.Color() });
+}
+// num pieces of node n, away from the hero and to the sides (not into his face); v: how fast they go
+function stoneBits(n, num, v) {
+  if (!CHK.m) chkInit();
+  const k = n.bs || 1,
+    cr = n.type == "crystal",
+    C = CHK.C[cr ? "crystal" : "stone"],
+    a0 = Math.atan2(n.z - pl.position.z, n.x - pl.position.x);
+  for (let i = 0; i < num && CHK.n < CHK.MAX; i++) {
+    const q = CHK.p[CHK.n++],
+      a = a0 + ((i + Math.random()) / num - 0.5) * 3.9;
+    q.t = 1.1 + Math.random() * 0.25;
+    q.x = n.x + Math.cos(a) * 0.5 * k;
+    q.z = n.z + Math.sin(a) * 0.5 * k;
+    q.y = n.m.position.y + (0.4 + Math.random() * 0.6) * k;
+    q.vx = Math.cos(a) * v * (0.7 + Math.random() * 0.6);
+    q.vz = Math.sin(a) * v * (0.7 + Math.random() * 0.6);
+    q.vy = v * (0.9 + Math.random() * 0.6);
+    q.s = (cr ? 0.22 : 0.34) * k * (num > 3 ? 1 + Math.random() * 0.35 : 0.55);
+    q.sy = cr ? 1.9 : 1;
+    q.r = Math.random() * 6;
+    q.w = (Math.random() < 0.5 ? -1 : 1) * (4 + Math.random() * 6);
+    q.ax.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize();
+    q.c.setHex(C[(Math.random() * 3) | 0]);
+  }
+}
+function stoneUpd(dt) {
+  const C = CHK;
+  if (!C.m || (!C.n && !C.m.visible)) return;
+  for (let i = 0; i < C.n; i++) {
+    const q = C.p[i];
+    q.t -= dt;
+    if (q.t <= 0) {
+      C.p[i] = C.p[--C.n]; // gone: the last one takes its place
+      C.p[C.n] = q;
+      i--;
+      continue;
+    }
+    q.vy -= 15 * dt;
+    q.x += q.vx * dt;
+    q.y += q.vy * dt;
+    q.z += q.vz * dt;
+    q.r += q.w * dt;
+    const fl = q.s * 0.7;
+    if (q.y < fl) {
+      q.y = fl;
+      q.vy = q.vy < -2 ? -q.vy * 0.35 : 0;
+      q.vx *= 0.55;
+      q.vz *= 0.55;
+      q.w *= 0.4;
+    }
+    const s = q.s * Math.min(1, q.t / 0.3);
+    C.M.compose(C.P.set(q.x, q.y, q.z), C.q.setFromAxisAngle(q.ax, q.r), C.S.set(s, s * q.sy, s));
+    C.M.toArray(C.m.instanceMatrix.array, i * 16);
+    q.c.toArray(C.m.instanceColor.array, i * 3);
+  }
+  C.m.count = C.n;
+  C.m.visible = C.n > 0;
+  C.m.instanceMatrix.needsUpdate = C.m.instanceColor.needsUpdate = true;
 }
 
 // ---- autosave (localStorage) ----
@@ -25434,6 +26564,7 @@ function useDrink() {
   }
   inv.drink--;
   EN = 90;
+  useShow("energy"); // the can in the left hand, with its sound (25za)
   say("Energy drink! You run twice as fast for 90 s");
   if (!(inv.drink > 0) && autoMake("energy")) say("Energy drink! 90 s. A new one was crafted");
   ui();

@@ -65,7 +65,12 @@ function shWarm() {
     // the ground, the river, the clouds and the fireflies were also built only in the game
     put(GMAT, vc);
     if (typeof WATERM != "undefined" && WATERM) put(WATERM);
-    put(new THREE.MeshLambertMaterial({ flatShading: true, fog: false })); // (the clouds: 20-plane)
+    // the sky, the clouds (20)
+    if (!FSH) {
+      flyFxInit();
+      flyFxShow(false);
+    }
+    if (!CLM.m) cloudMerge();
     {
       const pg = new THREE.BufferGeometry();
       pg.setAttribute("position", new THREE.Float32BufferAttribute([0, 0, 0], 3));
@@ -89,6 +94,12 @@ function shWarm() {
         }
       } catch (e) {}
     }
+    bitInit(); // the sparks (09), the pieces of stones (25zc)
+    chkInit();
+    rainInit(); // a shower and its drops on the ground (25d)
+    splInit();
+    brFly(); // the bridges of the plane (25p)
+    if (BRF.m) BRF.m.visible = false;
     scene.add(g);
     ren.compile(scene, cam);
     // the held things and the hands have a scene of their own without fog: other programs, built until now at the first
@@ -97,11 +108,24 @@ function shWarm() {
     magFix();
     harvFix();
     sawFix();
+    for (const k in TOOLX) heldMerge(k); // each of them one mesh (25za)
     for (const k in HNDS) hndOf(k).visible = false;
+    useInit(); // the medkit and the can in the hand, the fists (25za)
+    fistInit();
+    cabInit(); // the cabin of a car (25zb)
     const fw = [new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide }), new THREE.MeshBasicMaterial({ map: tx, transparent: true, depthWrite: false, side: THREE.DoubleSide })].map((m) => new THREE.Mesh(geo, m)); // (the flash of a shot, muzzleFlash in 09)
     for (const o of fw) WSC.add(o), tmp.push(o.material);
     ren.compile(WSC, WCAM);
     for (const o of fw) WSC.remove(o);
+    // the first damage word (25a), in the scene of the stick
+    if (!STKG.s) stickInit();
+    if (!POPS.length) {
+      const e = { m: popMesh(), w: { x: 0, y: 0, z: 0 }, t: 0, p: 0, b: 0 };
+      e.m.visible = false;
+      STKG.s.add(e.m);
+      POPS.push(e);
+    }
+    ren.compile(STKG.s, STKG.c);
     scene.remove(g);
     for (const im of hcw) (im.visible = false), scene.add(im);
     fcHide();

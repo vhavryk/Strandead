@@ -79,6 +79,19 @@ function envUpd(dt) {
   }
   const sky = ENVS.sky.map((v) => v * (1 - 0.35 * r) + 0.62 * 0.35 * r);
   if (FSKY) FSKY.material.color.setRGB(sky[0], sky[1], sky[2]);
+  SKYG.r.value = Math.min(1, r * 1.15) * 0.95;
+  if (r > 0.001) {
+    // (the colour of the hour, which the dome is multiplied by, taken out: a shower in the evening is grey too)
+    const l = (sky[0] + sky[1] + sky[2]) / 3;
+    SKYG.lo.value.setRGB((SKYG.LO[0] * l) / sky[0], (SKYG.LO[1] * l) / sky[1], (SKYG.LO[2] * l) / sky[2]);
+    SKYG.hi.value.setRGB((SKYG.HI[0] * l) / sky[0], (SKYG.HI[1] * l) / sky[1], (SKYG.HI[2] * l) / sky[2]);
+  }
+  if (FCL) {
+    // the clouds of a shower: dark grey, darker below
+    const m = (FLYING || !CLM.m ? FCL[0] : CLM.m).material;
+    m.color.setRGB(1 - 0.66 * r, 1 - 0.63 * r, 1 - 0.66 * r); // (little of the violet light from below)
+    m.emissive.setRGB(0.541 - 0.22 * r, 0.588 - 0.21 * r, 0.659 - 0.25 * r);
+  }
   sun.color.copy(_esun);
   sun.intensity = ENVS.si * (1 - 0.5 * r);
   ENV.hemi.intensity = ENVS.hi * (1 - 0.15 * r);
@@ -94,27 +107,99 @@ function envUpd(dt) {
   }
   rainFx(dt, r);
 }
+// the blue of the dome only got darker in a shower (its colour is multiplied): here it turns grey, light at the horizon (the
+// colour of the haze) and dark overhead (the user, 25.12.2026). In the corners of the dome, not in each pixel: the sky is half the screen
+const SKYG = { r: { value: 0 }, lo: { value: new THREE.Color() }, hi: { value: new THREE.Color() }, LO: [0.819, 0.868, 0.918], HI: [0.53, 0.58, 0.65] };
+function skyRain(m) {
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uSkR = SKYG.r;
+    sh.uniforms.uSkLo = SKYG.lo;
+    sh.uniforms.uSkHi = SKYG.hi;
+    sh.vertexShader = sh.vertexShader
+      .replace("#include <common>", "#include <common>\nuniform float uSkR;uniform vec3 uSkLo,uSkHi;")
+      .replace("#include <color_vertex>", "#include <color_vertex>\nvColor=mix(vColor,mix(uSkHi,uSkLo,smoothstep(.55,.92,dot(vColor,vec3(.3,.59,.11)))),uSkR);");
+  };
+}
+// ---- drops hitting the ground round the hero: a small ring and three spikes of water, 0.28 s each (one draw call, only in a shower) ----
+const SPL = { m: null, N: 48, T: 0.28, D: null };
+function splInit() {
+  if (SPL.m) return;
+  const P = [],
+    n = 7,
+    at = (i, r, y) => [Math.cos((i / n) * 6.2832) * r, y, Math.sin((i / n) * 6.2832) * r];
+  for (let i = 0; i < n; i++) P.push(...at(i, 0.62, 0), ...at(i, 1, 0), ...at(i + 1, 1, 0), ...at(i, 0.62, 0), ...at(i + 1, 1, 0), ...at(i + 1, 0.62, 0));
+  for (const i of [0.4, 2.8, 5.1]) P.push(...at(i - 0.35, 0.5, 0), ...at(i + 0.35, 0.5, 0), ...at(i, 0.85, 1.5));
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3));
+  const m = new THREE.InstancedMesh(
+    g,
+    new THREE.MeshBasicMaterial({ color: 0xe8f0f8, transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 }),
+    SPL.N,
+  );
+  m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  m.instanceMatrix.array.fill(0);
+  for (let i = 0; i < SPL.N; i++) m.instanceMatrix.array[i * 16 + 15] = 1;
+  m.frustumCulled = false;
+  m.matrixAutoUpdate = false;
+  m.renderOrder = 2;
+  m.visible = false;
+  scene.add(m);
+  SPL.m = m;
+  SPL.D = new Float32Array(SPL.N); // seconds left of each
+}
+function splUpd(dt, r) {
+  const m = SPL.m,
+    on = r > 0.15 && !FLYING;
+  if (!m) return void (on && splInit());
+  if (m.visible !== on) m.visible = on;
+  if (!on) return;
+  const A = m.instanceMatrix.array,
+    n = Math.round(SPL.N * Math.min(1, r));
+  m.count = n;
+  for (let i = 0; i < n; i++) {
+    const a = i * 16;
+    SPL.D[i] -= dt;
+    if (SPL.D[i] <= 0) {
+      // the next drop: in front of the camera, 1.6 to 14 m away
+      const w = yaw + Math.PI + (Math.random() - 0.5) * 2.1,
+        d = 1.6 + 12.4 * Math.pow(Math.random(), 1.4);
+      SPL.D[i] = SPL.T * (0.7 + Math.random() * 0.6);
+      A[a + 12] = cam.position.x + Math.sin(w) * d;
+      A[a + 13] = 0.1; // (over the roads)
+      A[a + 14] = cam.position.z + Math.cos(w) * d;
+    }
+    const u = 1 - Math.min(1, SPL.D[i] / SPL.T),
+      s = 0.045 + 0.13 * u;
+    A[a] = A[a + 10] = s;
+    A[a + 5] = 0.12 * Math.sin(Math.PI * Math.min(1, u * 1.15 + 0.1));
+  }
+  m.instanceMatrix.needsUpdate = true;
+}
 // ---- rain drops: short slanting streaks round the camera (one draw call) ----
 const RAIN = { m: null, N: 320, R: 16, H: 14 };
-function rainFx(dt, r) {
-  if (!RAIN.m) {
-    const geo = new THREE.BufferGeometry(),
-      p = new Float32Array(RAIN.N * 6);
-    for (let i = 0; i < RAIN.N; i++) {
-      const x = (Math.random() * 2 - 1) * RAIN.R,
-        y = Math.random() * RAIN.H,
-        z = (Math.random() * 2 - 1) * RAIN.R;
-      p.set([x, y, z, x + 0.12, y + 0.9, z], i * 6);
-    }
-    geo.setAttribute("position", new THREE.BufferAttribute(p, 3));
-    RAIN.m = new THREE.LineSegments(
-      geo,
-      new THREE.LineBasicMaterial({ color: 0xdce6f2, transparent: true, opacity: 0, depthWrite: false }),
-    );
-    RAIN.m.frustumCulled = false;
-    scene.add(RAIN.m);
+function rainInit() {
+  if (RAIN.m) return;
+  const geo = new THREE.BufferGeometry(),
+    p = new Float32Array(RAIN.N * 6);
+  for (let i = 0; i < RAIN.N; i++) {
+    const x = (Math.random() * 2 - 1) * RAIN.R,
+      y = Math.random() * RAIN.H,
+      z = (Math.random() * 2 - 1) * RAIN.R;
+    p.set([x, y, z, x + 0.12, y + 0.9, z], i * 6);
   }
+  geo.setAttribute("position", new THREE.BufferAttribute(p, 3));
+  RAIN.m = new THREE.LineSegments(
+    geo,
+    new THREE.LineBasicMaterial({ color: 0xdce6f2, transparent: true, opacity: 0, depthWrite: false }),
+  );
+  RAIN.m.frustumCulled = false;
+  RAIN.m.visible = false;
+  scene.add(RAIN.m);
+}
+function rainFx(dt, r) {
+  if (!RAIN.m) rainInit();
   RAIN.m.visible = r > 0.02;
+  splUpd(dt, r);
   if (typeof audLvl == "function" && AUD.ctx && AUD.ctx.state == "running")
     audLvl(audLoop("rain", "sine", 1, 5200, 0.4, 1), MENUON ? 0 : r * 0.07, 0, 0.5);
   if (!RAIN.m.visible) return;

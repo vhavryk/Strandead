@@ -28,7 +28,7 @@ function farSky(on) {
   const L = on ? 3 : 0;
   if (FAR.sky === L) return;
   FAR.sky = L;
-  for (const o of [FSKY, SUN.m, ...(FCL || [])]) if (o) o.traverse((c) => c.layers.set(L));
+  for (const o of [FSKY, SUN.m, CLM.m, ...(FCL || [])]) if (o) o.traverse((c) => c.layers.set(L));
   scene.traverse((o) => {
     if (o.isLight) o.layers.enable(2), o.layers.enable(3), o.layers.enable(4);
   });
@@ -209,7 +209,9 @@ function farHide() {
           const c = chunks.get(Math.floor(x / CS) + "," + Math.floor(z / CS));
           here = !!c && !c.fill && !c.lite;
         } else if (F.kind == "poi") here = V.includes(F.p);
-        else here = V.some((p) => Math.hypot(x - p.x, z - p.z) < (p.fr || p.r || 40) + 25);
+        // (the park in the middle of the city is no place of its own: its real trees and things are always there. Without this
+        // their pictures stood over them, and a felled tree went on standing; 25.12.2026)
+        else here = Math.hypot(x, z) < 45 || V.some((p) => Math.hypot(x - p.x, z - p.z) < (p.fr || p.r || 40) + 25);
       }
       if (here) {
         if (!F.ht[i]) F.ht[i] = now;

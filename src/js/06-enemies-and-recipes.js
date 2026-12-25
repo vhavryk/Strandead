@@ -612,10 +612,10 @@ function die() {
     MENUON = true;
   }, 900);
 }
-const FALL = [];
-function knockTree(n) {
+// a tree hit by a car goes over the way the car drives (25zc)
+function knockTree(n, dx, dz) {
   nodeTaken(n);
-  FALL.push({ n, t: 0 });
+  treeFell(n, dx, dz, true);
 }
 var BHT = 0,
   BHS = "";
@@ -679,16 +679,8 @@ function combatUpd(dt) {
   colUpd(dt);
   magnetUpd(dt);
   mineUpd(dt);
-  for (let i = FALL.length - 1; i >= 0; i--) {
-    const fl = FALL[i];
-    fl.t += dt;
-    fl.n.m.rotation.z = Math.min(1.4, fl.t * 3);
-    if (fl.t > 0.8) {
-      fl.n.m.visible = false;
-      fl.n.m.rotation.z = 0;
-      FALL.splice(i, 1);
-    }
-  }
+  fellUpd(dt); // (25zc)
+  stoneUpd(dt);
   if (DRIVE) {
     driveUpd(dt);
     streamMore();

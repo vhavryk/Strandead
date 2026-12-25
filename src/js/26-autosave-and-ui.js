@@ -1044,6 +1044,7 @@ function useDrink() {
   }
   inv.drink--;
   EN = 90;
+  useShow("energy"); // the can in the left hand, with its sound (25za)
   say("Energy drink! You run twice as fast for 90 s");
   if (!(inv.drink > 0) && autoMake("energy")) say("Energy drink! 90 s. A new one was crafted");
   ui();

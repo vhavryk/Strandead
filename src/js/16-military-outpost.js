@@ -881,7 +881,6 @@ function sawCut() {
   }
 }
 function sawUpd(dt) {
-  sawFell(dt);
   // the chainsaw on the workbench: visible once Tess is vaccinated, until you take it
   const o = SAWO || null;
   if (VAC.tess && !gear.saw) {
@@ -918,7 +917,7 @@ function sawUpd(dt) {
   SAWS -= dt;
   if (SAWS > 0) return;
   SAWS = 0.1;
-  // trees within 3 m (a tree's collision keeps you about 1.2 m from its centre): cut down - it shrinks away over 0.7 s
+  // trees within 3 m (a tree's collision keeps you about 1.2 m from its centre): cut down
   for (const n of nodes) {
     if (n.type != "wood" || n.t > 0 || n.hp <= 0 || !n.m.visible) continue;
     const dx = n.x - px,
@@ -926,29 +925,11 @@ function sawUpd(dt) {
     if (dx * dx + dz * dz > 9) continue;
     n.hp = 0;
     inv.wood += n.gain;
-    SAWF.push({ n, t: 0, s: n.m.scale.clone(), y: n.m.position.y });
+    treeFell(n, dx, dz); // it falls away from the hero (25zc)
+    nodeTaken(n);
     sparks(n.x, 1.2, n.z, 0xc8a060, 10);
     say("+" + n.gain + " wood");
     ui();
-  }
-}
-// trees being cut: they shrink and sink, then are gone (and come back later like any harvested tree)
-const SAWF = [];
-function sawFell(dt) {
-  for (let i = SAWF.length - 1; i >= 0; i--) {
-    const f = SAWF[i];
-    f.t += dt;
-    const k = Math.min(1, f.t / 0.7),
-      e = 1 - k * k;
-    f.n.m.scale.set(f.s.x * Math.max(0.05, e), f.s.y * Math.max(0.05, e), f.s.z * Math.max(0.05, e));
-    f.n.m.position.y = f.y - k * 0.4;
-    if (k >= 1) {
-      f.n.m.visible = false;
-      f.n.m.scale.copy(f.s);
-      f.n.m.position.y = f.y;
-      nodeTaken(f.n);
-      SAWF.splice(i, 1);
-    }
   }
 }
 // ---- the invisibility cloak: turning above the floor next to Tess (once she is vaccinated).

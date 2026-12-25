@@ -51,18 +51,13 @@ function popMesh() {
   m.frustumCulled = false;
   return m;
 }
-// n random letters side by side, the middle of the word at 0, 0 (y goes down on this screen)
-function popWord(m, n) {
+// the letters l (their numbers in ALPH) side by side, the middle of the word at 0, 0 (y goes down on this screen)
+function popWord(m, l) {
   const G = POPG,
     P = m.geometry.attributes.position,
-    U = m.geometry.attributes.uv,
-    l = [];
+    U = m.geometry.attributes.uv;
   let W = -G.GAP;
-  for (let i = 0; i < n; i++) {
-    const c = (Math.random() * ALPH.length) | 0;
-    l.push(c);
-    W += ALPH[c][0] * G.K + G.GAP;
-  }
+  for (let i = 0; i < l.length; i++) W += ALPH[l[i]][0] * G.K + G.GAP;
   const s = Math.min(1, G.W / W); // a long word is smaller
   let x = (-W / 2) * s;
   l.forEach((c, i) => {
@@ -79,55 +74,74 @@ function popWord(m, n) {
     x += (w + G.GAP) * s;
   });
   P.needsUpdate = U.needsUpdate = true;
-  m.geometry.setDrawRange(0, n * 6);
+  m.geometry.setDrawRange(0, l.length * 6);
 }
+// one word for each alien (the user, 25.12.2026; before, every hit made a word of its own, and in a crowd they lay one over another):
+// a hit while its word is still there makes the word longer and keeps it; it flies out once, waits beside
+// the alien while the fire goes on and fades 0.36 s before its end
 function dmgPop(f, d, kill) {
   if (!(d > 0) || !f || !f.m || !STKG.s) return;
   const k = f.m.scale.y || 1,
     p = f.m.position;
-  _pv.set(p.x, p.y + 1.1 * k, p.z).project(cam);
-  if (_pv.z > 1 || Math.abs(_pv.x) > 1.1 || Math.abs(_pv.y) > 1.1) return;
-  let e = POPS.find((q) => q.t <= 0);
+  let e = POPS.find((q) => q.t > 0 && q.f === f);
   if (!e) {
-    if (POPS.length < JUICE.POP_MAX) {
-      e = { m: popMesh() };
-      STKG.s.add(e.m);
-      POPS.push(e);
-    } else e = POPS.reduce((a, b) => (a.t < b.t ? a : b)); // the oldest one
+    _pv.set(p.x, p.y + 1.1 * k, p.z).project(cam);
+    if (_pv.z > 1 || Math.abs(_pv.x) > 1.1 || Math.abs(_pv.y) > 1.1) return;
+    e = POPS.find((q) => q.t <= 0);
+    if (!e) {
+      if (POPS.length < JUICE.POP_MAX) {
+        e = { m: popMesh(), w: { x: 0, y: 0, z: 0 } };
+        STKG.s.add(e.m);
+        POPS.push(e);
+      } else e = POPS.reduce((a, b) => (a.t < b.t ? a : b)); // the oldest one
+    }
+    e.f = f;
+    e.n = 0;
+    e.l = []; // its letters
+    e.p = 0; // the way out, 0..1
+    // to the sides and up, from 10 degrees over the horizon
+    POPA = (POPA + 0.618) % 1;
+    e.a = Math.PI * (1.055 + 0.89 * POPA); // (y goes down on this screen)
   }
   e.t = JUICE.POP_LIFE;
-  e.w = { x: p.x, y: p.y + 1.1 * k, z: p.z };
-  // the first hit on an enemy chooses the way (to the sides and up, from 10 degrees over the horizon), all the next ones
-  // follow it one after another; 1.5 s without a hit: the next one chooses anew
-  if (f.popA === undefined || Math.abs(T - f.popT) > 1.5) {
-    POPA = (POPA + 0.618) % 1;
-    f.popA = Math.PI * (1.055 + 0.89 * POPA); // (y goes down on this screen)
-  }
-  f.popT = kill ? -9 : T;
-  e.a = f.popA;
+  e.b = 0; // the short pop in size starts anew
+  e.w.x = p.x;
+  e.w.y = p.y + 1.1 * k;
+  e.w.z = p.z;
   // out of the body: its half width on the screen and 110 px more
   const pd = Math.max(1, Math.hypot(p.x - cam.position.x, p.z - cam.position.z));
   e.r = Math.min(innerHeight * 0.32, (1.1 * k * innerHeight) / (2 * pd * Math.tan((cam.fov * Math.PI) / 360))) + 110;
+  e.n += d;
   e.kill = kill;
   e.m.material.color.set(kill ? 0xff5a4a : 0xffe066);
-  popWord(e.m, Math.max(1, Math.min(POPG.MAX, Math.round(d))));
+  // a letter for each point, at most MAX; a full word: two of its letters change with each hit
+  const rl = () => (Math.random() * ALPH.length) | 0,
+    n = Math.max(1, Math.min(POPG.MAX, Math.round(e.n)));
+  if (e.l.length >= n) for (let i = 0; i < 2; i++) e.l[(Math.random() * n) | 0] = rl();
+  while (e.l.length < n) e.l.push(rl());
+  popWord(e.m, e.l);
 }
 // once a frame from stickDraw()
 function popsUpd() {
   const n = performance.now(),
-    dt = Math.min(0.05, (n - (POPS.n || n)) / 1000);
+    dt = Math.min(0.05, (n - (POPS.n || n)) / 1000),
+    L = JUICE.POP_LIFE;
   POPS.n = n;
   for (const e of POPS) {
-    if (e.t > 0) e.t -= dt;
-    const u = 1 - Math.max(0, e.t) / JUICE.POP_LIFE;
+    if (e.t > 0) {
+      e.t -= dt;
+      e.p = Math.min(1, e.p + dt / L);
+      e.b += dt / L;
+    }
     _pv.set(e.w.x, e.w.y, e.w.z).project(cam); // (stays with the place of the hit when the view turns)
     e.m.visible = e.t > 0 && _pv.z < 1;
     if (!e.m.visible) continue;
-    const o = 1 - Math.pow(1 - u, 1.3), // nearly even: a burst flies as a chain and does not pile up at the end
-      s = ((DBIG ? 19.5 : 15) / 46) * (e.kill ? 1.35 : 1) * (u < 0.12 ? 1.6 - u * 5 : 1);
+    const u = e.p,
+      o = 1 - Math.pow(1 - u, 1.3), // nearly even
+      s = ((DBIG ? 19.5 : 15) / 46) * (e.kill ? 1.35 : 1) * (e.b < 0.12 ? 1.6 - e.b * 5 : 1);
     e.m.position.set((_pv.x * 0.5 + 0.5) * innerWidth + Math.cos(e.a) * e.r * o, (0.5 - _pv.y * 0.5) * innerHeight + Math.sin(e.a) * e.r * o + 8 * u * u, 0);
     e.m.scale.set(s, s, 1);
-    e.m.material.opacity = u < 0.55 ? 1 : (1 - u) / 0.45;
+    e.m.material.opacity = Math.min(1, e.t / (0.45 * L));
   }
 }
 // called from hitFx(): the damage is the drop in the enemy's health since the last hit
@@ -155,6 +169,7 @@ function juiceHit(f, kill) {
 const KICK = { p: 0, BACK: 14, pistol: 0.022, shotgun: 0.06, rifle: 0.011, MAX: 0.08 };
 function kickShot(t) {
   KICK.p = Math.min(KICK.MAX, KICK.p + (KICK[t] || 0.02));
+  heldKick(t); // the gun itself: the muzzle up and back (25za)
   // (no light on the world: a shot made the sky light 40 % stronger for 0.07 s, the whole real world to 120 m went 24 %
   // brighter and the pictures and the sky did not; with the rifle the view flickered 9 times a second. The user,
   // 24.12.2026: "when you shoot the picture changes". The flash at the barrel stays, muzzleFlash in 09)
@@ -452,26 +467,29 @@ function tcbShow(title, line) {
   STG.e.classList.add("on");
   sfx("done");
 }
-// ---- a tree / rock / crystal hit with the axe: a short wobble and a spray of chips in its colour ----
+// ---- a tree / rock / crystal hit with the axe: a short wobble along the blow, chips in its colour; a tree leans over a little
+// more with each blow, a rock or a crystal loses two pieces (25zc) ----
 const WOB = [],
   CHIPC = { wood: 0x8a5a2b, stone: 0xa3a3ae, crystal: 0x7fd0ff };
 function nodeHitFx(n) {
   if (!n || !n.m) return;
   sparks(n.x, 1.0 * (n.bs || 1), n.z, CHIPC[n.type] || 0xaaaaaa, 9);
+  if (n.type != "wood") stoneBits(n, 2, 2.6);
+  if (n.hp <= 0) return; // (the last blow: it falls or breaks, meleeDmg)
   if (!WOB.includes(n)) WOB.push(n);
   n.wob = 0.3;
-  n.wr0 = n.wr0 === undefined ? n.m.rotation.z : n.wr0;
+  if (!n.q0) n.q0 = n.m.quaternion.clone(); // how it stands
+  if (!n.wax) n.wax = new THREE.Vector3();
+  fellAxis(n.wax, n.x - pl.position.x, n.z - pl.position.z);
+  if (n.type == "wood") n.ln = FELL.LEAN * (n.max - n.hp);
 }
 function nodeWobUpd(dt) {
   for (let i = WOB.length - 1; i >= 0; i--) {
     const n = WOB[i];
     n.wob -= dt;
-    if (n.wob <= 0 || !n.m) {
-      if (n.m) n.m.rotation.z = n.wr0 || 0;
-      WOB.splice(i, 1);
-      continue;
-    }
-    n.m.rotation.z = (n.wr0 || 0) + Math.sin(n.wob * 55) * 0.09 * (n.wob / 0.3); // dies away in 0.3 s
+    const on = n.wob > 0 && !!n.m;
+    if (n.m && !(n.t > 0)) n.m.quaternion.copy(FELL.q.setFromAxisAngle(n.wax, (n.ln || 0) + (on ? Math.sin(n.wob * 55) * 0.05 * (n.wob / 0.3) : 0))).multiply(n.q0); // dies away in 0.3 s
+    if (!on || n.t > 0) WOB.splice(i, 1);
   }
 }
 // ---- spores in the air: a few dozen faint glowing motes drifting around the hero (one draw call) ----

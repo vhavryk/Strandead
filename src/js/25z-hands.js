@@ -236,7 +236,11 @@ function hndArm() {
 function hndOf(k) {
   if (HND.M[k] || !HNDS[k]) return HND.M[k];
   const o = { P: [], C: [] };
-  for (const q of HNDS[k]) hndMake(o, q);
+  for (const q of HNDS[k]) {
+    q.v0 = o.P.length; // this hand's corners in the mesh
+    hndMake(o, q);
+    q.v1 = o.P.length;
+  }
   tool.add((HND.M[k] = hndMesh(o)));
   while (HND.arm.length < 2) {
     const a = hndArm();
@@ -248,27 +252,47 @@ function hndOf(k) {
   return HND.M[k];
 }
 const HNA = [0, 1, 2, 3].map(() => new THREE.Vector3());
+// sleeve i to the hand q, which stands in the space of the matrix M (s: how much that space is scaled; dy: the elbow so much lower)
+function hndSleeve(i, q, M, s, dy) {
+  const a = HND.arm[i],
+    w = HNA[0],
+    d = HNA[1],
+    x = HNA[2],
+    y = HNA[3];
+  if (!a) return;
+  a.visible = true;
+  w.copy(q.w).applyMatrix4(M);
+  d.set(q.e[0], q.e[1] - (dy || 0), q.e[2]).sub(w).normalize();
+  y.copy(q.b).transformDirection(M);
+  x.crossVectors(y, d).normalize();
+  y.crossVectors(d, x);
+  s *= q.s;
+  a.matrix.makeBasis(x, y, d);
+  a.matrix.scale(y.set(s, s, s)).setPosition(w);
+  a.matrixWorldNeedsUpdate = true;
+}
 // each frame, right before the held thing is drawn: which hands show, and the sleeves from the wrists to the elbows
 function hndUpd() {
-  let cur = th.visible ? "melee" : null;
-  for (const k in TOOLX) if (TOOLX[k].visible) cur = k;
-  const m = cur && hndOf(cur);
+  const cur = tool.visible ? heldKey() : null,
+    m = cur && hndOf(cur),
+    us = HM.g && HM.g.visible; // the left hand has the medkit or the can (25za)
+  let n = 0;
   for (const k in HND.M) HND.M[k].visible = HND.M[k] === m;
-  if (m) tool.updateMatrix(); // (the held things' scene has no transform of its own: this is its place in the world too)
-  for (let i = 0; i < HND.arm.length; i++) {
-    const a = HND.arm[i],
-      q = m && HNDS[cur][i];
-    a.visible = !!q;
-    if (!q) continue;
-    const [w, d, x, y] = HNA;
-    w.copy(q.w).applyMatrix4(tool.matrix);
-    d.set(q.e[0], q.e[1], q.e[2]).sub(w).normalize();
-    y.copy(q.b).transformDirection(tool.matrix);
-    x.crossVectors(y, d).normalize();
-    y.crossVectors(d, x);
-    const s = q.s * tool.scale.x;
-    a.matrix.makeBasis(x, y, d);
-    a.matrix.scale(HNA[3].set(s, s, s)).setPosition(w);
-    a.matrixWorldNeedsUpdate = true;
+  if (m) {
+    const L = HNDS[cur];
+    let r = null;
+    tool.updateMatrix(); // (the held things' scene has no transform of its own: this is its place in the world too)
+    for (let i = 0; i < L.length; i++) {
+      if (us && L[i].h < 0) continue;
+      r = L[i];
+      hndSleeve(n++, r, tool.matrix, tool.scale.x, HM.dy);
+    }
+    m.visible = !!r;
+    if (us && r) m.geometry.setDrawRange(r.v0, r.v1 - r.v0);
+    else m.geometry.setDrawRange(0, Infinity);
   }
+  if (us) hndSleeve(n++, HNDU[HM.use], HM.g.matrix, 1);
+  for (let i = 0; i < HM.F.length; i++) if (HM.F[i].visible) hndSleeve(n++, HNDF[i], HM.F[i].matrix, 1);
+  if (CAB.on) for (let i = 0; i < 2; i++) hndSleeve(n++, HNDW[i], CAB.wh.matrix, 1); // the hands on the wheel (25zb)
+  for (; n < HND.arm.length; n++) HND.arm[n].visible = false;
 }

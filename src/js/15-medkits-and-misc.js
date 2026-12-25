@@ -981,6 +981,7 @@ function useMed() {
   if (bleed) {
     bleed = false;
     MED--;
+    useShow("medkit"); // in the left hand, with its sound (25za)
     if (MED < 1 && autoMake("medkit")) say("Bleeding stopped. A new medkit was crafted");
     else say("Bleeding stopped");
   } else if (hp >= MAXHP) {
@@ -989,6 +990,7 @@ function useMed() {
   } else {
     hp = Math.min(MAXHP, hp + MAXHP * 0.2);
     MED--;
+    useShow("medkit");
     if (MED < 1 && autoMake("medkit")) say("+20% health. A new medkit was crafted");
     else say("+20% health");
   }

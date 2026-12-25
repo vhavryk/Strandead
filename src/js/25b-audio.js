@@ -163,6 +163,51 @@ const SFX = {
     audNoise(t, 0.03, 4000, 2, "highpass", 0.35);
     audTone(t, 0.03, 1800, 0, "square", 0.08);
   },
+  // the swap: cloth, then a soft click
+  swap: (t) => {
+    audNoise(t, 0.09, 1500, 1.2, "bandpass", 0.14, 2600);
+    audNoise(t + 0.12, 0.03, 3600, 2, "highpass", 0.16);
+    audTone(t + 0.12, 0.03, 1200, 0, "square", 0.04);
+  },
+  // the medkit: its lock, then three warm notes up
+  heal: (t) => {
+    audNoise(t, 0.04, 3200, 2, "highpass", 0.22);
+    audNoise(t + 0.08, 0.16, 1400, 1.4, "bandpass", 0.2, 3000);
+    audTone(t + 0.16, 0.16, 523, 0, "triangle", 0.15);
+    audTone(t + 0.26, 0.16, 659, 0, "triangle", 0.15);
+    audTone(t + 0.36, 0.3, 784, 0, "triangle", 0.17);
+  },
+  // the can: it hisses open, two gulps
+  drink: (t) => {
+    audNoise(t, 0.05, 2400, 2, "bandpass", 0.35);
+    audNoise(t + 0.03, 0.2, 5200, 0.8, "highpass", 0.22);
+    audTone(t + 0.26, 0.09, 260, 150, "sine", 0.32);
+    audTone(t + 0.42, 0.09, 240, 140, "sine", 0.3);
+  },
+  punch: (t) => {
+    audNoise(t, 0.09, 620, 0.9, "lowpass", 0.6, 200);
+    audTone(t, 0.09, 150, 65, "sine", 0.4);
+  },
+  // a tree goes over: the wood creaks and tears, the leaves rush
+  timber: (t) => {
+    audNoise(t, 0.12, 1700, 3, "bandpass", 0.45, 900);
+    audTone(t + 0.05, 0.5, 210, 85, "sawtooth", 0.05);
+    audNoise(t + 0.1, 0.55, 900, 4, "bandpass", 0.3, 380);
+    audNoise(t + 0.45, 0.6, 2400, 0.5, "highpass", 0.06);
+  },
+  // ... and hits the ground
+  thud: (t) => {
+    audNoise(t, 0.4, 420, 0.7, "lowpass", 0.8, 80);
+    audTone(t, 0.32, 78, 34, "sine", 0.7);
+    audNoise(t, 0.35, 2600, 0.5, "highpass", 0.12);
+  },
+  // a stone breaks
+  crack: (t) => {
+    audNoise(t, 0.08, 2600, 1.4, "bandpass", 0.6, 900);
+    audNoise(t + 0.04, 0.22, 760, 0.8, "lowpass", 0.45, 200);
+    audNoise(t + 0.2, 0.05, 1500, 2, "bandpass", 0.16);
+    audNoise(t + 0.29, 0.05, 1200, 2, "bandpass", 0.12);
+  },
   step: (t) => {
     audNoise(t, 0.07, 420 + Math.random() * 160, 0.9, "lowpass", 0.16);
   },
@@ -180,7 +225,7 @@ const SFX = {
   },
 };
 // gap (s) below which the same sound is not started again (a rifle burst or many pickups in one frame)
-const SFXGAP = { laser: 0.2, lzcharge: 1, rifle: 0.06, pick: 0.06, kill: 0.05, hurt: 0.15, chop: 0.05, step: 0.18, growl: 0.5, roar: 3, click: 0.2, beat: 0.3 };
+const SFXGAP = { timber: 0.2, thud: 0.15, crack: 0.08, swap: 0.25, heal: 0.3, drink: 0.3, laser: 0.2, lzcharge: 1, rifle: 0.06, pick: 0.06, kill: 0.05, hurt: 0.15, chop: 0.05, step: 0.18, growl: 0.5, roar: 3, click: 0.2, beat: 0.3 };
 function sfx(name) {
   if (!AUD.ctx || !AUD.on || !SFX[name] || AUD.ctx.state != "running") return;
   const t = AUD.ctx.currentTime;

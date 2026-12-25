@@ -424,60 +424,142 @@ document.body.appendChild(hdb);
   }
   document.body.appendChild(bt);
 }
-const FX = [],
-  TRC = [],
-  fxG = new THREE.BoxGeometry(0.1, 0.1, 0.1),
-  FXM = {};
-function sprayPuff(x, y, z) {
-  const mt = FXM.spw || (FXM.spw = M(0xffffff, 0xffffff));
-  for (let i = 0; i < 3; i++) {
-    const m = new THREE.Mesh(fxG, mt);
-    m.position.set(x, y, z);
-    scene.add(m);
-    FX.push({
-      m,
-      vx: (Math.random() - 0.5) * 10,
-      vy: Math.random() * 2,
-      vz: (Math.random() - 0.5) * 10,
-      t: 0.4,
-      k: 10,
-    });
+// ---- sparks, chips, spray and fireworks: small cubes that fly and fall, all of them one instanced mesh ----
+// (25.12.2026: each was a mesh of its own, 100-180 draw calls in a fight, an explosion or fireworks, and new objects each time)
+const TRC = [],
+  BIT = { MAX: 900, F: 12, n: 0, m: null, D: null, c: new THREE.Color(), cd: false };
+function bitInit() {
+  if (BIT.m) return;
+  const g = new THREE.BoxGeometry(0.1, 0.1, 0.1),
+    // what the daylight made of a glowing cube before: right, left, top, bottom, front, back
+    L = [[2.06, 1.93, 1.99], [1.67, 1.59, 1.72], [2.6, 2.47, 2.37], [1.4, 1.28, 1.51], [1.93, 1.82, 1.9], [1.67, 1.59, 1.72]],
+    C = [];
+  for (const l of L) for (let i = 0; i < 4; i++) C.push(...l);
+  g.setAttribute("color", new THREE.Float32BufferAttribute(C, 3));
+  const m = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial({ vertexColors: true }), BIT.MAX);
+  m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(BIT.MAX * 3), 3);
+  m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  m.instanceColor.setUsage(THREE.DynamicDrawUsage);
+  m.instanceMatrix.array.fill(0);
+  for (let i = 0; i < BIT.MAX; i++) m.instanceMatrix.array[i * 16 + 15] = 1;
+  m.frustumCulled = false;
+  m.matrixAutoUpdate = false;
+  m.count = 0;
+  m.visible = false;
+  scene.add(m);
+  BIT.D = new Float32Array(BIT.MAX * BIT.F);
+  BIT.m = m;
+}
+// one cube at x, y, z: its speed, how long it lives, its size (1 = 10 cm), colour, gravity, drag, how it shrinks at the end (seconds)
+function bit(x, y, z, vx, vy, vz, t, k, c, g, dr, tf) {
+  if (!BIT.m) bitInit();
+  if (BIT.n >= BIT.MAX) return;
+  const i = BIT.n++,
+    o = i * BIT.F,
+    D = BIT.D;
+  D[o] = x;
+  D[o + 1] = y;
+  D[o + 2] = z;
+  D[o + 3] = vx;
+  D[o + 4] = vy;
+  D[o + 5] = vz;
+  D[o + 6] = t;
+  D[o + 7] = k;
+  D[o + 8] = g;
+  D[o + 9] = dr;
+  D[o + 10] = tf;
+  D[o + 11] = y < -100 ? UG + 0.05 : 0.05; // the floor under it (the halls are 500 m below)
+  BIT.c.setHex(c).toArray(BIT.m.instanceColor.array, i * 3);
+  BIT.cd = true;
+  bitPut(i, tf ? k : 1);
+}
+function bitPut(i, s) {
+  const A = BIT.m.instanceMatrix.array,
+    a = i * 16,
+    D = BIT.D,
+    o = i * BIT.F;
+  A[a] = A[a + 5] = A[a + 10] = s;
+  A[a + 12] = D[o];
+  A[a + 13] = D[o + 1];
+  A[a + 14] = D[o + 2];
+}
+function bitUpd(dt) {
+  const m = BIT.m;
+  if (!m || (!BIT.n && !m.visible)) return;
+  const D = BIT.D,
+    F = BIT.F,
+    C = m.instanceColor.array;
+  for (let i = 0; i < BIT.n; i++) {
+    let o = i * F;
+    D[o + 6] -= dt;
+    if (D[o + 6] <= 0) {
+      // gone: the last one takes its place
+      const l = --BIT.n;
+      if (l == i) break;
+      D.copyWithin(o, l * F, l * F + F);
+      C.copyWithin(i * 3, l * 3, l * 3 + 3);
+      BIT.cd = true;
+      i--;
+      continue;
+    }
+    const dr = 1 - D[o + 9] * dt;
+    D[o + 4] -= D[o + 8] * dt;
+    D[o + 3] *= dr;
+    D[o + 5] *= dr;
+    D[o] += D[o + 3] * dt;
+    D[o + 1] += D[o + 4] * dt;
+    D[o + 2] += D[o + 5] * dt;
+    if (D[o + 1] < D[o + 11]) D[o + 1] = D[o + 11];
+    bitPut(i, (D[o + 10] ? Math.min(1, D[o + 6] / D[o + 10]) : D[o + 6] / 0.4 + 0.2) * D[o + 7]);
   }
+}
+// right before the picture is drawn (01): only the cubes there are go to the graphics chip
+function bitDraw() {
+  const m = BIT.m;
+  if (!m) return;
+  const n = BIT.n;
+  m.count = n;
+  m.visible = n > 0;
+  if (!n) return;
+  m.instanceMatrix.updateRange.count = n * 16;
+  m.instanceMatrix.needsUpdate = true;
+  if (BIT.cd) {
+    BIT.cd = false;
+    m.instanceColor.updateRange.count = n * 3;
+    m.instanceColor.needsUpdate = true;
+  }
+}
+function sprayPuff(x, y, z) {
+  for (let i = 0; i < 3; i++) bit(x, y, z, (Math.random() - 0.5) * 10, Math.random() * 2, (Math.random() - 0.5) * 10, 0.4, 10, 0xffffff, 14, 0, 0);
 }
 function sparks(x, y, z, c, n) {
-  const mt = FXM[c] || (FXM[c] = M(c, c));
-  for (let i = 0; i < n; i++) {
-    const m = new THREE.Mesh(fxG, mt);
-    m.position.set(x, y, z);
-    scene.add(m);
-    FX.push({
-      m,
-      vx: (Math.random() - 0.5) * 5,
-      vy: Math.random() * 4 + 1,
-      vz: (Math.random() - 0.5) * 5,
-      t: 0.4,
-    });
-  }
+  for (let i = 0; i < n; i++) bit(x, y, z, (Math.random() - 0.5) * 5, Math.random() * 4 + 1, (Math.random() - 0.5) * 5, 0.4, 1, c, 14, 0, 0);
 }
 const HFW = new THREE.Color(1, 1, 1);
+// a hit alien is white for 0.06 s, at most every 0.33 s (it was 0.18 s: under the rifle, a shot every 0.11 s, it stayed white all the
+// time and neither its colour nor its face was seen; at each shot it would flicker 9 times a second. The user, 25.12.2026)
+const HITW = { T: 0.06, GAP: 0.33 };
 function hitFx(f, kill) {
-  f.m.traverse((o) => {
-    if (o.isMesh && o.material && !Array.isArray(o.material)) {
-      if (!o.userData.fm) {
-        o.material = o.material.clone();
-        o.userData.fm = 1;
-        o.userData.e0 = o.material.emissive ? o.material.emissive.getHex() : 0;
+  if (kill || !(Math.abs(T - f._fw) < HITW.GAP)) {
+    f._fw = T;
+    f.fl = HITW.T;
+    f.m.traverse((o) => {
+      if (o.isMesh && o.material && !Array.isArray(o.material)) {
+        if (!o.userData.fm) {
+          o.material = o.material.clone();
+          o.userData.fm = 1;
+          o.userData.e0 = o.material.emissive ? o.material.emissive.getHex() : 0;
+        }
+        if (o.material.emissive) {
+          // bright hit flash: the enemy colour pushed toward white, over-driven (was a dim 45% tint)
+          o.material.emissive
+            .setHex(EBC[f.type] || 0xffa040)
+            .lerp(HFW, 0.25)
+            .multiplyScalar(kill ? 1.4 : 1.0);
+        }
       }
-      if (o.material.emissive) {
-        // bright hit flash: the enemy colour pushed toward white, over-driven (was a dim 45% tint)
-        o.material.emissive
-          .setHex(EBC[f.type] || 0xffa040)
-          .lerp(HFW, 0.25)
-          .multiplyScalar(kill ? 1.4 : 1.0);
-      }
-    }
-  });
-  f.fl = 0.18;
+    });
+  }
   f.ouch = FACE.OUCH; // the face in pain for a moment (25v)
   sparks(f.m.position.x, 1.1 * (f.m.scale.x || 1), f.m.position.z, EBC[f.type] || 0xffa040, kill ? 20 : 10);
   juiceHit(f, kill); // damage number, and a small camera kick + buzz on a kill
@@ -498,20 +580,7 @@ function fxUpd(dt) {
     r.m.scale.z = MZ.distanceTo(r.T2);
     r.m.lookAt(r.T2);
   }
-  for (let i = FX.length - 1; i >= 0; i--) {
-    const p = FX[i];
-    p.t -= dt;
-    if (p.t <= 0) {
-      scene.remove(p.m);
-      FX.splice(i, 1);
-      continue;
-    }
-    p.vy -= 14 * dt;
-    p.m.position.x += p.vx * dt;
-    p.m.position.y = Math.max(0.05, p.m.position.y + p.vy * dt);
-    p.m.position.z += p.vz * dt;
-    p.m.scale.setScalar((p.t / 0.4 + 0.2) * (p.k || 1));
-  }
+  bitUpd(dt);
   for (const f of foes)
     if (f.fl > 0) {
       f.fl -= dt;

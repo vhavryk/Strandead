@@ -96,6 +96,7 @@ function shWarm() {
     }
     bitInit(); // the sparks (09), the pieces of stones (25zc)
     chkInit();
+    crdInit();
     rainInit(); // a shower and its drops on the ground (25d)
     splInit();
     brFly(); // the bridges of the plane (25p)

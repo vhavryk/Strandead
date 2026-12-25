@@ -63,6 +63,11 @@ const MKG = {
     n: "ic-crate", w: 1.3, g: null, m: null,
     c: { mat17: 0x34424c, mat16: 0x647885, mat12: 0xffd24a, mat24: 0x9fd8d2 },
   },
+  // the energy drink: "Energy Canister" by Nick Slough (the user's model, 25.12.2026), 1.55 m high for the picture in the menu
+  ENG = {
+    n: "ic-energy", w: 0.87, g: null, m: null,
+    c: { mat17: 0x455965, mat16: 0x79919e, mat12: 0xffeb39 }, // (the model's own colours)
+  },
   // the barrel (Poly by Google), 0.95 m wide, 1.29 m high: red with a yellow belt for explosives, yellow with a black belt for the biolab
   BRR = {
     n: "ic-barrel", w: 0.95, g: null, m: null,
@@ -140,7 +145,7 @@ const MEDHB = {
   armoryin: [16, 10],
 };
 function medSpot(g, id, p, used) {
-  const hb = MEDHB[id],
+  const hb = MEDHB[id] || AMMOHB[id],
     gx = g.position.x,
     gz = g.position.z;
   let best = null,
@@ -719,14 +724,8 @@ function wIcon(id) {
       A(m, Cy(0.1, 0.14, 0.5, 8), 0x2a2d33, 0.52, 1.5, 0).rotation.z = -0.6;
       m.rotation.set(0.2, -0.5, 0);
     } else if (k == "energy") {
-      // a can of energy drink: yellow with a dark bolt
-      m = G();
-      A(m, Cy(0.45, 0.45, 1.25, 16), 0xffd21f, 0, 0.75, 0);
-      A(m, Cy(0.36, 0.45, 0.12, 16), 0xcfd6dd, 0, 1.43, 0);
-      A(m, Cy(0.45, 0.36, 0.12, 16), 0xcfd6dd, 0, 0.07, 0);
-      A(m, Bx(0.17, 0.5, 0.1), 0x2b2350, 0.09, 0.96, 0.43).rotation.z = -0.4;
-      A(m, Bx(0.17, 0.5, 0.1), 0x2b2350, -0.09, 0.58, 0.43).rotation.z = -0.4;
-      A(m, Bx(0.4, 0.13, 0.1), 0x2b2350, 0, 0.77, 0.43);
+      m = boxMesh(ENG);
+      if (!m) return ""; // the model is still loading: no picture yet
       m.rotation.set(0.2, -0.3, 0);
     } else if (k == "medkit") {
       m = mkMedkit();

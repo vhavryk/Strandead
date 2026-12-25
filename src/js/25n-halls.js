@@ -24,6 +24,7 @@ function hallEnter(g) {
   hallPut(g, g.userData.id);
   if (g.userData.id == "workshopin") hallMachines(g);
   addMeds(g);
+  addAmmo(g);
   HALLN.n++;
   HALLN.ms = performance.now() - t0;
 }

@@ -192,10 +192,19 @@ function drTurn(m, dt, slow) {
   u.w = (u.w || 0) + (w - (u.w || 0)) * Math.min(1, dt * 3); // speeds up and slows down smoothly
   m.rotation.y += u.w * dt;
 }
-// no drone for the kills: in the plane, while the ship's bomb counts down (13) and after the win (18). It used to be off
-// for good from stage 13 on, so in the sweep, the boss fights and the rescue ten kills never called it
+// no drone for the kills: in the plane, while the ship's bomb counts down (13) and after it is destroyed
+// the drones belong to the ship (the user, 25.12.2026): once it is destroyed (14) there are none at all, whoever sends them
+const shipGone = () => Q.s >= 14;
 function droneUpd(dt) {
-  if (FLYING || Q.s == 13 || Q.s >= 18) {
+  if (shipGone()) {
+    const U = window.UNL;
+    if (U && U.t_drone != 2) U.t_drone = 2; // (the drill can not be done any more: the energy drink recipe is open)
+    if (RV.on) {
+      rvEnd();
+      drBanner("");
+    }
+  }
+  if (FLYING || Q.s == 13 || shipGone()) {
     if (DR.m) droneKill();
     return;
   }

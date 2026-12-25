@@ -204,7 +204,9 @@ const DZB = new THREE.Box3();
 function dzUpd(dt) {
   for (const f of foes) {
     const dead = f.dead > 0;
-    if (dead && !f._wd && f._wv && !f.boss && f.sk && !FLYING) {
+    // (only the really killed ones: those taken away from a cleared place have health left, they used to drop dead before the
+    // hero by themselves; so did a burster that had blown itself up. The user, 25.12.2026)
+    if (dead && !f._wd && f._wv && !f.boss && f.sk && !FLYING && f.hp <= 0) {
       f.dz = DZ.T;
       f._dzy = f.m.position.y;
       f.m.updateMatrixWorld(true);

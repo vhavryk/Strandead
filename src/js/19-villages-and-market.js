@@ -762,7 +762,7 @@ function nestBoom(n) {
     } catch (e) {}
     return;
   }
-  RV.on = 1;
+  RV.on = shipGone() ? 0 : 1;
   RV.lv = 0;
   RV.t = 0;
   RV.h = 0;
@@ -789,7 +789,7 @@ function nestBoom(n) {
         ),
       3500,
     );
-  } else say("The nest is destroyed! A drone is coming for you in 5 seconds");
+  } else say(shipGone() ? "The nest is destroyed!" : "The nest is destroyed! A drone is coming for you in 5 seconds");
 }
 function nestUpd(dt) {
   NESTS[0].core = shipCore;
@@ -1117,7 +1117,7 @@ function shipBoom() {
   const d = Math.hypot(pl.position.x - 4000, pl.position.z + 40);
   if (d < 100) {
     bombHurt(4000, -40);
-  } else say("The alien ship is destroyed! Now clear the enemies around every key place: 100 at each");
+  } else say("The alien ship is destroyed! Now clear the enemies around every key place: 50 at each");
   const fl = document.createElement("div");
   fl.style.cssText =
     "position:fixed;inset:0;background:#fff;opacity:1;transition:opacity 2.5s;z-index:8;pointer-events:none";

@@ -96,34 +96,17 @@ function useInit() {
   for (const k in HNDU) {
     const o = { P: [], C: [] };
     hndMake(o, HNDU[k]);
-    if (k == "medkit") {
-      if (!MKG.g) boxGeo(MKG); // (the box that lies in the houses, 15)
-      if (MKG.g) {
-        const p = MKG.g.attributes.position,
-          c = MKG.g.attributes.color,
-          col = new THREE.Color();
-        for (let i = 0; i < p.count; i++) {
-          o.P.push(new THREE.Vector3().fromBufferAttribute(p, i).multiplyScalar(0.44));
-          if (i % 3 == 0) o.C.push(col.fromBufferAttribute(c, i).getHex());
-        }
+    // the box that lies in the houses, the canister of the Craft tab (15): kind and size in the hand
+    const [K, sc] = k == "medkit" ? [MKG, 0.44] : [ENG, 0.17];
+    if (!K.g) boxGeo(K);
+    if (K.g) {
+      const p = K.g.attributes.position,
+        c = K.g.attributes.color,
+        col = new THREE.Color();
+      for (let i = 0; i < p.count; i++) {
+        o.P.push(new THREE.Vector3().fromBufferAttribute(p, i).multiplyScalar(sc));
+        if (i % 3 == 0) o.C.push(col.fromBufferAttribute(c, i).getHex());
       }
-    } else {
-      // the can of the Craft tab: yellow with a dark bolt
-      const put = (g, c, x, y, z, rz) => {
-        const m = new THREE.Matrix4().makeRotationZ(rz || 0).setPosition(x, y, z).premultiply(new THREE.Matrix4().makeScale(0.17, 0.17, 0.17));
-        const p = g.toNonIndexed().attributes.position;
-        for (let i = 0; i < p.count; i++) {
-          o.P.push(new THREE.Vector3().fromBufferAttribute(p, i).applyMatrix4(m));
-          if (i % 3 == 0) o.C.push(c);
-        }
-      };
-      put(Cy(0.45, 0.45, 1.25, 12), 0xffd21f, 0, 0, 0);
-      put(Cy(0.36, 0.45, 0.12, 12), 0xcfd6dd, 0, 0.68, 0);
-      put(Cy(0.45, 0.36, 0.12, 12), 0xcfd6dd, 0, -0.68, 0);
-      put(Bx(0.2, 0.03, 0.2), 0x2b2350, 0, 0.75, 0.14); // it is open
-      put(Bx(0.17, 0.5, 0.1), 0x2b2350, 0.09, 0.21, 0.43, -0.4);
-      put(Bx(0.17, 0.5, 0.1), 0x2b2350, -0.09, -0.17, 0.43, -0.4);
-      put(Bx(0.4, 0.13, 0.1), 0x2b2350, 0, 0.02, 0.43);
     }
     const m = (HM.U[k] = hndMesh(o));
     m.visible = false;
@@ -266,6 +249,7 @@ function heldMerge(k) {
       return true;
     };
   o.traverse((m) => {
+    if (m.material && m.material.name == "Detail" && k == "magnet") return; // (it lights up while the collector runs: magPaint, 15)
     if (ap.has(m) || !(m.isMesh || m.isLineSegments) || Array.isArray(m.material)) return;
     const t = m.material;
     if (!see(m)) return void away.push(m);

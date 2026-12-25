@@ -333,13 +333,16 @@ function dropFor(f) {
   ammoDrop();
   KILLP.push([f.m.position.x, f.m.position.z]);
   if (KILLP.length > 40) KILLP.shift();
-  const t = f.type || "crawler";
+  const t = f.type || "crawler",
+    cr = t == "brute" || t == "burster" ? 1 + Math.floor(Math.random() * 3) : 0, // 1 to 3 crystals (the user, 25.12.2026)
+    crt = cr ? ", +" + cr + (cr == 1 ? " crystal" : " crystals") : "";
+  inv.crystal += cr;
   if (t == "brute") {
     inv.gland++;
-    say("+1 brute gland");
+    say("+1 brute gland" + crt);
   } else if (t == "burster" || t == "spitter") {
     inv.spore++;
-    say("+1 spores");
+    say("+1 spores" + crt);
   } else {
     inv.sample++;
     say("+1 tissue sample");

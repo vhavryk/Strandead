@@ -72,7 +72,12 @@ function swCount(f) {
         o.dead = 1e9;
         o.m.visible = false;
       }
-    const left = SWZ.filter((q) => !q.done).length;
+    const L = SWZ.filter((q) => !q.done),
+      left = L.length,
+      p = pl.position,
+      nx = L.sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0];
+    // (the last place: the story moves on and stageWatch shows its own banner)
+    if (nx) tcbShow("TASK COMPLETE", "Cleared: " + G.nm + ". Next: " + nx.nm + ", " + left + (left == 1 ? " place left" : " places left"));
     say("Cleared: " + G.nm + ". No enemies within 300 m" + (left ? " · " + left + " places left" : ""));
   }
 }

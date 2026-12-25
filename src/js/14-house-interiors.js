@@ -106,7 +106,7 @@ function enterHouse(e) {
     for (let i = obstacles.length - 1; i >= 0; i--)
       if (obstacles[i].c == "poi:housein") obstacles.splice(i, 1);
   }
-  HLOOT.length = 0;
+  arrDrop(HLOOT, (q) => !q.hall); // (the boxes of the armory, the police and the base stay)
   const [hx] = houseDims(e);
   pl.position.x = HCX + hx - 2.4;
   pl.position.z = HCZ;
@@ -219,6 +219,32 @@ function addHouseLoot(g) {
     g.add(m);
     HLOOT.push({ m, k: e.key + "w", type: e.weapon, x: gx + p[0], z: gz + p[1], t: 2 });
   }
+}
+// much ammo in the armory, the police station and the headquarters of the base (the user, 25.12.2026): 8 boxes in each, lying
+// along the walls; without the beams of light (8 of them were a fence). Taken ones stay taken (HTAKEN is saved)
+const AMMOPOS = {
+    armoryin: [[-14, 6], [-14, 2], [14, 6], [14, 3], [-6, -7], [6, -7], [-10, 7], [10, 7]],
+    militaryin: [[-14, 7], [-14, 3], [-14, -2], [-14, -7], [-6, 8], [0, 8], [6, 8], [13, 7]],
+    hqin: [[-12, 7], [-12, 2], [-12, -4], [12, 7], [12, 3], [-5, 8], [5, 8], [11, -7]],
+  },
+  AMMOHB = { armoryin: [16, 10], militaryin: [16, 10], hqin: [14, 10] };
+function addAmmo(g) {
+  const id = g.userData.id,
+    L = AMMOPOS[id];
+  if (!L || g.userData.amb || !g.userData.fu) return;
+  g.userData.amb = 1;
+  const used = MEDS.filter((q) => q.m.parent === g).map((q) => [q.x - g.position.x, q.z - g.position.z]);
+  L.forEach((p0, i) => {
+    const k = "am_" + id + i,
+      p = medSpot(g, id, p0, used);
+    used.push(p);
+    if (HTAKEN[k]) return;
+    const m = mkAmmoBox();
+    m.remove(m.userData.bm);
+    m.position.set(p[0], 0.5, p[1]);
+    g.add(m);
+    HLOOT.push({ m, k, hall: 1, type: "ammo", x: g.position.x + p[0], z: g.position.z + p[1], t: i });
+  });
 }
 function lootTake(q, i) {
   HTAKEN[q.k] = 1;

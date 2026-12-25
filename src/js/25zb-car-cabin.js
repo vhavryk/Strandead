@@ -132,26 +132,40 @@ function cabInit() {
   cabNeedle(o.P, CAB.n0 + 3, 1, 0);
   CAB.p = hndMesh(o);
   CAB.g.add(CAB.p);
-  // ---- the bonnet: 1 unit long and 1 wide (scaled for each car), in greys on the colour of its material ----
+  // ---- the bonnet, in greys on the colour of its material (its length and width are set for each car in cabShow). It is laid out as the
+  // eye sees it: every row of points is the same round arch, one inside the other, from the panel to the far edge. So its edge is one
+  // even curve and there are no gaps between its faces (the user, 25.12.2026: its corners were uneven) ----
   {
     const q = { P: [], C: [] },
-      // [z, y, half width]; the middle part is a little higher, the sides fall away
+      N = 28, // faces across
+      W = 0.77, // half its width at the panel and the heights of the panel's edge and of its top, all at 1 m from the eye
+      Y0 = -0.46,
+      Y1 = -0.283,
+      E = 3, // 2 = an ellipse, more = fuller corners
+      // [part of the way to the far edge, how far from the eye, the colour from here on]
       L = [
-        [-1.62, -0.655, 1.2],
-        [-2.3, -0.735, 1.14],
-        [-3.1, -0.875, 1.02],
-        [-3.3, -1.02, 0.96],
-      ];
-    for (let i = 0; i < 3; i++) {
-      const [z0, y0, w0] = L[i],
-        [z1, y1, w1] = L[i + 1],
-        k = [0xffffff, 0xf4f4f4, 0xd8d8d8][i],
-        m = 0.56;
-      quad(q, V(-w0 * m, y0, z0), V(w0 * m, y0, z0), V(w1 * m, y1, z1), V(-w1 * m, y1, z1), k);
-      quad(q, V(-w0, y0 - 0.075, z0), V(-w0 * m, y0, z0), V(-w1 * m, y1, z1), V(-w1, y1 - 0.085, z1), k);
-      quad(q, V(w0 * m, y0, z0), V(w0, y0 - 0.075, z0), V(w1, y1 - 0.085, z1), V(w1 * m, y1, z1), k);
-    }
+        [0, 1.62, 0xffffff],
+        [0.62, 2.1, 0xf4f4f4],
+        [0.86, 2.6, 0xdcdcdc],
+        [1, 3.1, 0],
+      ],
+      at = (r, i) => {
+        const a = Math.PI * (1 - i / N),
+          c = Math.cos(a),
+          x = Math.sign(c) * Math.pow(Math.abs(c), 2 / E) * W * (1 - 0.06 * (1 - r[0])),
+          y = Y0 + (Y1 - Y0) * Math.pow(Math.max(0, Math.sin(a)), 2 / E) * r[0];
+        return V(x * r[1], y * r[1], -r[1]);
+      };
+    for (let j = 0; j < 3; j++) for (let i = 0; i < N; i++) quad(q, at(L[j], i), at(L[j], i + 1), at(L[j + 1], i + 1), at(L[j + 1], i), L[j][2]);
     CAB.hd = hndMesh(q);
+    // lit as a nearly flat sheet that falls away to the sides, so the colour stays that of the car and no face stands out
+    const g = CAB.hd.geometry,
+      n = g.attributes.normal;
+    for (let i = 0; i < n.count; i++) {
+      const p = g.attributes.position,
+        m = V((0.4 * p.getX(i)) / -p.getZ(i) / W, 1, -0.12).normalize();
+      n.setXYZ(i, m.x, m.y, m.z);
+    }
     CAB.hd.material = new THREE.MeshLambertMaterial({ vertexColors: true });
     CAB.g.add(CAB.hd);
   }
@@ -244,7 +258,7 @@ function cabShow(on) {
         k = (-1.62 + (z + 1.62) * l) / z;
       p.array[i * 3 + 2] = z * k;
       p.array[i * 3 + 1] = q[i * 3 + 1] * k;
-      p.array[i * 3] = q[i * 3];
+      p.array[i * 3] = q[i * 3] * k;
     }
     p.needsUpdate = true;
   }

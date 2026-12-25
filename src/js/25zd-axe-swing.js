@@ -1,79 +1,90 @@
-// ---- the axe: held upright on the right, chops in turn from the right, from the left and from above (the user, 25.12.2026,
-// after a picture of another game). The damage still lands at swing = 0.6, so speed and strength are as they were ----
-// A pose: g = where the hand is, h = along the handle to the head, b = where the edge looks (all in the space of the camera:
-// x right, y up, z back). The hand turns round the handle by itself: the palm looks to the left while the axe is upright (P) and
-// up while it lies forward (U), so the arm always comes from the lower right, whichever way the edge looks
+// ---- the axe: held upright on the right (after the user's picture, 25.12.2026), chops in turn from the right, from the left and
+// from above, as a real arm does it (user: "as in real life"). The hand never turns on the handle: the edge looks where the
+// knuckles look. A chop lies in one plane: the elbow leads, the axe lags behind the forearm (l), and the wrist brings it round at
+// the end. In wood or stone the edge stays stuck for a moment. The damage still lands at swing = 0.6 ----
+// All in the space of the camera (x right, y up, z back). M: where the edge goes at the blow, F: straight out from the arm;
+// e: the elbow, a: the forearm's angle back from F, l: the handle's angle back from the forearm (degrees)
 const AXE = {
   n: 2, // the chop now: 0 from the right, 1 from the left, 2 from above
   p: 1, // how far it was in the last frame
-  P: new THREE.Vector3(-0.8, 0.45, 0.4),
-  U: new THREE.Vector3(0.2, 1, 0.1),
-  R: new THREE.Matrix4(), // the hand's turn round the handle
-  REST: { g: [0.86, -0.46, -1.2], h: [0.02, 1, -0.1], b: [-0.6, 0, -0.8] },
-  // up: drawn back; hit: the blow; end: where it runs out
+  stuck: false, // the blow hit a tree or a stone (nodeHitFx, 25a)
+  ARM: 0.9, // elbow to hand
+  REST: { g: [0.86, -0.46, -1.2], h: [0.02, 1, -0.1], b: [-0.6, 0, -0.8], e: [1.15, -1.25, 0] },
   CHOP: [
-    {
-      up: { g: [0.85, -0.32, -1.0], h: [0.8, 0.62, 0.05], b: [-0.45, 0.6, -0.65] },
-      hit: { g: [0.36, -0.36, -1.15], h: [-0.3, 0.36, -0.88], b: [-0.92, -0.2, 0.25] },
-      end: { g: [-0.12, -0.42, -1.05], h: [-0.93, 0.2, -0.3], b: [-0.3, -0.1, 0.95] },
-    },
-    {
-      up: { g: [0.1, -0.36, -1.0], h: [-0.8, 0.6, -0.1], b: [0.45, 0.6, -0.65] },
-      hit: { g: [0.3, -0.36, -1.15], h: [-0.3, 0.38, -0.87], b: [0.95, -0.15, -0.35] },
-      end: { g: [0.72, -0.4, -1.05], h: [0.66, 0.3, -0.68], b: [0.7, -0.1, 0.7] },
-    },
-    {
-      up: { g: [0.55, -0.08, -1.0], h: [0.12, 0.86, 0.5], b: [-0.1, 0.5, -0.86] },
-      hit: { g: [0.34, -0.36, -1.15], h: [-0.26, 0.36, -0.9], b: [-0.1, -0.98, -0.2] },
-      end: { g: [0.34, -0.5, -1.12], h: [-0.24, -0.06, -0.97], b: [-0.05, -0.99, 0.06] },
-    },
+    { M: [-0.93, -0.36, 0], F: [0, 0.26, -1], up: { e: [0.5, -0.45, -0.25], a: 50, l: 80 }, hit: { e: [0.52, -0.42, -0.25], a: -34, l: 40 }, end: { e: [0.34, -0.45, -0.35], a: -62, l: 24 } },
+    { M: [0.93, -0.36, 0], F: [0, 0.26, -1], up: { e: [0.44, -0.48, -0.35], a: 56, l: 76 }, hit: { e: [0.2, -0.46, -0.3], a: -20, l: 40 }, end: { e: [0.36, -0.5, -0.35], a: -46, l: 24 } },
+    { M: [-0.12, -1, 0], F: [-0.24, 0.14, -1], up: { e: [0.62, -0.42, -0.45], a: 76, l: 72 }, hit: { e: [0.54, -0.36, -0.25], a: -8, l: 40 }, end: { e: [0.54, -0.46, -0.25], a: -24, l: 28 } },
   ],
 };
 const AXV = [0, 1, 2, 3].map(() => new THREE.Vector3()),
   AXM = new THREE.Matrix4(),
-  AXQ = new THREE.Quaternion();
-// the turn of the tool group for a pose: in its own space the handle runs along z and the edge looks to (1, -1, 0)
-function axeQ(k) {
-  if (k.q) return k.q;
-  const z = new THREE.Vector3(...k.h).normalize(),
-    b = new THREE.Vector3(...k.b),
-    o = Math.SQRT1_2;
-  b.addScaledVector(z, -b.dot(z)).normalize();
-  const c = new THREE.Vector3().crossVectors(z, b);
-  AXM.makeBasis(b.clone().multiplyScalar(o).addScaledVector(c, o), b.clone().multiplyScalar(-o).addScaledVector(c, o), z);
-  return (k.q = new THREE.Quaternion().setFromRotationMatrix(AXM));
+  AXQ = new THREE.Quaternion(),
+  AXO = { q: new THREE.Quaternion(), g: new THREE.Vector3(), e: new THREE.Vector3() }, // the pose now
+  AXS = { q: new THREE.Quaternion(), g: new THREE.Vector3(), e: new THREE.Vector3() };
+// the turn of the tool group: in its own space the handle runs along z and the edge looks to (1, -1, 0)
+function axeQ(z, b, out) {
+  const o = Math.SQRT1_2,
+    c = AXV[2].crossVectors(z, b);
+  AXM.makeBasis(AXV[3].copy(b).addScaledVector(c, 1).multiplyScalar(o), b.multiplyScalar(-1).add(c).multiplyScalar(o), z);
+  return out.setFromRotationMatrix(AXM);
+}
+function axeRest(P) {
+  const R = AXE.REST,
+    z = AXV[0].set(...R.h).normalize(),
+    b = AXV[1].set(...R.b);
+  axeQ(z, b.addScaledVector(z, -b.dot(z)).normalize(), P.q);
+  P.g.set(...R.g);
+  P.e.set(...R.e);
+}
+// between two poses A and B of the chop C: the arm by t, the wrist by w
+function axeArc(C, A, B, t, w, P) {
+  const D = Math.PI / 180,
+    F = C.f || (C.f = new THREE.Vector3(...C.F).normalize()),
+    M = C.m || (C.m = ((m) => m.addScaledVector(F, -m.dot(F)).normalize())(new THREE.Vector3(...C.M))),
+    a = (A.a + (B.a - A.a) * t) * D,
+    h = a + (A.l + (B.l - A.l) * w) * D;
+  P.e.set(A.e[0] + (B.e[0] - A.e[0]) * t, A.e[1] + (B.e[1] - A.e[1]) * t, A.e[2] + (B.e[2] - A.e[2]) * t);
+  P.g.copy(P.e).addScaledVector(F, Math.cos(a) * AXE.ARM).addScaledVector(M, -Math.sin(a) * AXE.ARM);
+  axeQ(
+    AXV[0].copy(F).multiplyScalar(Math.cos(h)).addScaledVector(M, -Math.sin(h)),
+    AXV[1].copy(M).multiplyScalar(Math.cos(h)).addScaledVector(F, Math.sin(h)),
+    P.q,
+  );
+}
+function axeMix(P, S, t) {
+  P.q.slerp(S.q, t);
+  P.g.lerp(S.g, t);
+  P.e.lerp(S.e, t);
 }
 function axeAnim(p) {
   const A = AXE,
-    q = HNDS.axe[0];
-  if (p < A.p - 0.3) A.n = (A.n + 1) % 3;
+    q = HNDS.axe[0],
+    P = AXO,
+    ss = (t) => t * t * (3 - 2 * t);
+  if (p < A.p - 0.3) {
+    A.n = (A.n + 1) % 3;
+    A.stuck = false;
+  }
   A.p = p;
   const C = A.CHOP[A.n],
-    oc = (t) => 1 - Math.pow(1 - t, 3),
-    ss = (t) => t * t * (3 - 2 * t);
-  let a = A.REST,
-    b = A.REST,
-    t = 0;
-  if (p < 0.26) (b = C.up), (t = ss(p / 0.26));
-  else if (p < 0.3) a = b = C.up;
-  else if (p < 0.4) (a = C.up), (b = C.hit), (t = Math.pow((p - 0.3) / 0.1, 2));
-  else if (p < 0.54) (a = C.hit), (b = C.end), (t = oc((p - 0.4) / 0.14));
-  else if (p < 1) (a = C.end), (t = ss((p - 0.54) / 0.46));
-  AXQ.copy(axeQ(a)).slerp(axeQ(b), t);
-  tool.quaternion.copy(AXQ);
-  const c = AXV[0].set(q.c[0], q.c[1], q.c[2]).multiplyScalar(tool.scale.x).applyQuaternion(AXQ);
-  tool.position.set(a.g[0] + (b.g[0] - a.g[0]) * t, a.g[1] + (b.g[1] - a.g[1]) * t, a.g[2] + (b.g[2] - a.g[2]) * t).sub(c);
-  // the palm's side seen from the axe, and the hand turned round the handle to it
-  const up = Math.max(0, Math.min(1, (AXV[1].set(0, 0, 1).applyQuaternion(AXQ).y - 0.3) / 0.5)),
-    w = AXV[1].copy(A.U).lerp(A.P, up).applyQuaternion(AXQ.conjugate()),
-    r = Math.atan2(w.y, w.x) - Math.atan2(q.n[1], q.n[0]);
-  A.R.makeRotationZ(r);
-  A.R.setPosition(AXV[2].set(q.c[0], q.c[1], 0).sub(AXV[3].set(q.c[0], q.c[1], 0).applyMatrix4(A.R)));
-}
-// the hand's own place under the tool group (hndUpd): returns the matrix from the hand to the camera, for the sleeve
-function axeHand(m) {
-  m.matrixAutoUpdate = false;
-  m.matrix.copy(AXE.R);
-  m.matrixWorldNeedsUpdate = true;
-  return AXM.multiplyMatrices(tool.matrix, AXE.R);
+    STOP = A.stuck ? 0.54 : 0.52; // stuck: it stands in the wood till then; a miss runs on to the end of the arc
+  if (p < 0.27) {
+    axeRest(P);
+    axeArc(C, C.up, C.up, 0, 0, AXS);
+    axeMix(P, AXS, ss(p / 0.27));
+  } else if (p < 0.4) {
+    const t = (p - 0.27) / 0.13;
+    axeArc(C, C.up, C.hit, Math.pow(t, 1.5), Math.pow(t, 3), P);
+  } else {
+    const t = Math.min(1, (p - 0.4) / (STOP - 0.4)),
+      o = A.stuck ? 0.12 * Math.exp(-t * 5) * Math.sin(t * 20) : 1 - Math.pow(1 - t, 2.4); // (stuck: it only trembles)
+    axeArc(C, C.hit, C.end, o, o, P);
+    if (p > STOP) {
+      axeRest(AXS);
+      axeMix(P, AXS, ss(Math.min(1, (p - STOP) / (1 - STOP))));
+    }
+  }
+  tool.quaternion.copy(P.q);
+  tool.position.copy(P.g).sub(AXV[0].set(q.c[0], q.c[1], q.c[2]).multiplyScalar(tool.scale.x).applyQuaternion(P.q));
+  P.e.toArray(q.e); // the sleeve goes to this elbow (hndUpd, 25z)
 }

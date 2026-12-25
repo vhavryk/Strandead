@@ -472,6 +472,7 @@ function tcbShow(title, line) {
 const WOB = [],
   CHIPC = { wood: 0x8a5a2b, stone: 0xa3a3ae, crystal: 0x7fd0ff };
 function nodeHitFx(n) {
+  AXE.stuck = true;
   if (!n || !n.m) return;
   sparks(n.x, 1.0 * (n.bs || 1), n.z, CHIPC[n.type] || 0xaaaaaa, 9);
   if (n.type != "wood") stoneBits(n, 2, 2.6);

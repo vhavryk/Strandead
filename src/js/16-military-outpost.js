@@ -57,8 +57,36 @@ function milFlag(g, L, x, z, ry, S, id) {
   if (id) ob(g, x, z, 0.3, id);
 }
 let REX = 0;
+// after the ship is destroyed nobody speaks of it any more, nor of the bomb for it (the user, 26.12.2026): what the three say then, by
+// what the hero does now: clearing the places (14), the monsters (15), the captives in the nests (16), the nests (17)
+const AFTERT = {
+  sapper: {
+    14: ["First the streets. Clear them place by place, a bomb is no good there.", "But keep the bomb recipe: the nests are next."],
+    15: ["Something that big does not sit still for a bomb. Rockets, if you have them.", "I will keep the fuses dry for the nests."],
+    16: ["Wait with the bombs while people are inside. Break every capsule in a nest first.", "Once it is empty, it is mine. I mean, yours."],
+    17: ["Everyone is out? Then plant a bomb in every nest. Twenty-five seconds, so do not stop to look.", "Wood, crystals and a gland. You know the recipe."],
+  },
+  john: {
+    14: ["You did what my whole garrison could not. Respect, civilian.", "Now take the streets back. One place at a time, until nothing moves."],
+    15: ["Something big is walking out there. I can feel it through the floor.", "Keep your distance and keep shooting."],
+    16: ["Our people are in those nests, asleep in capsules. Get them out.", "Nobody gets left behind."],
+    17: ["The captives are safe. Now burn every nest that still stands.", "Bohdan's bombs do not fail."],
+  },
+  rex: {
+    14: ["My radio does not shut up today. Everyone asks when they can come out.", "Clear the streets, place by place, and I will tell them: now."],
+    15: ["Everybody stays inside until that monster is dead. Even me.", "Stay on the move and do not let it corner you."],
+    16: ["Families call me on the radio all day. They ask about the ones who were taken.", "They are in the nests. Break the capsules and bring them home."],
+    17: ["The last nests, and then it is over. I almost forgot what that sounds like.", "Stay alive. We are nearly there."],
+  },
+};
+function talkAfter(n) {
+  const L = shipGone() && AFTERT[n.id] && AFTERT[n.id][Q.s];
+  if (L) talkLines(n.name, L);
+  return !!L;
+}
 function talkSapper(n) {
   const N = n.name;
+  if (talkAfter(n)) return;
   if (Q.s < 8)
     talkLines(N, [
       "Bohdan, sapper. This is my demolition shop in Diana. Explosives are my trade.",
@@ -139,6 +167,7 @@ function talkRex(n) {
         say("Task: find Sapper Bohdan in the village of Diana (2 km south)");
       },
     );
+  else if (talkAfter(n)) return;
   else if (Q.s >= 8)
     talkLines(N, ["Bohdan is the man for the job. His shop is in Diana, 2 km south. Stay alive."]);
   else talkLines(N, ["Stay on the roads. The aliens are faster in the open."]);
@@ -367,6 +396,7 @@ function buildBaseIn(g) {
 function talkJohn(n) {
   const N = n.name,
     BP = POIS.find((p) => p.id == "hqin");
+  if (talkAfter(n)) return;
   if (Q.s < 9)
     talkLines(N, [
       "Captain John. This is a military zone, civilian.",

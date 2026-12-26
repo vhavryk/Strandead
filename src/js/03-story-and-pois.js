@@ -411,7 +411,7 @@ function talk(n) {
         ]);
     } else if (Q.s >= 11 && !window.UNL.clkT) {
       talkLines(N, [
-        "The cloak is right here, next to me. It hides you from the ship guards.",
+        "The cloak is right here, next to me. It hides you from " + (shipGone() ? "the aliens." : "the ship guards."),
         "Tuning it eats a lot: " + prTxt(PRC.cloak) + ". Bring them and take it - with three charges.",
       ]);
     } else if (Q.s >= 12) talkLines(N, ["Stay alive out there. The cloak will not stop a monster."]);

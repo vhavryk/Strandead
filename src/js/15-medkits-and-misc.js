@@ -811,7 +811,7 @@ const RDESC = {
       "\u{1F50B}",
       "A charge for the crystal collector. One charge runs the magnet for 90 seconds. Craft more when it runs out.",
     ],
-    cloak: ["\u{1F9E5}", "Makes you invisible to the ship guards and monsters for 45 seconds. Press the cloak button on the screen to put it on, press it again to pause."],
+    cloak: ["\u{1F9E5}", "Makes you invisible to guards and monsters for 45 seconds. Press the cloak button on the screen to put it on, press it again to pause."],
     shield: ["\u{1F6E1}", "Each shield you craft blocks 5 more hits; you can stack up to 20. Costs 4 wood, 4 stone, 1 crystal."],
     collector: [
       "\u{1F9F2}",

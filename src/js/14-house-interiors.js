@@ -343,7 +343,9 @@ function talkHN(q) {
     const L = HCL[q.kind] || HCL.village;
     return talkLines("Survivor", L[(((q.k >>> 0) % L.length) + L.length) % L.length]);
   }
-  talkLines("Survivor", HNL[(q.k >>> 2) & 3]);
+  const i = (q.k >>> 2) & 3;
+  // (no drones once the ship is destroyed)
+  talkLines("Survivor", i == 1 && shipGone() ? [HNL[1][0], "No more drones over the roofs. I slept a whole night."] : HNL[i]);
 }
 function houseUpd(dt) {
   if (HOUSE.cur && Math.hypot(pl.position.x - HCX, pl.position.z - HCZ) > 150) {

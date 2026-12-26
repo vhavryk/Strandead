@@ -785,7 +785,7 @@ function startFlight() {
   ui();
   if (PLANE.g) PLANE.g.visible = false;
   say(
-    "You fly the plane! Stick: turn / up-down = dive/climb. Spray button. Fly over every known place with the spray on (towns, farms, the alien nest and ship)",
+    "You fly the plane! Stick: turn / up-down = dive/climb. Spray button. Fly over every known place with the spray on (towns, farms" + (shipGone() ? ")" : ", the alien nest and ship)"),
   );
 }
 // the spray works up to 60 m: switched on higher up, the plane goes down to 50 m by itself (the user, 19.12.2026).

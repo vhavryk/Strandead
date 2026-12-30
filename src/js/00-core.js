@@ -131,6 +131,7 @@ for (let i = 0; i < P.count; i += 3) {
 g.setAttribute("color", new THREE.BufferAttribute(col, 3));
 // (Lambert: the light is worked out at the corners only; they are not shared between triangles, so it still looks faceted)
 const GMAT = new THREE.MeshLambertMaterial({
+  // (WebGL 2 needs no extension for the slopes given to a texture read in fldC)
   color: 0x969696, // original 0xa8a8a8; darkened to 0x727272, then lightened in two steps
   vertexColors: true,
   // the ground is drawn after the houses and roads (GORD), so its pixels under them are skipped by the depth test; the
@@ -152,6 +153,9 @@ GMAT.onBeforeCompile = (sh) => {
   fldInit();
   sh.uniforms.uB = FLD.uB;
   sh.uniforms.uN = FLD.uN;
+  sh.uniforms.uAt = FLDT.at;
+  sh.uniforms.uNz = FLDT.nz;
+  sh.uniforms.uT = WTU;
   sh.vertexShader = sh.vertexShader
     .replace("#include <common>", "#include <common>\nvarying vec2 vGP;varying float vGD;")
     .replace("#include <project_vertex>", "#include <project_vertex>\nvGP=(modelMatrix*vec4(transformed,1.)).xz;vGD=length(mvPosition.xyz);");
@@ -165,7 +169,7 @@ GMAT.onBeforeCompile = (sh) => {
     )
     .replace(
       "#include <tonemapping_fragment>",
-      "gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.66,.76,.58),.4*smoothstep(25.,95.,vGD));\n#include <tonemapping_fragment>",
+      "gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.66,.76,.58),.12*smoothstep(25.,95.,vGD));\n#include <tonemapping_fragment>",
     );
 };
 

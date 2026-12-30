@@ -8,9 +8,9 @@ function fgMat() {
   const u = (v) => ({ value: v }),
     V = () => new THREE.Vector3();
   FGM.mat = new THREE.ShaderMaterial({
-    extensions: { derivatives: true },
+    extensions: { derivatives: true, shaderTextureLOD: true },
     uniforms: {
-      uB: FLD.uB, uN: FLD.uN, uRes: GRES, uEnv: GENV, uHz: GHZ,
+      uB: FLD.uB, uN: FLD.uN, uAt: FLDT.at, uNz: FLDT.nz, uT: WTU, uRes: GRES, uEnv: GENV, uHz: GHZ,
       uO: u(V()), uF: u(V()), uX: u(V()), uY: u(V()), // camera place, forward, and half the view sideways / up
       uL: u(new THREE.Color()), uFC: u(new THREE.Color()), uFD: u(new THREE.Vector2(1, 2)),
     },
@@ -26,7 +26,7 @@ void main(){
  vec3 col=fldC(p,fw);
  col*=.80*uL;
  // paler with distance, then into the haze
- col=mix(col,vec3(.66,.76,.58)*uEnv,.06+.26*smoothstep(150.,1300.,ds));
+ col=mix(col,vec3(.66,.76,.58)*uEnv,.04+.2*smoothstep(150.,1300.,ds));
  col=mix(col,vec3(.78,.87,.7)*uEnv,.45*smoothstep(1100.,1900.,ds));
  col=mix(col,uHz,.8*smoothstep(1500.,2250.,ds));
  gl_FragColor=vec4(mix(col,uFC,smoothstep(uFD.x,uFD.y,t)),1.);

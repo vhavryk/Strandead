@@ -23,16 +23,58 @@ function riverDepth(x, z) {
   if (d > RHW) return 1.04 * (1 - (d - RHW) / 3);
   return 1.6 - 0.56 * (d / RHW) * (d / RHW);
 }
+const FLDT = { at: { value: null }, nz: { value: null } };
 const SANDC = new THREE.Color(0xc9b27e),
   BEDC = new THREE.Color(0x3f5f52),
   WTU = { value: 0 },
   WHU = { value: 11.5 },
   // river water: own lightweight shader (unlit); the Phong version cost ~1/3 of the frame on the phone when the river filled the
   // screen. After the user's reference game (30.12.2026): deep blue, the sky in it at a low angle, bright ripples that the
-  // view flattens into streaks, dark water under the banks. The same on foot, in the car and from the plane (WATERF)
-  waterMat = (fly) =>
+  // view flattens into streaks, dark water under the banks. The same on foot, in the car and from the plane (WATERF).
+  // Then from the code of polya-flight, the user's own game: the water mirrors a picture of the sky (there his sunset, here
+  // rivSky: our blue day with clouds), two moving noises bend it, the glint of the sun, dark uneven edges
+  rivSky = () => {
+    const cv = document.createElement("canvas"),
+      W = (cv.width = 1024),
+      H = (cv.height = 256),
+      c = cv.getContext("2d"),
+      r = rng(4711),
+      g = c.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, "#3d86d6");
+    g.addColorStop(0.55, "#7db6ea");
+    g.addColorStop(1, "#dcecf7");
+    c.fillStyle = g;
+    c.fillRect(0, 0, W, H);
+    for (let i = 0; i < 34; i++) {
+      const x = r() * W,
+        y = 20 + r() * r() * 190,
+        w = 30 + r() * 80;
+      for (let k = 0; k < 16; k++) {
+        const a = x + (r() - 0.5) * w * 2,
+          b = y + (r() - 0.5) * w * 0.35,
+          q = 6 + r() * w * 0.3;
+        for (const o of [-W, 0, W]) {
+          const m = c.createRadialGradient(a + o, b, 0, a + o, b, q);
+          m.addColorStop(0, k % 4 ? "rgba(255,250,246,.5)" : "rgba(196,206,226,.45)");
+          m.addColorStop(1, "rgba(255,250,246,0)");
+          c.fillStyle = m;
+          c.fillRect(a + o - q, b - q, 2 * q, 2 * q);
+        }
+      }
+    }
+    const t = new THREE.CanvasTexture(cv);
+    t.wrapS = THREE.RepeatWrapping;
+    t.flipY = false;
+    t.generateMipmaps = false; // (the angle jumps from 1 to 0 in the south: with small copies a seam)
+    t.minFilter = THREE.LinearFilter;
+    return t;
+  },
+  RIVU = { sky: { value: null }, sun: { value: new THREE.Vector3(0, 1, 0) } },
+  waterMat = (fly) => (
+    fldTex(),
+    (RIVU.sky.value = RIVU.sky.value || rivSky()),
     new THREE.ShaderMaterial({
-      uniforms: Object.assign(THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {}]), { uT: WTU, uHW: WHU, uEnv: GENV }),
+      uniforms: Object.assign(THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {}]), { uT: WTU, uHW: WHU, uEnv: GENV, uNz: FLDT.nz, uSky: RIVU.sky, uSun: RIVU.sun }),
       transparent: !fly,
       depthWrite: false,
       fog: true,
@@ -41,29 +83,31 @@ const SANDC = new THREE.Color(0xc9b27e),
 void main(){vec4 w=modelMatrix*vec4(position,1.);vWP=w.xyz;vec4 mvPosition=viewMatrix*w;gl_Position=projectionMatrix*mvPosition;
 #include <fog_vertex>
 }`,
-      fragmentShader: `varying vec3 vWP;uniform float uT,uHW;uniform vec3 uEnv;
+      fragmentShader: `varying vec3 vWP;uniform float uT,uHW;uniform vec3 uEnv,uSun;uniform sampler2D uNz,uSky;
 #include <fog_pars_fragment>
 float rx(float z){return 288.+50.*sin(z/160.)+20.*sin(z/60.);}
 void main(){
 vec2 p=vWP.xz;
 float sl=sqrt(1.+pow(50./160.*cos(p.y/160.)+20./60.*cos(p.y/60.),2.));
 float t=clamp(abs(p.x-rx(p.y))/(uHW*sl),0.,1.);
-vec3 V=cameraPosition-vWP;float ds=length(V);V/=ds;
-float F=pow(1.-clamp(V.y,0.,1.),3.);
-vec3 sky=vec3(.56,.72,.92),wc=mix(vec3(.07,.21,.42),sky,.12+.5*F);
-// ripples: long ones, and small ones that fade with distance
-float a=sin(p.x*.36+1.9*sin(p.y*.21+uT*.5))*sin(p.y*.62+1.7*sin(p.x*.17-uT*.4)+uT*.9);
-float b=sin(p.x*1.3+1.6*sin(p.y*.9-uT*1.1)+uT*.6)*sin(p.y*2.1+1.8*sin(p.x*.7+uT*.8)-uT*1.4)*(1.-smoothstep(40.,160.,ds));
-float s=a*.65+b*.5;
-wc*=1.+.16*s;
-wc=mix(wc,sky*1.06,(.22+.38*F)*smoothstep(.38,.62,s)*(1.-smoothstep(300.,1200.,ds)));
-wc=mix(wc,vec3(.06,.15,.17),.6*smoothstep(.66,.92,t));
-float fo=smoothstep(.9,.95,t)*(.5+.5*sin(p.y*.9+uT*2.+2.*sin(p.x*.53+p.y*.47-uT*1.7)));
-wc=mix(wc,vec3(.80,.88,.90),fo*.35)*uEnv;
+vec3 V=vWP-cameraPosition;float ds=length(V);V/=ds;
+vec2 fl=vec2(p.x*.018,p.y*.106);
+float f=texture2D(uNz,fl+vec2(.012,.09)*uT).b,b=texture2D(uNz,fl*1.57-vec2(.027,.067)*uT).r;
+float wv=(f+b-.99)*.021,h=clamp(-V.y*.57+wv,.012,.582),az=atan(V.x,-V.z)*.15915494+.5;
+vec3 sky=texture2D(uSky,vec2(az+wv*.12,(.59-h)*1.5625)).rgb;
+float gold=pow(max(0.,dot(vec3(V.x,-V.y,V.z),uSun)),40.);
+vec3 wc=mix(sky*vec3(.91,.922,.964),vec3(.086,.28,.425),.105+.55*h);
+wc+=vec3(.40,.30,.16)*gold;
+float cl=texture2D(uNz,p*.00091+vec2(.41-.002*uT,.061)).b;
+float edge=smoothstep(.74,1.,t+wv*3.+cl*.092);
+wc=mix(wc,vec3(.064,.177,.204)+.055*f,edge*.95);
+wc+=.035*(f-.47)+smoothstep(1.34,1.56,f+b*.66)*(.19+.9*gold)*(1.-smoothstep(240.,700.,ds));
+wc*=uEnv;
 gl_FragColor=vec4(wc,${fly ? "1." : "mix(.95,.8,smoothstep(.6,1.,t))*(1.-smoothstep(.985,1.,t))"});
 #include <fog_fragment>
 }`,
-    }),
+    })
+  ),
   WATERM = waterMat(0);
 // in flight it is drawn after the ground (GORD) and before the bridges (brFly), without marking its depth: its offset pulled it
 // over the bridges when seen from afar at a low angle

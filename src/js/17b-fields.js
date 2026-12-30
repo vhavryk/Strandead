@@ -12,15 +12,138 @@ const FIRS = ["nat-y74", "nat-t85", "nat-y114", "nat-t88"],
 function treeW(nm) {
   return NXW[nm] || (nm == "nat-x4" || nm == "nat-x6" ? 2.6 : /^nat-x/.test(nm) ? 5.5 : TW(nm));
 }
-// crops: [share, r, g, b, depth of the furrows]
+// crops: from the user's own game polya-flight (30.12.2026, "copy the ground and the river"): four kinds (young green, wheat, stubble,
+// green), each with its share and five tints; the pictures of the fields are in FLDT
 const CROPS = [
-  [0.2, 0.39, 0.26, 0.17, 1], // ploughed
-  [0.1, 0.45, 0.32, 0.2, 0.8], // ploughed, dry
-  [0.24, 0.55, 0.39, 0.16, 0.6], // wheat
-  [0.14, 0.5, 0.42, 0.17, 0.6], // ripening
-  [0.14, 0.27, 0.37, 0.15, 0.7], // green rows (the colours of all crops after the user's reference game, 30.12.2026)
-  [0.18, 0.4, 0.45, 0.16, 0.6], // young green
+  [0.3, 0xdee8c9, 0xebf8ee, 0xf6eea9, 0xdbe8d8, 0xb0cfc7],
+  [0.3, 0xfff6e6, 0xf6eebb, 0xf2d285, 0xfcd6b1, 0xffedbf],
+  [0.1, 0xfbece9, 0xecd4c3, 0xe7d8c5, 0xffedcb, 0xcecbc3],
+  [0.3, 0xeef3bf, 0xbddaef, 0xcef3a5, 0xbecbb5, 0xfaf095],
 ];
+// the two textures of polya-flight. at: 16 pictures of a whole field (4 kinds x 4) with its rows, the edge, the tractor's
+// rounds and tracks; nz: soft waves (red: light and dark, the shadows of clouds; blue: finer) and a noise in green
+// (FLDT: 17-river-and-trees.js, the water needs it earlier)
+function fldTex() {
+  if (FLDT.at.value) return;
+  const { sin, cos, floor, min } = Math,
+    rnd = (i, j, seed) => {
+      let v = Math.imul(i, 73856093) ^ Math.imul(j, 19349663) ^ Math.imul(seed || 0, 83492791) ^ 245012;
+      return () => {
+        v = (v + 0x6d2b79f5) | 0;
+        let k = v;
+        k = Math.imul(k ^ (k >>> 15), k | 1);
+        k ^= k + Math.imul(k ^ (k >>> 7), k | 61);
+        return ((k ^ (k >>> 14)) >>> 0) / 4294967296;
+      };
+    },
+    tex = (n, fn) => {
+      const cv = document.createElement("canvas");
+      cv.width = cv.height = n;
+      fn(cv.getContext("2d"), n);
+      const t = new THREE.CanvasTexture(cv);
+      t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      t.flipY = false;
+      return t;
+    };
+  FLDT.nz.value = tex(256, (c, n) => {
+    const r = rnd(7, 12),
+      g = c.createImageData(n, n),
+      p = g.data;
+    for (let j = 0; j < n; j++)
+      for (let i = 0; i < n; i++) {
+        const u = (i * 2 * Math.PI) / n,
+          v = (j * 2 * Math.PI) / n,
+          o = 4 * (j * n + i),
+          a = 0.35 * sin(u * 3 + 0.8 * sin(5 * v)) + 0.26 * cos(2 * v + sin(u * 3)) + 0.21 * cos(4 * u + 3 * v) + 0.1 * cos(6 * v - 5 * u) + 0.05 * sin(13 * v + 6 * u);
+        p[o] = 128 + 140 * a;
+        p[o + 1] = r() * 255;
+        p[o + 2] = 128 + 70 * sin(u * 5 + sin(2 * v)) + 42 * sin(v * 4 + u * 2) + 25 * sin(9 * u - 11 * v);
+        p[o + 3] = 255;
+      }
+    c.putImageData(g, 0, 0);
+  });
+  FLDT.at.value = tex(2048, (c, N) => {
+    const n = N / 4;
+    for (let k = 0; k < 16; k++) {
+      const r = rnd(k, 88),
+        m = k % 4,
+        group = floor(k / 4),
+        g = c.createImageData(n, n),
+        d = g.data,
+        base = [0xb7c348, 0xfab53c, 0xd09951, 0x83aa38][group],
+        count = [14 + 2 * m, 34 + m * 6, 54 + m * 7, 22 + 4 * m][group];
+      c.save();
+      c.translate(m * n, group * n);
+      c.beginPath();
+      c.rect(0, 0, n, n);
+      c.clip();
+      for (let y = 0; y < n; y++) {
+        const sy = 3 * sin(y * 0.009 + 1.3 * k);
+        for (let x = 0; x < n; x++) {
+          const i = 4 * (x + y * n),
+            t = ((x + sy + sin(x * 0.03 + y * 0.013) * 0.86) / n) * count,
+            ed = min(x, y, n - 1 - x, n - 1 - y);
+          let a = 1;
+          if (group === 0) a = (floor(t) % 2 ? 0.936 : 1.043) + (t % 1) * 0.025;
+          if (group === 1) a = 0.93 + (t % 1) * 0.122 + 0.038 * sin(t * 0.49);
+          if (group === 2) a = 0.91 + 0.135 * (t % 1) + 0.063 * sin(t * 0.53) + 0.035 * cos(t * 1.5);
+          if (group === 3) a = 0.957 + 0.07 * (t % 1) + 0.031 * sin(t * 0.41);
+          a += (r() - 0.5) * 0.098 + 0.024 * sin(y * 0.049 + cos(x * 0.03));
+          if (ed < 5 + r() * 3) a = ed < 5 ? 0.85 : 0.92;
+          else if (ed < 12) a = 0.96;
+          const q = ed < 4 ? 0x687c33 : base;
+          d[i] = (q >> 16) * a;
+          d[i + 1] = ((q >> 8) & 255) * a;
+          d[i + 2] = (q & 255) * a;
+          d[i + 3] = 255;
+        }
+      }
+      c.putImageData(g, m * n, group * n);
+      for (let j = 0; j < 120; j++) {
+        const x = r() * n,
+          y = r() * n,
+          w = 4 + r() * 55,
+          h = 3 + r() * 22;
+        c.fillStyle = r() > 0.53 ? "#fffbd20a" : "#54362109";
+        c.beginPath();
+        c.moveTo(x, y);
+        c.lineTo(x + w, y + h * 0.3);
+        c.lineTo(x + w * 0.55, y + h);
+        c.lineTo(x - 5, y + 6);
+        c.fill();
+      }
+      if (m !== 1 || group < 2) {
+        c.strokeStyle = group === 1 ? "#91612a69" : "#3e371951";
+        c.lineWidth = 2.6;
+        for (const j of [15, 21]) {
+          const e = n - j,
+            R = 35;
+          c.beginPath(); // (a rectangle with round corners)
+          c.moveTo(j + R, j);
+          c.arcTo(e, j, e, e, R);
+          c.arcTo(e, e, j, e, R);
+          c.arcTo(j, e, j, j, R);
+          c.arcTo(j, j, e, j, R);
+          c.closePath();
+          c.stroke();
+        }
+        if (m !== 2 || group === 0)
+          for (let j = 0; j < 3; j++) {
+            const x = 100 + j * 150;
+            c.strokeStyle = "#44360d58";
+            for (const q of [0, 6]) {
+              c.beginPath();
+              c.moveTo(x + q, 21);
+              c.lineTo(x + q, n - 21);
+              c.stroke();
+            }
+          }
+      }
+      c.restore();
+    }
+  });
+  FLDT.at.value.anisotropy = min(4, ren.capabilities ? ren.capabilities.getMaxAnisotropy() : 1);
+}
 const fmod = (a, n) => ((a % n) + n) % n;
 // where line k runs (the same along x and z but for the seed s)
 function fldLine(k, s) {
@@ -57,9 +180,10 @@ function fldBlock(i, j) {
       while (c < CROPS.length - 1 && u > CROPS[c][0]) u -= CROPS[c++][0];
     }
     last = c;
-    const C = CROPS[c],
-      l = 0.93 + r() * 0.14;
-    b.push(...[C[1] * l, C[2] * l, C[3] * l, C[4]].map((v) => Math.min(255, Math.round(v * 255))));
+    const q0 = CROPS[c][1 + Math.floor(r() * 5)],
+      l = 0.92 + r() * 0.08; // (never over 1: a byte over 255 starts again from 0, yellow fields came out emerald)
+    // (the last byte: which of the 16 pictures)
+    b.push(Math.round((q0 >> 16) * l), Math.round(((q0 >> 8) & 255) * l), Math.round((q0 & 255) * l), (c * 4 + Math.floor(r() * 4)) * 16 + 8);
   }
   const m8 = (v) => Math.max(0, Math.min(255, Math.round(v)));
   b.push(...(p0 ? [m8((p0.x - i * FLD.S) / 6 + 127), m8((p0.z - j * FLD.S) / 6 + 127), m8((FR(p0) + 12) / 2), 255] : [0, 0, 0, 255]));
@@ -67,6 +191,7 @@ function fldBlock(i, j) {
 }
 function fldInit() {
   if (FLD.tx) return;
+  fldTex();
   const t = (d, w, h) => {
       const q = new THREE.DataTexture(d, w, h, THREE.RGBAFormat);
       q.needsUpdate = true; // (nearest pixel, no small copies: the defaults of a data texture)
@@ -221,9 +346,9 @@ function parkRoad(i, j) {
     if (m <= 3 && parkNode(a * RC, b * RC)) return m == 3;
   }
 }
-// the colour of the land at p (before the light); fw: metres a pixel along x and z. Three to five texture reads
+// the colour of the land at p (before the light); fw: metres a pixel along x and z. Six to eight texture reads
 const FLDGL = `
-uniform sampler2D uB,uN;
+uniform sampler2D uB,uN,uAt,uNz;uniform float uT;
 const float S=${FLD.S}.,N=${FLD.N}.;
 // the lines on both sides of coordinate v: (low, high, number of the low one)
 vec3 ln(float v,float row){float i=floor(v/S+.5);vec3 o=(floor(texture2D(uN,vec2((mod(i,N)+.5)/N,row)).rgb*255.+.5)/127.-1.)*${FLD.J}.+(i+vec3(-1.,0.,1.))*S;
@@ -234,28 +359,22 @@ float in1(float d,float f){return clamp(d/f+.5,0.,1.);}
 // furrows every w metres, gone when they get finer than the pixels (f = metres a pixel)
 float fur(float v,float w,float f){return sin(v*6.2832/w)*(1.-smoothstep(.22,.5,f/w));}
 float hs(vec2 q){return fract(sin(dot(q,vec2(12.9898,78.233)))*43758.5453);}
-// big flat facets, each a little lighter or darker: lines in three directions cut the land into them (-1 .. 1)
-float fac(vec2 p){vec3 q=floor(vec3(dot(p,vec2(.0179,.0071)),dot(p,vec2(-.0092,.0163)),dot(p,vec2(.0048,-.0201)))+.13);return 2.*hs(mod(q.xy,97.)+mod(q.z,89.)*3.7)-1.;}
 // distance to the middle of the river
 float rvD(vec2 p){float q=.3125*cos(p.y/160.)+.3333*cos(p.y/60.);return abs(p.x-288.-50.*sin(p.y/160.)-20.*sin(p.y/60.))/sqrt(1.+q*q);}
 vec3 fldC(vec2 p,vec2 fw){
+ vec2 gX=dFdx(p),gY=dFdy(p);
+ vec3 sd=texture2D(uNz,p/263.).rgb;float pt=.85+.206*sd.b+.142*sd.r;
  vec3 X=ln(p.x,.25),Z=ln(p.y,.75);vec2 c=vec2(X.z,Z.z),a=p-vec2(X.x,Z.x),b=vec2(X.y,Z.y)-p;
  vec4 A=floor(bk(c,0.)*255.+.5);float g=A.z,gr=step(7.5,g);g-=gr*8.;float no=step(3.5,g);g-=no*4.;float we=step(1.5,g);float al=g-we*2.;
  // grass
  float nz=sin(p.x*.071+p.y*.039)*sin(p.y*.064-p.x*.031);
  // a smooth gradient between a dark cool green and a light warm one, about 25 m from one to the other, in soft waves
-#ifdef FLYG
- // from the plane: a block that is all grass gets wide bands of the two greens, 2 to 4 wingspans each (the plane spans 19 m),
- // its own width and way; the grass round houses and between the fields stays one even green
- float gw=.5;if(gr>.5){float gu=75.+75.*fract(sin(dot(c,vec2(39.31,11.73)))*43758.5453);gw+=.5*clamp(6.*sin(mix(p.x,p.y,al)*6.2832/gu),-1.,1.);}
-#else
  float gw=.5+.5*sin(p.x*.1257+1.5*sin(p.y*.083))*(1.-smoothstep(6.,25.,max(fw.x,fw.y)));
-#endif
- vec3 gs=mix(vec3(.245,.37,.16),vec3(.32,.425,.165),gw)*(1.+.03*nz),col=gs;
+ vec3 gs=mix(vec3(.315,.435,.18),vec3(.355,.48,.20),gw)*(1.+.03*nz),col=gs;
  vec2 bt=vec2(we,no)*(1.-gr);
 #ifdef FLYG
  // from the plane a block that is all grass looks like a green field: pastel, as the green crops are (the user, 25.12.2026)
- {vec2 e=min(a,b)-11.;col=mix(col,mix(vec3(.27,.37,.15),vec3(.34,.43,.16),gw)*(1.+.07*fac(p)),gr*in1(e.x,fw.x)*in1(e.y,fw.y));}
+ {vec2 e=min(a,b)-11.;col=mix(col,vec3(.38,.50,.20)*pt,gr*in1(e.x,fw.x)*in1(e.y,fw.y));}
 #endif
  // the fields: distance to the block's own edges
  vec2 lo=a-(11.+25.*bt),hi=b-11.;vec2 sz=vec2(X.y-X.x,Z.y-Z.x)-22.-25.*bt;
@@ -266,25 +385,18 @@ vec3 fldC(vec2 p,vec2 fw){
  // v: across the strips, w: along them
  float v=mix(lo.x,lo.y,al),w=mix(p.y,p.x,al),wd=mix(sz.x,sz.y,al),f=mix(fw.x,fw.y,al),c1=A.x/255.*wd,c2=A.y/255.*wd;
  vec4 k=bk(c,v<c1?1.:v<c2?2.:3.); // (the jump lies under the grass strip)
- float fr=0.,FU=FURW,FS=1.7;
-#ifdef FLYG
- // from the plane: on every field each band is 2 to 4 wingspans wide (the plane spans 19 m), its own width on each field
- // (30.12.2026, after the user's reference game: the mower's bands, 14 to 20 m)
- {FU=14.+6.*fract(sin(dot(c,vec2(12.9898,78.233))+7.31*(v<c1?1.:v<c2?2.:3.))*43758.5453);FS=5.;}
+ // the picture of the whole field, turned along the strip (the slopes of p are given: at the edge of a picture its place jumps)
+ float e0=v<c1?0.:v<c2?c1:c2,wd1=(v<c1?c1:v<c2?c2:wd)-e0,lw=mix(sz.y,sz.x,al),w0=mix(lo.y,lo.x,al),kd=floor(k.a*15.94);
+ vec2 tl=vec2(mod(kd,4.),floor(kd*.25)),st=.248/vec2(wd1,lw);
+ vec2 uv=(tl+.004+.992*clamp(vec2((v-e0)/wd1,w0/lw),0.,1.))*.25;
+ vec2 dx=mix(gX.xy,gX.yx,al)*st,dy=mix(gY.xy,gY.yx,al)*st;
+ vec3 fc=k.rgb*texture2DGradEXT(uAt,uv,dx,dy).rgb*vec3(.881,.922,.929)*pt;
+#ifndef FLYG
+ // from close, where the picture is only a blur (2.5 pixels a metre): furrows, grooves with a light rim, a grain
+ if(f<.6){float u=fract(v/FURW*2.+.004*sin(w*1.9))*FURW*.5,fu=f+.05,q=1.-smoothstep(.05,.1,f);
+ float fr=q*(.07*(in1(u-FURW*.5+.7,fu)-in1(u-FURW*.5+.35,fu))-.12*in1(u-FURW*.5+.35,fu))+.075*fur(v,1.6,f);
+ fc*=(1.+fr)*(1.+.07*(hs(floor(mod(p,256.)*9.))-.5)*(1.-smoothstep(.03,.15,f)));}
 #endif
- // a furrow each FURW metres (18 underfoot; from the plane see FLYG): broad flat bands with soft edges
- if(f<FU*.5)fr=.15*clamp(FS*sin(v*6.2832/FU),-1.,1.)*(1.-smoothstep(FU*.22,FU*.5,f));
- if(f<.1){ // seen from close: a narrow dark groove and a light rim along the edges of the bands
- float u=fract(v/FU*2.+.004*sin(w*1.9))*FU*.5,fu=f+.05,q=1.-smoothstep(.05,.1,f);
- fr+=q*(.13*(in1(u-FU*.5+.7,fu)-in1(u-FU*.5+.35,fu))-.2*in1(u-FU*.5+.35,fu));}
- // fine furrows, the flat facets and a grain, fine from close
- fr+=.13*fur(v,1.6,f)+.10*fur(v,5.,f);
- vec3 fc=k.rgb*(1.+k.a*fr)*(1.+.10*fac(p))*(1.+.07*(hs(floor(mod(p,256.)*9.))-.5)*(1.-smoothstep(.03,.15,f)));
- // tracks of the tractor in the crops
- // (30.12.2026: two rounds along the edge of the field too, with round corners; the straight ones inside them)
- if(f<3.){vec2 el=min(lo,hi);float sd=24.-length(max(vec2(33.)-el,0.)),fm=max(max(fw.x,fw.y),.3),q=1.-smoothstep(1.2,3.,f);
- float tr=in1(.42-abs(abs(sd)-1.2),fm)+.8*in1(.42-abs(abs(sd-9.)-1.2),fm);
- tr=max(tr,in1(.42-abs(abs(mod(v,54.)-27.)-1.2),fm)*step(9.,sd));fc*=1.-.30*q*tr;}
  // a grass strip between two crops
  float gp=min(A.x<1.?99.:abs(v-c1),A.y>254.?99.:abs(v-c2));
  fc=mix(fc,gs*1.12,in1(3.-gp,f));
@@ -294,11 +406,13 @@ vec3 fldC(vec2 p,vec2 fw){
  if(min(l.x,l.y)<5.5){l+=vec2(sin(p.y*.05),sin(p.x*.05))*.7;vec2 ro=vec2(in1(4.-l.x,fw.x),in1(4.-l.y,fw.y));
  vec2 mid=vec2(in1(.8-l.x,fw.x),in1(.8-l.y,fw.y))*(1.-smoothstep(1.,3.,fw));
  float rd=max(ro.x,ro.y)*(1.-pk);
- col=mix(col,mix(vec3(.54,.45,.34),vec3(.42,.45,.27),.6*max(mid.x*(1.-ro.y),mid.y*(1.-ro.x))),rd);}
+ col=mix(col,mix(vec3(.63,.565,.42),vec3(.47,.49,.28),.6*max(mid.x*(1.-ro.y),mid.y*(1.-ro.x))),rd);}
  if(abs(p.x-288.)<125.){ // no fields in the river: grass and a sandy edge
   float r=rvD(p),e=max(fw.x,.4);
-  col=mix(col,gs,in1(30.-r,e));col=mix(col,vec3(.52,.47,.30),in1(${(RHW + 4.2).toFixed(1)}-r,e));}
+  col=mix(col,gs,in1(30.-r,e));col=mix(col,vec3(.62,.55,.385),in1(${(RHW + 4.2).toFixed(1)}-r,e));}
  if(dot(p,p)<3600.)col=mix(col,gs,1.-smoothstep(45.,60.,length(p)));
  // the parks: grass only
  if(abs(p.x)<940.&&abs(p.y)<540.){float q=1e3;${PARKS.map((k) => `q=min(q,length(p-vec2(${k[1].toFixed(1)},${k[2].toFixed(1)})));`).join("")}col=mix(col,gs,1.-smoothstep(46.,58.,q));}
- return col;}`;
+ // the shadows of clouds pass over the land
+ float sh=smoothstep(.49,.84,texture2D(uNz,p*.00091+vec2(.41-.002*uT,.061)).r);
+ return col*mix(vec3(1.),vec3(.49,.65,.84),sh);}`;

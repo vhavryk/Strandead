@@ -9,7 +9,7 @@ const AXE = {
   p: 1, // how far it was in the last frame
   stuck: false, // the blow hit a tree or a stone (nodeHitFx, 25a)
   ARM: 0.9, // elbow to hand
-  REST: { e: [0.66, -0.46, -0.36], a: -8, l: 26 },
+  REST: { e: [0.68, -0.55, -0.16], a: -8, l: 26 },
   CHOP: [
     { M: [-0.93, -0.36, 0], F: [0, 0.26, -1], up: { e: [0.5, -0.45, -0.25], a: 50, l: 62 }, hit: { e: [0.52, -0.42, -0.25], a: -34, l: 40 }, end: { e: [0.34, -0.45, -0.35], a: -62, l: 24 } },
     { M: [0.93, -0.36, 0], F: [0, 0.26, -1], up: { e: [0.44, -0.48, -0.35], a: 56, l: 62 }, hit: { e: [0.2, -0.46, -0.3], a: -20, l: 40 }, end: { e: [0.36, -0.5, -0.35], a: -46, l: 24 } },
@@ -31,7 +31,7 @@ function axeQ(z, b, out) {
   return out.setFromRotationMatrix(AXM);
 }
 // at rest it is held low, nearly as it stands at the end of the chop from above into a tree (the user's choice from a picture,
-// 30.12.2026; then: the wrist was bent too far, the arm straighter and the palm a little to the eye: REST, and y, n, st in HNDS)
+// 30.12.2026; then: the wrist was bent too far, the arm straighter; the hand lower on the handle, the thumb on top: REST, and c, y, n, st in HNDS)
 function axeRest(P) {
   axeArc(AXE.CHOP[2], AXE.REST, AXE.REST, 0, 0, P);
 }

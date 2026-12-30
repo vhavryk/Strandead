@@ -21360,7 +21360,7 @@ function whereTxt() {
   try {
     h = location.host || location.protocol;
   } catch (e) {}
-  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build dcaac3";
+  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build d76d21";
 }
 function steerTxt() {
   const st = Math.min(1, Math.hypot(jx, jz));
@@ -25743,7 +25743,6 @@ const AXE = {
   p: 1, // how far it was in the last frame
   stuck: false, // the blow hit a tree or a stone (nodeHitFx, 25a)
   ARM: 0.9, // elbow to hand
-  REST: { g: [0.86, -0.8, -1.2], h: [0.02, 1, -0.1], b: [-0.6, 0, -0.8], e: [1.15, -1.56, 0] },
   CHOP: [
     { M: [-0.93, -0.36, 0], F: [0, 0.26, -1], up: { e: [0.5, -0.45, -0.25], a: 50, l: 80 }, hit: { e: [0.52, -0.42, -0.25], a: -34, l: 40 }, end: { e: [0.34, -0.45, -0.35], a: -62, l: 24 } },
     { M: [0.93, -0.36, 0], F: [0, 0.26, -1], up: { e: [0.44, -0.48, -0.35], a: 56, l: 76 }, hit: { e: [0.2, -0.46, -0.3], a: -20, l: 40 }, end: { e: [0.36, -0.5, -0.35], a: -46, l: 24 } },
@@ -25764,13 +25763,10 @@ function axeQ(z, b, out) {
   AXM.makeBasis(AXV[3].copy(b).addScaledVector(c, 1).multiplyScalar(o), b.multiplyScalar(-1).add(c).multiplyScalar(o), z);
   return out.setFromRotationMatrix(AXM);
 }
+// at rest it is held low, just as it stands at the end of the chop from above into a tree (the user's choice from a picture, 30.12.2026)
 function axeRest(P) {
-  const R = AXE.REST,
-    z = AXV[0].set(...R.h).normalize(),
-    b = AXV[1].set(...R.b);
-  axeQ(z, b.addScaledVector(z, -b.dot(z)).normalize(), P.q);
-  P.g.set(...R.g);
-  P.e.set(...R.e);
+  const C = AXE.CHOP[2];
+  axeArc(C, C.hit, C.hit, 0, 0, P);
 }
 // between two poses A and B of the chop C: the arm by t, the wrist by w
 function axeArc(C, A, B, t, w, P) {

@@ -43,6 +43,11 @@ function shWarm() {
         put(new THREE.MeshBasicMaterial({ side, transparent: tr, vertexColors: true }), vc); // the lit things of the rooms
         put(new THREE.MeshLambertMaterial({ side, transparent: tr, vertexColors: true }), vc);
       }
+    // without haze: the hull of the alien ship, seen from far (the user's dump, 31.12.2026: built in flight, a frame of 114 ms)
+    for (const side of [THREE.FrontSide, THREE.DoubleSide]) {
+      put(new THREE.MeshPhongMaterial({ flatShading: true, shininess: 0, side, fog: false }));
+      put(new THREE.MeshBasicMaterial({ side, fog: false }));
+    }
     tmp.push(fgMat()); // the flight ground
     put(sunMesh().material); // the sun
     put(FGM.mat);

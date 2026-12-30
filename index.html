@@ -21571,7 +21571,7 @@ function whereTxt() {
   try {
     h = location.host || location.protocol;
   } catch (e) {}
-  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build 4f30ec";
+  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build 2076fe";
 }
 function steerTxt() {
   const st = Math.min(1, Math.hypot(jx, jz));
@@ -21915,6 +21915,11 @@ function shWarm() {
         put(new THREE.MeshBasicMaterial({ side, transparent: tr, vertexColors: true }), vc); // the lit things of the rooms
         put(new THREE.MeshLambertMaterial({ side, transparent: tr, vertexColors: true }), vc);
       }
+    // without haze: the hull of the alien ship, seen from far (the user's dump, 31.12.2026: built in flight, a frame of 114 ms)
+    for (const side of [THREE.FrontSide, THREE.DoubleSide]) {
+      put(new THREE.MeshPhongMaterial({ flatShading: true, shininess: 0, side, fog: false }));
+      put(new THREE.MeshBasicMaterial({ side, fog: false }));
+    }
     tmp.push(fgMat()); // the flight ground
     put(sunMesh().material); // the sun
     put(FGM.mat);

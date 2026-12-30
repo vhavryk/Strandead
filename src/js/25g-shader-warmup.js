@@ -64,7 +64,7 @@ function shWarm() {
     }
     // the ground, the river, the clouds and the fireflies were also built only in the game
     put(GMAT, vc);
-    if (typeof WATERM != "undefined" && WATERM) put(WATERM);
+    if (typeof WATERM != "undefined" && WATERM) put(WATERM), put(WATERF);
     // the sky, the clouds (20)
     if (!FSH) {
       flyFxInit();

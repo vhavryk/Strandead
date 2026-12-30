@@ -1,5 +1,5 @@
 // ---- river (with a bridge on the east road), surface-matched trees ----
-var RHW = 9,
+var RHW = 14, // half its width (was 9; wider after the user's reference game, 30.12.2026; the bridge reaches 24)
   RIVOK = false;
 function RX(z) {
   return 288 + 50 * Math.sin(z / 160) + 20 * Math.sin(z / 60);
@@ -27,50 +27,49 @@ const SANDC = new THREE.Color(0xc9b27e),
   BEDC = new THREE.Color(0x3f5f52),
   WTU = { value: 0 },
   WHU = { value: 11.5 },
-  // river water: own lightweight shader (unlit + one specular highlight); the Phong version cost ~1/3 of the frame
-  // on the phone when the river filled the screen
-  WATERM = new THREE.ShaderMaterial({
-    uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {}]),
-    transparent: true,
-    depthWrite: false,
-    fog: true,
-    vertexShader: `varying vec3 vWP;
+  // river water: own lightweight shader (unlit); the Phong version cost ~1/3 of the frame on the phone when the river filled the
+  // screen. After the user's reference game (30.12.2026): deep blue, the sky in it at a low angle, bright ripples that the
+  // view flattens into streaks, dark water under the banks. The same on foot, in the car and from the plane (WATERF)
+  waterMat = (fly) =>
+    new THREE.ShaderMaterial({
+      uniforms: Object.assign(THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {}]), { uT: WTU, uHW: WHU, uEnv: GENV }),
+      transparent: !fly,
+      depthWrite: false,
+      fog: true,
+      vertexShader: `varying vec3 vWP;
 #include <fog_pars_vertex>
 void main(){vec4 w=modelMatrix*vec4(position,1.);vWP=w.xyz;vec4 mvPosition=viewMatrix*w;gl_Position=projectionMatrix*mvPosition;
 #include <fog_vertex>
 }`,
-    fragmentShader: `varying vec3 vWP;uniform float uT,uHW;
+      fragmentShader: `varying vec3 vWP;uniform float uT,uHW;uniform vec3 uEnv;
 #include <fog_pars_fragment>
 float rx(float z){return 288.+50.*sin(z/160.)+20.*sin(z/60.);}
-vec2 wg(vec2 p){float A=p.x*.31+uT*1.3,B=p.y*.27-uT*1.1,C=p.x*.73-p.y*.61+uT*2.1,cc=cos(C);
- return vec2(.31*cos(A)*cos(B)+.438*cc,-.27*sin(A)*sin(B)-.366*cc);}
 void main(){
-float sl=sqrt(1.+pow(50./160.*cos(vWP.z/160.)+20./60.*cos(vWP.z/60.),2.));
-float t=clamp(abs(vWP.x-rx(vWP.z))/(uHW*sl),0.,1.);
-vec3 deep=vec3(.07,.30,.42),mid=vec3(.16,.52,.62),sh=vec3(.38,.74,.72);
-vec3 wc=mix(deep,mid,smoothstep(0.,.55,t));wc=mix(wc,sh,smoothstep(.55,.9,t));
-float fo=smoothstep(.86,.97,t)*(.55+.45*sin(vWP.z*.9+uT*2.+2.*sin(vWP.x*.53+vWP.z*.47-uT*1.7)));
-wc=mix(wc,vec3(.93,.97,.96),clamp(fo,0.,1.)*.8);
-vec2 g=wg(vWP.xz);vec3 n=normalize(vec3(-g.x*.22,1.,-g.y*.22));
-vec3 L=normalize(vec3(.45,.8,.35)),V=normalize(cameraPosition-vWP);
-wc*=.9+.25*dot(n,L);
-wc+=vec3(1.,.95,.85)*pow(max(dot(reflect(-L,n),V),0.),60.)*.7;
-float al=mix(.92,.6,smoothstep(.4,1.,t));al=max(al,fo*.85);al*=1.-smoothstep(.985,1.,t);
-gl_FragColor=vec4(wc,al);
+vec2 p=vWP.xz;
+float sl=sqrt(1.+pow(50./160.*cos(p.y/160.)+20./60.*cos(p.y/60.),2.));
+float t=clamp(abs(p.x-rx(p.y))/(uHW*sl),0.,1.);
+vec3 V=cameraPosition-vWP;float ds=length(V);V/=ds;
+float F=pow(1.-clamp(V.y,0.,1.),3.);
+vec3 sky=vec3(.56,.72,.92),wc=mix(vec3(.07,.21,.42),sky,.12+.5*F);
+// ripples: long ones, and small ones that fade with distance
+float a=sin(p.x*.36+1.9*sin(p.y*.21+uT*.5))*sin(p.y*.62+1.7*sin(p.x*.17-uT*.4)+uT*.9);
+float b=sin(p.x*1.3+1.6*sin(p.y*.9-uT*1.1)+uT*.6)*sin(p.y*2.1+1.8*sin(p.x*.7+uT*.8)-uT*1.4)*(1.-smoothstep(40.,160.,ds));
+float s=a*.65+b*.5;
+wc*=1.+.16*s;
+wc=mix(wc,sky*1.06,(.22+.38*F)*smoothstep(.38,.62,s)*(1.-smoothstep(300.,1200.,ds)));
+wc=mix(wc,vec3(.06,.15,.17),.6*smoothstep(.66,.92,t));
+float fo=smoothstep(.9,.95,t)*(.5+.5*sin(p.y*.9+uT*2.+2.*sin(p.x*.53+p.y*.47-uT*1.7)));
+wc=mix(wc,vec3(.80,.88,.90),fo*.35)*uEnv;
+gl_FragColor=vec4(wc,${fly ? "1." : "mix(.95,.8,smoothstep(.6,1.,t))*(1.-smoothstep(.985,1.,t))"});
 #include <fog_fragment>
 }`,
-  });
-WATERM.uniforms.uT = WTU;
-WATERM.uniforms.uHW = WHU;
-const WATERF = new THREE.MeshLambertMaterial({
-  color: 0x2f7f9c,
-  polygonOffset: true,
-  polygonOffsetFactor: -2,
-  polygonOffsetUnits: -2,
-  // drawn after the ground (GORD) and before the bridges (brFly), without marking its depth: its offset pulled it over
-  // the bridges when seen from afar at a low angle
-  depthWrite: false,
-});
+    }),
+  WATERM = waterMat(0);
+// in flight it is drawn after the ground (GORD) and before the bridges (brFly), without marking its depth: its offset pulled it
+// over the bridges when seen from afar at a low angle
+const WATERF = waterMat(1);
+WATERF.polygonOffset = true;
+WATERF.polygonOffsetFactor = WATERF.polygonOffsetUnits = -2;
 function buildRiver(ch) {
   const x0 = ch.cx * CS,
     z0 = ch.cz * CS;

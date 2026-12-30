@@ -14,12 +14,12 @@ function treeW(nm) {
 }
 // crops: [share, r, g, b, depth of the furrows]
 const CROPS = [
-  [0.24, 0.39, 0.28, 0.21, 1], // ploughed
-  [0.12, 0.45, 0.35, 0.26, 0.8], // ploughed, dry
-  [0.2, 0.54, 0.48, 0.3, 0.4], // wheat
-  [0.1, 0.48, 0.47, 0.25, 0.5], // ripening
-  [0.16, 0.35, 0.44, 0.29, 0.7], // green rows (both greens are pastel: the user, 25.12.2026)
-  [0.18, 0.42, 0.5, 0.33, 0.45], // young green (all but the ploughed one 10-20 % darker: the user, 27.12.2026)
+  [0.2, 0.39, 0.26, 0.17, 1], // ploughed
+  [0.1, 0.45, 0.32, 0.2, 0.8], // ploughed, dry
+  [0.24, 0.55, 0.39, 0.16, 0.6], // wheat
+  [0.14, 0.5, 0.42, 0.17, 0.6], // ripening
+  [0.14, 0.27, 0.37, 0.15, 0.7], // green rows (the colours of all crops after the user's reference game, 30.12.2026)
+  [0.18, 0.4, 0.45, 0.16, 0.6], // young green
 ];
 const fmod = (a, n) => ((a % n) + n) % n;
 // where line k runs (the same along x and z but for the seed s)
@@ -118,8 +118,18 @@ function fldRows(i, j) {
   const B = fldBlock(i, j),
     r = rng((Math.imul(i, 2246822519) ^ Math.imul(j, 3266489917)) | 0),
     pick = (l) => l[Math.floor(r() * l.length)];
-  if (!B.w && !B.n) return L;
   const near = POIS.filter((p) => Math.hypot(Math.max(B.x0 - p.x, 0, p.x - B.x1), Math.max(B.z0 - p.z, 0, p.z - B.z1)) < (p.r || 0) + 30);
+  // trees along both banks of the river, 6 to 14 m from the water (30.12.2026)
+  if (B.x0 < 390 && B.x1 > 185)
+    for (const s of [-1, 1])
+      for (let z = B.z0 + r() * 9; z < B.z1; z += 9 + r() * 9) {
+        const nm = pick(r() < 0.25 ? FIRS : r() < 0.25 ? OTHERS : LEAFY),
+          x = RX(z) + s * (RHW + 6 + r() * 8) * Math.sqrt(1 + dRX(z) * dRX(z)),
+          k = 0.75 + r() * 0.4;
+        if (x < B.x0 || x >= B.x1 || r() < 0.12) continue;
+        if (Math.abs(z - Math.round(z / 992) * 992) < 26 || near.some((p) => Math.hypot(x - p.x, z - p.z) < (p.r || 0) + (/^park/.test(p.id) ? 30 : 12)) || onApproach(x, z) || onRoad(x, z)) continue;
+        L.push([x, z, nm, 2 * k]);
+      }
   for (const side of [0, 1]) {
     if (!(side ? B.n : B.w)) continue;
     const len = side ? B.x1 - B.x0 : B.z1 - B.z0;
@@ -132,7 +142,7 @@ function fldRows(i, j) {
           z = side ? B.z0 + d : B.z0 + t,
           k = row == 2 ? 0.55 + r() * 0.3 : 0.85 + r() * 0.35; // the row at the field is of small ones
         if ((row == 2 && r() < 0.35) || r() < 0.05) continue;
-        if (Math.hypot(x, z) < 60 || Math.abs(x - RX(z)) < 22 || near.some((p) => Math.hypot(x - p.x, z - p.z) < (p.r || 0) + (/^park/.test(p.id) ? 30 : 12)) || onApproach(x, z) || onRoad(x, z)) continue;
+        if (Math.hypot(x, z) < 60 || Math.abs(x - RX(z)) < 34 || near.some((p) => Math.hypot(x - p.x, z - p.z) < (p.r || 0) + (/^park/.test(p.id) ? 30 : 12)) || onApproach(x, z) || onRoad(x, z)) continue;
         L.push([x, z, nm, 2 * k]);
       }
   }
@@ -223,6 +233,9 @@ vec4 bk(vec2 c,float k){return texture2D(uB,vec2((mod(c.x,N)*5.+k+.5)/(N*5.),(mo
 float in1(float d,float f){return clamp(d/f+.5,0.,1.);}
 // furrows every w metres, gone when they get finer than the pixels (f = metres a pixel)
 float fur(float v,float w,float f){return sin(v*6.2832/w)*(1.-smoothstep(.22,.5,f/w));}
+float hs(vec2 q){return fract(sin(dot(q,vec2(12.9898,78.233)))*43758.5453);}
+// big flat facets, each a little lighter or darker: lines in three directions cut the land into them (-1 .. 1)
+float fac(vec2 p){vec3 q=floor(vec3(dot(p,vec2(.0179,.0071)),dot(p,vec2(-.0092,.0163)),dot(p,vec2(.0048,-.0201)))+.13);return 2.*hs(mod(q.xy,97.)+mod(q.z,89.)*3.7)-1.;}
 // distance to the middle of the river
 float rvD(vec2 p){float q=.3125*cos(p.y/160.)+.3333*cos(p.y/60.);return abs(p.x-288.-50.*sin(p.y/160.)-20.*sin(p.y/60.))/sqrt(1.+q*q);}
 vec3 fldC(vec2 p,vec2 fw){
@@ -238,11 +251,11 @@ vec3 fldC(vec2 p,vec2 fw){
 #else
  float gw=.5+.5*sin(p.x*.1257+1.5*sin(p.y*.083))*(1.-smoothstep(6.,25.,max(fw.x,fw.y)));
 #endif
- vec3 gs=mix(vec3(.27,.41,.22),vec3(.348,.465,.23),gw)*(1.+.03*nz),col=gs;
+ vec3 gs=mix(vec3(.245,.37,.16),vec3(.32,.425,.165),gw)*(1.+.03*nz),col=gs;
  vec2 bt=vec2(we,no)*(1.-gr);
 #ifdef FLYG
  // from the plane a block that is all grass looks like a green field: pastel, as the green crops are (the user, 25.12.2026)
- {vec2 e=min(a,b)-11.;col=mix(col,mix(vec3(.32,.41,.27),vec3(.38,.47,.31),gw)*(1.+.03*nz),gr*in1(e.x,fw.x)*in1(e.y,fw.y));}
+ {vec2 e=min(a,b)-11.;col=mix(col,mix(vec3(.27,.37,.15),vec3(.34,.43,.16),gw)*(1.+.07*fac(p)),gr*in1(e.x,fw.x)*in1(e.y,fw.y));}
 #endif
  // the fields: distance to the block's own edges
  vec2 lo=a-(11.+25.*bt),hi=b-11.;vec2 sz=vec2(X.y-X.x,Z.y-Z.x)-22.-25.*bt;
@@ -256,16 +269,22 @@ vec3 fldC(vec2 p,vec2 fw){
  float fr=0.,FU=FURW,FS=1.7;
 #ifdef FLYG
  // from the plane: on every field each band is 2 to 4 wingspans wide (the plane spans 19 m), its own width on each field
- {FU=75.+75.*fract(sin(dot(c,vec2(12.9898,78.233))+7.31*(v<c1?1.:v<c2?2.:3.))*43758.5453);FS=6.;} // (sharper edges: the wide bands looked like a gradient)
+ // (30.12.2026, after the user's reference game: the mower's bands, 14 to 20 m)
+ {FU=14.+6.*fract(sin(dot(c,vec2(12.9898,78.233))+7.31*(v<c1?1.:v<c2?2.:3.))*43758.5453);FS=5.;}
 #endif
  // a furrow each FURW metres (18 underfoot; from the plane see FLYG): broad flat bands with soft edges
- if(f<FU*.5)fr=.22*clamp(FS*sin(v*6.2832/FU),-1.,1.)*(1.-smoothstep(FU*.22,FU*.5,f));
+ if(f<FU*.5)fr=.15*clamp(FS*sin(v*6.2832/FU),-1.,1.)*(1.-smoothstep(FU*.22,FU*.5,f));
  if(f<.1){ // seen from close: a narrow dark groove and a light rim along the edges of the bands
  float u=fract(v/FU*2.+.004*sin(w*1.9))*FU*.5,fu=f+.05,q=1.-smoothstep(.05,.1,f);
  fr+=q*(.13*(in1(u-FU*.5+.7,fu)-in1(u-FU*.5+.35,fu))-.2*in1(u-FU*.5+.35,fu));}
- vec3 fc=k.rgb*(1.+k.a*fr);
+ // fine furrows, the flat facets and a grain, fine from close
+ fr+=.13*fur(v,1.6,f)+.10*fur(v,5.,f);
+ vec3 fc=k.rgb*(1.+k.a*fr)*(1.+.10*fac(p))*(1.+.07*(hs(floor(mod(p,256.)*9.))-.5)*(1.-smoothstep(.03,.15,f)));
  // tracks of the tractor in the crops
- if(f<2.2&&k.a<.95){float tr=abs(mod(v,36.)-18.);tr=in1(.5-abs(tr-1.6),max(f,.4))*(1.-smoothstep(.6,2.2,f));fc*=1.-.25*tr*(1.-k.a);}
+ // (30.12.2026: two rounds along the edge of the field too, with round corners; the straight ones inside them)
+ if(f<3.){vec2 el=min(lo,hi);float sd=24.-length(max(vec2(33.)-el,0.)),fm=max(max(fw.x,fw.y),.3),q=1.-smoothstep(1.2,3.,f);
+ float tr=in1(.42-abs(abs(sd)-1.2),fm)+.8*in1(.42-abs(abs(sd-9.)-1.2),fm);
+ tr=max(tr,in1(.42-abs(abs(mod(v,54.)-27.)-1.2),fm)*step(9.,sd));fc*=1.-.30*q*tr;}
  // a grass strip between two crops
  float gp=min(A.x<1.?99.:abs(v-c1),A.y>254.?99.:abs(v-c2));
  fc=mix(fc,gs*1.12,in1(3.-gp,f));
@@ -278,7 +297,7 @@ vec3 fldC(vec2 p,vec2 fw){
  col=mix(col,mix(vec3(.54,.45,.34),vec3(.42,.45,.27),.6*max(mid.x*(1.-ro.y),mid.y*(1.-ro.x))),rd);}
  if(abs(p.x-288.)<125.){ // no fields in the river: grass and a sandy edge
   float r=rvD(p),e=max(fw.x,.4);
-  col=mix(col,gs,in1(30.-r,e));col=mix(col,vec3(.60,.54,.40),in1(${(RHW + 6).toFixed(1)}-r,e));}
+  col=mix(col,gs,in1(30.-r,e));col=mix(col,vec3(.52,.47,.30),in1(${(RHW + 4.2).toFixed(1)}-r,e));}
  if(dot(p,p)<3600.)col=mix(col,gs,1.-smoothstep(45.,60.,length(p)));
  // the parks: grass only
  if(abs(p.x)<940.&&abs(p.y)<540.){float q=1e3;${PARKS.map((k) => `q=min(q,length(p-vec2(${k[1].toFixed(1)},${k[2].toFixed(1)})));`).join("")}col=mix(col,gs,1.-smoothstep(46.,58.,q));}

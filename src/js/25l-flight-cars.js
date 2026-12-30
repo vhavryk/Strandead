@@ -59,7 +59,10 @@ const _fcm = new THREE.Matrix4(),
 function fcUpd() {
   if (!FLYING || !IMV.n) return;
   fcInit();
-  for (const m of FCR.I.values()) m.count = 0;
+  for (const m of FCR.I.values()) {
+    m.count = 0;
+    if (m.__fl !== 0) m.layers.set((m.__fl = 0));
+  }
   const cx = cam.position.x,
     cz = cam.position.z;
   FCR.n = 0;
@@ -102,8 +105,37 @@ function fcUpd() {
     scene.add(FCR.far);
   }
 }
-// on the ground the real cars stand there
+// on foot and in the car (the user, 26.12.2026: the cars jumped out while driving): the real cars are drawn to the camera's reach
+// (120 / 165 m); past it the same instanced models stand in the far pass (25x, layer 2) at the same places, so a car is there from
+// the moment its place is built. Called in farPass, each frame; only the cars in view
+function fcFar() {
+  if (FLYING || !FCR.I) return;
+  for (const m of FCR.I.values()) m.count = 0;
+  const c = cam.position,
+    R0 = cam.far - 8,
+    fx = -Math.sin(yaw),
+    fz = -Math.cos(yaw);
+  FCR.n = 0;
+  for (const v of VEH) {
+    if (v === VAN && DRIVE) continue;
+    const dx = v.x - c.x,
+      dz = v.z - c.z,
+      d2 = dx * dx + dz * dz;
+    if (d2 < R0 * R0 || d2 > 360000 || dx * fx + dz * fz < 0.45 * Math.sqrt(d2)) continue;
+    const m = FCR.I.get(v.name);
+    if (!m || m.count >= FCR.M) continue;
+    _fcm.compose(_fcp.set(v.x, 0, v.z), _fcq.setFromAxisAngle(_fcy, v.th), _fcs.setScalar(v.len));
+    m.setMatrixAt(m.count++, _fcm);
+    FCR.n++;
+  }
+  for (const m of FCR.I.values()) {
+    if (m.count) m.instanceMatrix.needsUpdate = true;
+    if (m.__fl !== 2) m.layers.set((m.__fl = 2));
+    m.visible = m.count > 0;
+  }
+}
+// not on the ground outside: none of them
 function fcHide() {
-  if (FCR.I) for (const m of FCR.I.values()) m.visible = false;
+  if (FCR.I && !farOk()) for (const m of FCR.I.values()) m.visible = false;
   if (FCR.far) FCR.far.visible = false;
 }

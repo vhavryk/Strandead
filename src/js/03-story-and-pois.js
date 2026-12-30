@@ -508,7 +508,7 @@ function objStage() {
     case 2:
       return prHas(PRC.samples)
         ? ["Bring the " + PRC.samples.sample + " samples to Dr. Mira", 1006, 0]
-        : ["Kill crawlers and phantoms: tissue " + inv.sample + "/" + PRC.samples.sample, null];
+        : ["Bring " + PRC.samples.sample + " tissue samples to Dr. Mira: " + inv.sample + "/" + PRC.samples.sample + " (from crawlers and phantoms)", 1006, 0];
     case 3: {
       const T3 = [
         ["aid", 496, 48],

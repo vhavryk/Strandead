@@ -83,7 +83,7 @@ function mnTasks() {
   if (Q.s == 6 && FLY.cells)
     for (const t of sprayOrd())
       L.push({ id: "spray_" + t.id, n: "Spray " + t.id, d: "Fly over it with the spray on, not higher than 60 m.", x: t.x, z: t.z, s: FLY.cells.has(t.id) ? "d" : t === sprayNext() ? "c" : "f" });
-  L.push({ id: "people", n: "Do not kill people", d: "More than " + PKMAX + " killed and the mission is lost.", sub: PKILL + " of " + PKMAX, s: "c" });
+  L.push({ id: "people", n: "Keep people alive", d: "Do not kill people and keep the monsters away from them. More than " + PKMAX + " killed and the mission is lost.", sub: PKILL + " of " + PKMAX, s: "c" });
   for (let i = idx - 1; i >= 0; i--) L.push({ id: "old" + i, n: names[i], s: "d" });
   return { L, idx, of: names.length };
 }

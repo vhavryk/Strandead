@@ -281,7 +281,7 @@ function storyUpd(dt) {
       }
     }
     if (
-      d < (FLYING ? 640 : /^park/.test(p.id) || p.wt ? 230 : p.fr ? 260 : 150) && // (a park is built in pieces: start earlier)
+      d < (FLYING ? 640 : /^park/.test(p.id) || p.wt ? 230 : p.fr ? 260 : poiFull(p) ? (DRIVE ? 290 : 230) : 150) && // (a park is built in pieces: start earlier)
       !p.g &&
       !p.dead &&
       !(JT.on && JT.still) && // jerk test: nothing is loaded
@@ -292,7 +292,7 @@ function storyUpd(dt) {
     ) {
       pb1 = 1;
       poiBuild(p, d);
-    } else if (d > (FLYING ? 840 : /^park/.test(p.id) || p.wt ? 270 : p.fr ? 300 : 190) && p.g && !(JT.on && JT.still)) {
+    } else if (d > (FLYING ? 840 : /^park/.test(p.id) || p.wt ? 270 : p.fr ? 300 : poiFull(p) ? 330 : 190) && p.g && !(JT.on && JT.still)) {
       poiUnload(p);
     }
   }
@@ -464,11 +464,12 @@ function storyUpd(dt) {
     if (hbT !== null) setTx(hb, btnWord(hbT));
     btnRings(); // (25s)
   }
-  for (const s of SURV) {
+  for (const s of SURV.slice()) {
     if (REC) {
       s.m.visible = false;
       continue;
     }
+    if (!s.sit && bhMan(s, dt)) continue; // (a monster is near, 25zf)
     if (s.eat > 0) {
       s.eat -= dt;
       if (s.eat <= 0) {
@@ -520,7 +521,7 @@ function storyUpd(dt) {
     }
     if (!INF)
       for (const f of foes)
-        if (!f.dead) {
+        if (!f.dead && !f.boss) {
           const fx = f.m.position.x - s.m.position.x,
             fz = f.m.position.z - s.m.position.z,
             fd = Math.hypot(fx, fz);
@@ -572,6 +573,9 @@ function storyUpd(dt) {
   if (nestCore) nestCore.scale.setScalar(1 + Math.sin(T * 3) * 0.08);
 }
 
+// towns and villages (their edge is 60-75 m nearer than the middle) are built before their edge comes within the camera's reach:
+// built at 150 m, their cars appeared 126-155 m before the car (the user, 26.12.2026)
+const poiFull = (p) => p.r >= 50 && p.r < 100 && !p.pair && !!(p.vil || /^(suburb|downtown|oldtown)$/.test(p.id));
 // a place is built / removed as the hero comes within ~150 m / goes beyond ~190 m (own functions so the
 // Debug profiler can name them)
 function poiBuild(p, d) {

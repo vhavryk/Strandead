@@ -29,6 +29,7 @@ function hum(k, h, anim, ts) {
     s = b.getSize(new THREE.Vector3());
   c.position.y -= b.min.y;
   const g = new THREE.Group();
+  g.userData.mk = k;
   g.add(c);
   g.scale.setScalar(h / Math.max(s.y, 0.01));
   const cl = THREE.AnimationClip.findByName(kanim[k] || [], anim);
@@ -495,6 +496,9 @@ function driveUpd(dt) {
   }
   pl.position.set(V.x, 0, V.z);
   pCarHit(V); // people run over (25h-people.js)
+  // the monster comes up to a car that stands or crawls: its blow
+  if (Math.abs(V.v) <= 8)
+    for (const f of BOSSES) if (!(f.dead > 0) && Math.hypot(f.m.position.x - V.x, f.m.position.z - V.z) < V.len * 0.5 + 2.6) bossCar(f, V, 14);
   if (Math.abs(V.v) > 8) {
     const rr = V.len * 0.55 * (V.len * 0.55);
     for (const f of foes) {
@@ -513,11 +517,10 @@ function driveUpd(dt) {
           f.vx = dx * 3;
           f.vz = dz * 3;
         }
-        // boss: one car hit = 50 damage to the boss and -5% to the car, at most once per 0.5 s
-        if (f.boss && T - (f._ch || -9) > 0.5) {
-          f._ch = T;
+        // boss: 50 damage to it and -90 % to the car, at most once in 3 s (bossCar, 25zf)
+        if (f.boss && T - (f._ch || -9) >= 3) {
           f.hp -= 50;
-          carHurt(V);
+          bossCar(f, V, Math.max(14, Math.abs(V.v) * 1.8));
         }
         if (f.hp <= 0) {
           f.dead = 10;

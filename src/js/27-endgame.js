@@ -85,7 +85,7 @@ function podBreak(p) {
       });
       scene.add(m);
       const n = NESTS[p.ni];
-      FREED.push({ m, arms, t: 0, ph: R() * 6.283, k: p.key * 7 + 3, ax: p.x - n.x, az: p.z - n.z });
+      FREED.push({ m, arms, t: 0, ph: R() * 6.283, k: p.key * 7 + 3, nx: n.x, nz: n.z, ns: n.id == "ship" ? 1 : 1.6 });
     } catch (e) {}
   const left = podsLeft();
   if (left > 0) say("Freed! " + left + " captives left in the nests");
@@ -259,15 +259,13 @@ function freedUpd(dt) {
       if (!q.run) {
         q.run = 1;
         for (const [a, s] of q.arms) a.rotation.z = s * 0.2;
-        const L = Math.hypot(q.ax, q.az) || 1;
-        q.dx = q.ax / L;
-        q.dz = q.az / L;
+        manClip(q, "sprint", 0, 1, 1); // (they slid without moving their legs, and through walls; the user, 27.12.2026)
+        // out by the gate of the nest (domeNest: the gap in its wall at -0.6), then on, each a little his own way
+        const a = q.ph * 0.12 - 0.98;
+        q.way = [[q.nx + Math.cos(-0.6) * 27 * q.ns, q.nz + Math.sin(-0.6) * 27 * q.ns], [q.nx + Math.cos(-0.6) * 42 * q.ns, q.nz + Math.sin(-0.6) * 42 * q.ns], [q.nx + Math.cos(a) * 900, q.nz + Math.sin(a) * 900]];
       }
-      p.x += q.dx * 6 * dt;
-      p.z += q.dz * 6 * dt;
-      p.y = H(p.x, p.z) + Math.abs(Math.sin(T * 9 + q.ph)) * 0.15;
-      q.m.rotation.y = Math.atan2(q.dx, q.dz);
-      if (q.t > 80) {
+      if (manStep(q, q.way[0][0], q.way[0][1], 6, dt) < 2.5 && q.way.length > 1) q.way.shift(), (q.obT = 0);
+      if (q.t > 200 || Math.hypot(p.x - px, p.z - pz) > 130) {
         scene.remove(q.m);
         const mx = q.m.userData.mx,
           k = mx ? kmix.indexOf(mx) : -1;
@@ -444,6 +442,8 @@ function walkersUpd(dt) {
     else {
       p.x = nx;
       p.z = nz;
+      manNear(q, p, dt);
+      if (manPush(q, p)) q.h += dt * 2.5; // (along a wall till the way is free)
     }
     p.y = H(p.x, p.z);
     q.m.rotation.y = q.h;

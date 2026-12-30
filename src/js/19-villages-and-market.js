@@ -1102,6 +1102,10 @@ function nestHit() {
 let COUNT = 0;
 function shipBoom() {
   Q.s = 14;
+  // the clearing of the places starts now: kills left from an earlier run (Debug points) made all of them cleared at once, so the
+  // next nest burst open together with the ship (the user, 26.12.2026)
+  SWKILL = {};
+  SWZ = null;
   const c = new THREE.Vector3(4000, 6, -40);
   boom(4000, -40, 0xffa21c, 11);
   for (let i = 0; i < 10; i++)

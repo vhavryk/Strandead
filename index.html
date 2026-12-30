@@ -2115,6 +2115,8 @@ rec.forEach((r) => {
     yaw = Math.PI / 2;
   };
   const tp1 = () => {
+      SWKILL = {}; // (the sweep of an earlier run: all places cleared at once, a nest burst open right after the ship)
+      SWZ = null;
       // stages 0-6 done: axe, people talked to, samples, vaccinated (you + Aid, Oleg, Tess), mass vaccine, sprayer, spraying
       gear.pipe = 1;
       for (let i = 0; i < 3; i++) TALKED[i] = 1;
@@ -2933,7 +2935,7 @@ function loop(ts) {
     for (const mx of kmix) {
       // in the car people hold still: the animation stops in its current pose (a sitter stays seated; every
       // person gets a valid pose when made, see hum) until the hero gets out
-      if (DRIVE) continue;
+      if (DRIVE && !mx.go) continue; // (go: he runs from something, 25zf)
       if (!animNear(mx)) continue;
       const q = mx.getRoot();
       q.getWorldPosition(_av);
@@ -3160,7 +3162,17 @@ function loop(ts) {
     // no chase when the hero is in another world (inside a building hall / outside) or when it got stuck on something
     const sameW = f.boss || heroOut();
     if (f.stk > 0) f.stk -= dt;
-    if (sameW && !(f.stk > 0) && d < (cloakOn() ? 0 : f.boss ? 100 : f.ch1 ? 65 : 50)) {
+    if (f.boss && !INF && bhGoal(f, d)) {
+      // a person near it, or the way to the next place with houses (25zf)
+      const gx = f.bx - p.x,
+        gz = f.bz - p.z,
+        gl = Math.hypot(gx, gz) || 1;
+      CH = 1;
+      if (!(f.wd > 0)) {
+        wx = (gx / gl) * f.spd;
+        wz = (gz / gl) * f.spd;
+      }
+    } else if (sameW && !(f.stk > 0) && d < (cloakOn() ? 0 : f.boss ? 100 : f.ch1 ? 65 : 50)) {
       // (noticed from 50 m, given up at 65 m: at one and the same distance it started and stopped all the time)
       CH = f.ch1 = 1;
       if (f.boss && T - (f.rt || -99) > 25) {
@@ -3277,7 +3289,7 @@ function loop(ts) {
         p.x = ox;
         p.z = oz;
       } else {
-        foeWalls(f, p);
+        if (!(f.gh > T)) foeWalls(f, p);
       }
     }
     if (!f.boss && typeof FPR != "undefined") foeInB(f, p);
@@ -4918,7 +4930,7 @@ function objStage() {
     case 2:
       return prHas(PRC.samples)
         ? ["Bring the " + PRC.samples.sample + " samples to Dr. Mira", 1006, 0]
-        : ["Kill crawlers and phantoms: tissue " + inv.sample + "/" + PRC.samples.sample, null];
+        : ["Bring " + PRC.samples.sample + " tissue samples to Dr. Mira: " + inv.sample + "/" + PRC.samples.sample + " (from crawlers and phantoms)", 1006, 0];
     case 3: {
       const T3 = [
         ["aid", 496, 48],
@@ -6311,6 +6323,7 @@ function boom(x, z, col, K) {
     }
   }
   const d = Math.hypot(pl.position.x - x, pl.position.z - z);
+  if (K >= 2.5) farFlash(d, K);
   if (d < 20 * K) {
     SHK = Math.max(SHK, 0.1 * K * (1 - d / (20 * K)));
     if (d < 14 * K) {
@@ -6334,6 +6347,26 @@ function boom(x, z, col, K) {
       });
     }
   }
+}
+// a big blast (bomb, nest, ship 11, car, rocket, a monster 2.6 to 5) is seen from far off as a short faint white flash (the user,
+// 30.12.2026): 35 % of white for a bomb near by, never less than 6 % within its reach (a bomb 1540 m, a rocket 420 m)
+var FFL = null;
+function farFlash(d, K) {
+  const R0 = 140 * K;
+  if (d > R0 || pl.position.y < -100) return;
+  if (!FFL) {
+    FFL = document.createElement("div");
+    FFL.style.cssText = "position:fixed;inset:0;background:#fff;opacity:0;z-index:7;pointer-events:none";
+    document.body.appendChild(FFL);
+  }
+  FFL.style.transition = "none";
+  FFL.style.opacity = Math.max(0.06, Math.min(0.35, 0.05 + 0.03 * K) * (1 - d / R0));
+  requestAnimationFrame(() =>
+    requestAnimationFrame(() => {
+      FFL.style.transition = "opacity .5s";
+      FFL.style.opacity = 0;
+    }),
+  );
 }
 function boomUpd(dt) {
   if (typeof celebUpd == "function") celebUpd(dt);
@@ -7052,6 +7085,7 @@ function hum(k, h, anim, ts) {
     s = b.getSize(new THREE.Vector3());
   c.position.y -= b.min.y;
   const g = new THREE.Group();
+  g.userData.mk = k;
   g.add(c);
   g.scale.setScalar(h / Math.max(s.y, 0.01));
   const cl = THREE.AnimationClip.findByName(kanim[k] || [], anim);
@@ -7518,6 +7552,9 @@ function driveUpd(dt) {
   }
   pl.position.set(V.x, 0, V.z);
   pCarHit(V); // people run over (25h-people.js)
+  // the monster comes up to a car that stands or crawls: its blow
+  if (Math.abs(V.v) <= 8)
+    for (const f of BOSSES) if (!(f.dead > 0) && Math.hypot(f.m.position.x - V.x, f.m.position.z - V.z) < V.len * 0.5 + 2.6) bossCar(f, V, 14);
   if (Math.abs(V.v) > 8) {
     const rr = V.len * 0.55 * (V.len * 0.55);
     for (const f of foes) {
@@ -7536,11 +7573,10 @@ function driveUpd(dt) {
           f.vx = dx * 3;
           f.vz = dz * 3;
         }
-        // boss: one car hit = 50 damage to the boss and -5% to the car, at most once per 0.5 s
-        if (f.boss && T - (f._ch || -9) > 0.5) {
-          f._ch = T;
+        // boss: 50 damage to it and -90 % to the car, at most once in 3 s (bossCar, 25zf)
+        if (f.boss && T - (f._ch || -9) >= 3) {
           f.hp -= 50;
-          carHurt(V);
+          bossCar(f, V, Math.max(14, Math.abs(V.v) * 1.8));
         }
         if (f.hp <= 0) {
           f.dead = 10;
@@ -11313,6 +11349,7 @@ function hcelUpd(dt) {
     const fx = e.face[0],
       fz = e.face[1];
     for (let i = 0; i < n; i++) {
+      if (BH.DEAD.has(e.key + "#" + i)) continue; // (killed by a monster, 25zf)
       // beside the door pad, a little further out, so the pad stays free
       const side = (i == 0 ? 1 : i == 1 ? -1 : 0) * (2 + r() * 0.8) + (i == 2 ? 0.3 : 0),
         out = i == 2 ? 3.4 : 1.6,
@@ -11328,15 +11365,20 @@ function hcelUpd(dt) {
           if (a.name == "arm-left" || a.name == "arm-right") arms.push([a, a.position.x >= 0 ? 1 : -1, a.rotation.z]);
         });
         scene.add(m);
-        o.ppl.push({ m, arms, y: gy, ph: r() * 6.283, sp: 4.5 + r() * 1.5, k: e.seed + i, kind: e.kind });
+        o.ppl.push({ m, arms, y: gy, ph: r() * 6.283, sp: 4.5 + r() * 1.5, k: e.seed + i, kind: e.kind, key: e.key + "#" + i, door: [HCV.x, HCV.z] });
       } catch (x) {}
     }
     HCEL.set(e.key, o);
   }
   for (const k of [...HCEL.keys()]) if (!live.has(k)) hcelDrop(k);
   for (const o of HCEL.values())
-    for (const q of o.ppl) {
+    for (const q of o.ppl.slice()) {
       const p = q.m.position;
+      if (bhMan(q, dt)) {
+        if (q.gone) o.ppl.splice(o.ppl.indexOf(q), 1);
+        else if (!q.bh) (q.y = p.y), (q.t = 20), (q.calm = 0);
+        continue;
+      }
       // they cheer for 20 s after you show up, then just stand and watch
       q.t = (q.t || 0) + dt;
       if (q.t < 20) {
@@ -13812,11 +13854,11 @@ function treeW(nm) {
 // crops: [share, r, g, b, depth of the furrows]
 const CROPS = [
   [0.24, 0.39, 0.28, 0.21, 1], // ploughed
-  [0.12, 0.5, 0.39, 0.29, 0.8], // ploughed, dry
-  [0.2, 0.67, 0.6, 0.37, 0.4], // wheat
-  [0.1, 0.58, 0.57, 0.28, 0.5], // ripening
-  [0.16, 0.42, 0.53, 0.35, 0.7], // green rows (both greens are pastel: the user, 25.12.2026)
-  [0.18, 0.53, 0.62, 0.42, 0.45], // young green
+  [0.12, 0.45, 0.35, 0.26, 0.8], // ploughed, dry
+  [0.2, 0.54, 0.48, 0.3, 0.4], // wheat
+  [0.1, 0.48, 0.47, 0.25, 0.5], // ripening
+  [0.16, 0.35, 0.44, 0.29, 0.7], // green rows (both greens are pastel: the user, 25.12.2026)
+  [0.18, 0.42, 0.5, 0.33, 0.45], // young green (all but the ploughed one 10-20 % darker: the user, 27.12.2026)
 ];
 const fmod = (a, n) => ((a % n) + n) % n;
 // where line k runs (the same along x and z but for the seed s)
@@ -14039,7 +14081,7 @@ vec3 fldC(vec2 p,vec2 fw){
  vec2 bt=vec2(we,no)*(1.-gr);
 #ifdef FLYG
  // from the plane a block that is all grass looks like a green field: pastel, as the green crops are (the user, 25.12.2026)
- {vec2 e=min(a,b)-11.;col=mix(col,mix(vec3(.38,.49,.32),vec3(.455,.56,.375),gw)*(1.+.03*nz),gr*in1(e.x,fw.x)*in1(e.y,fw.y));}
+ {vec2 e=min(a,b)-11.;col=mix(col,mix(vec3(.32,.41,.27),vec3(.38,.47,.31),gw)*(1.+.03*nz),gr*in1(e.x,fw.x)*in1(e.y,fw.y));}
 #endif
  // the fields: distance to the block's own edges
  vec2 lo=a-(11.+25.*bt),hi=b-11.;vec2 sz=vec2(X.y-X.x,Z.y-Z.x)-22.-25.*bt;
@@ -15378,6 +15420,10 @@ function nestHit() {
 let COUNT = 0;
 function shipBoom() {
   Q.s = 14;
+  // the clearing of the places starts now: kills left from an earlier run (Debug points) made all of them cleared at once, so the
+  // next nest burst open together with the ship (the user, 26.12.2026)
+  SWKILL = {};
+  SWZ = null;
   const c = new THREE.Vector3(4000, 6, -40);
   boom(4000, -40, 0xffa21c, 11);
   for (let i = 0; i < 10; i++)
@@ -17925,7 +17971,7 @@ function storyUpd(dt) {
       }
     }
     if (
-      d < (FLYING ? 640 : /^park/.test(p.id) || p.wt ? 230 : p.fr ? 260 : 150) && // (a park is built in pieces: start earlier)
+      d < (FLYING ? 640 : /^park/.test(p.id) || p.wt ? 230 : p.fr ? 260 : poiFull(p) ? (DRIVE ? 290 : 230) : 150) && // (a park is built in pieces: start earlier)
       !p.g &&
       !p.dead &&
       !(JT.on && JT.still) && // jerk test: nothing is loaded
@@ -17936,7 +17982,7 @@ function storyUpd(dt) {
     ) {
       pb1 = 1;
       poiBuild(p, d);
-    } else if (d > (FLYING ? 840 : /^park/.test(p.id) || p.wt ? 270 : p.fr ? 300 : 190) && p.g && !(JT.on && JT.still)) {
+    } else if (d > (FLYING ? 840 : /^park/.test(p.id) || p.wt ? 270 : p.fr ? 300 : poiFull(p) ? 330 : 190) && p.g && !(JT.on && JT.still)) {
       poiUnload(p);
     }
   }
@@ -18108,11 +18154,12 @@ function storyUpd(dt) {
     if (hbT !== null) setTx(hb, btnWord(hbT));
     btnRings(); // (25s)
   }
-  for (const s of SURV) {
+  for (const s of SURV.slice()) {
     if (REC) {
       s.m.visible = false;
       continue;
     }
+    if (!s.sit && bhMan(s, dt)) continue; // (a monster is near, 25zf)
     if (s.eat > 0) {
       s.eat -= dt;
       if (s.eat <= 0) {
@@ -18164,7 +18211,7 @@ function storyUpd(dt) {
     }
     if (!INF)
       for (const f of foes)
-        if (!f.dead) {
+        if (!f.dead && !f.boss) {
           const fx = f.m.position.x - s.m.position.x,
             fz = f.m.position.z - s.m.position.z,
             fd = Math.hypot(fx, fz);
@@ -18216,6 +18263,9 @@ function storyUpd(dt) {
   if (nestCore) nestCore.scale.setScalar(1 + Math.sin(T * 3) * 0.08);
 }
 
+// towns and villages (their edge is 60-75 m nearer than the middle) are built before their edge comes within the camera's reach:
+// built at 150 m, their cars appeared 126-155 m before the car (the user, 26.12.2026)
+const poiFull = (p) => p.r >= 50 && p.r < 100 && !p.pair && !!(p.vil || /^(suburb|downtown|oldtown)$/.test(p.id));
 // a place is built / removed as the hero comes within ~150 m / goes beyond ~190 m (own functions so the
 // Debug profiler can name them)
 function poiBuild(p, d) {
@@ -19781,15 +19831,45 @@ function kickShot(t) {
   // brighter and the pictures and the sky did not; with the rifle the view flickered 9 times a second. The user,
   // 24.12.2026: "when you shoot the picture changes". The flash at the barrel stays, muzzleFlash in 09)
 }
-// ---- running: the view widens a little; walking: the camera goes up and down with the steps (the user, 24.12.2026) ----
-const RUNV = { fov: 70, RUN: 6, BOB: 1.5 };
+// ---- running: thin white streaks fly past at the sides, as in the plane (the user, 26.12.2026: the view must not widen); walking: the camera goes up and down with the steps (the user, 24.12.2026) ----
+const RUNV = { fov: 70, BOB: 1.5, w: 0, p: [] };
 function runView(dt, running) {
-  const want = 70 + (running ? RUNV.RUN : 0);
-  if (Math.abs(RUNV.fov - want) < 0.02 && cam.fov == RUNV.fov) return;
-  RUNV.fov += (want - RUNV.fov) * Math.min(1, dt * 6);
-  if (Math.abs(RUNV.fov - want) < 0.02) RUNV.fov = want;
-  cam.fov = RUNV.fov;
-  cam.updateProjectionMatrix();
+  if (cam.fov != RUNV.fov) {
+    cam.fov = RUNV.fov;
+    cam.updateProjectionMatrix();
+  }
+  runWind(dt, running && !INSIDE);
+}
+// the streaks: the plane's line object (FWS, 20), 46 lines of 1.6 m, 5 to 20 m ahead, only in the outer third of the picture
+function runWind(dt, on) {
+  RUNV.w += ((on ? 1 : 0) - RUNV.w) * Math.min(1, dt * 5);
+  if (!FWS || FXON) return;
+  const vis = RUNV.w > 0.03;
+  if (FWS.visible !== vis) FWS.visible = vis;
+  if (!vis) return;
+  const G = FWS.geometry.attributes.position,
+    A = G.array,
+    P = RUNV.p,
+    c = cam.position,
+    fx = -Math.sin(yaw),
+    fz = -Math.cos(yaw),
+    th = Math.tan((cam.fov * Math.PI) / 360);
+  for (let i = 0; i < A.length / 6; i++) {
+    const q = P[i] || (P[i] = [0, 0, 0]);
+    q[0] -= 26 * dt; // (the hero runs at 18 m/s)
+    if (q[0] < 2.2) {
+      const d = (q[0] = 5 + Math.random() * 15);
+      q[1] = (Math.random() < 0.5 ? -1 : 1) * (0.66 + Math.random() * 0.4) * d * th * cam.aspect;
+      q[2] = Math.max(0.15 - 1.7, (Math.random() - 0.4) * 1.3 * d * th);
+    }
+    // (side: right of the way he looks)
+    const x = c.x + fx * q[0] - fz * q[1],
+      z = c.z + fz * q[0] + fx * q[1],
+      y = c.y + q[2];
+    A.set([x, y, z, x + fx * 1.6, y, z + fz * 1.6], i * 6);
+  }
+  G.needsUpdate = true;
+  FWS.material.opacity = 0.42 * RUNV.w;
 }
 const stepBob = () => -Math.abs(Math.cos(BOB.p)) * BOB.a * RUNV.BOB;
 // ---- hit stop: for HSTOP.t seconds the world runs at HSTOP.K of its speed (the shake goes on) ----
@@ -21015,7 +21095,7 @@ const PROF = {
   fr: 0,
   f: {},
   st: [],
-  list: ("fxUpd nearObs inInt ui runBtn meleeDmg axeAnim bobApply die foeLod animNear cmpUpd storyUpd combatUpd kzAdd retype bossTick phA sparks boom slam hurt swCount warKill sfx fprWay shBlock dmgMsg crowdUpd thrUpd flyCam flyFxOff shUI craftHave useDrink nodeHitFx hitFx dropFor deathStart obj0 streamIn mkPlane villageEnsure cryoUpd houseUpd hcelUpd flightUpd droneUpd zoneUpd cloakUpd shipUpd nestUpd endgameUpd rvUpd magUpd gateUpd harvUpd sawUpd cloakTableUpd rhUpd gshUpd fadeWatch audUpd resWatch deathFxUpd stageWatch nodeWobUpd sporeUpd envUpd deathFxReset questMarkUpd autoTool dispUpd poiFar carsClear furnish dressExt addMeds intVis carSmokeUpd carFx nearHN medNear dispNear rktNear nearSurv emptyRec survPose obj tdirUpd heartsUpd boomUpd carFlyUpd waveUpd cubeUpd cdropUpd colUpd magnetUpd mineUpd driveUpd riverGuard shoot mkProj assignType bossAnimUpd swZoneAt segRect shFx flyFx flyFxInit cloudsGround wIcon autoMake blkSync juiceHit bossDown deathBoom objStage nearestBoss decoCull restoreCars lampsFly signLod fscUpd farRoads farShow roadFlyMat hideSmall showPpl hidePpl buildRoads dropChunk genChunk chunkScan mkPlaneOld mkCube villageEnsure2 vilDesc buildVillage cleanArea padD padGlow enterHouse exitHouse addHouseLoot lootTake hcelDrop hum goManual roadNear landRoad landFlight sprayPuff endFlight droneKill mkDrone drBanner droneAvoid dSh zoneKill addFoe nestGuards shipBoom swUpd hatch rktUpd nestBoom crBanner endNpcUpd podsInit nestSpawn freedUpd walkersUpd rvEnd sawCut harvRock fellUpd crdUpd stoneUpd bitUpd bitDraw splUpd heldUpd heldDraw hndUpd cabUpd cabShow sawPrep cloakObj rhObj gshInit gshPut fadeFlash audLoop envAt rainFx setW poiFar0 mergeFar furn bld rectPad signTex medSpot mkMedkit carVig carBoom carSmoke carMats tdirArrow medUpd showRecipe autoCraft magPaint bombHurt carHurt mineFix magFix harvFix sawFix muzzleFlash bossPlay cloudMode" + " signsForChunk segInfo junctionsNear ksBoard mergeTiles tileCell mkBridge poiHit buildRiver tilePick poiBuild poiUnload poiFreeUpd hideDecor hideSmall decoFlush ypFlush ypPump enterVan exitVan sickSpawn human skinSurv deco addNode kskin kput tintObj treeNodeFor").split(" "),
+  list: ("fxUpd nearObs inInt ui runBtn meleeDmg axeAnim bobApply die foeLod animNear cmpUpd storyUpd combatUpd kzAdd retype bossTick phA sparks boom slam hurt swCount warKill sfx fprWay shBlock dmgMsg crowdUpd thrUpd flyCam flyFxOff shUI craftHave useDrink nodeHitFx hitFx dropFor deathStart obj0 streamIn mkPlane villageEnsure cryoUpd houseUpd hcelUpd flightUpd droneUpd zoneUpd cloakUpd shipUpd nestUpd endgameUpd rvUpd magUpd gateUpd harvUpd sawUpd cloakTableUpd rhUpd gshUpd fadeWatch audUpd resWatch deathFxUpd stageWatch nodeWobUpd sporeUpd envUpd deathFxReset questMarkUpd autoTool dispUpd poiFar carsClear furnish dressExt addMeds intVis carSmokeUpd carFx nearHN medNear dispNear rktNear nearSurv emptyRec survPose obj tdirUpd heartsUpd boomUpd carFlyUpd waveUpd cubeUpd cdropUpd colUpd magnetUpd mineUpd driveUpd riverGuard shoot mkProj assignType bossAnimUpd swZoneAt segRect shFx flyFx flyFxInit cloudsGround wIcon autoMake blkSync juiceHit bossDown deathBoom objStage nearestBoss decoCull restoreCars lampsFly signLod fscUpd farRoads farShow roadFlyMat hideSmall showPpl hidePpl buildRoads dropChunk genChunk chunkScan mkPlaneOld mkCube villageEnsure2 vilDesc buildVillage cleanArea padD padGlow enterHouse exitHouse addHouseLoot lootTake hcelDrop hum goManual roadNear landRoad landFlight sprayPuff endFlight droneKill mkDrone drBanner droneAvoid dSh zoneKill addFoe nestGuards shipBoom swUpd hatch rktUpd nestBoom crBanner endNpcUpd podsInit nestSpawn freedUpd walkersUpd rvEnd sawCut harvRock fellUpd crdUpd stoneUpd bhGoal bitUpd bitDraw splUpd heldUpd heldDraw hndUpd cabUpd cabShow sawPrep cloakObj rhObj gshInit gshPut fadeFlash audLoop envAt rainFx setW poiFar0 mergeFar furn bld rectPad signTex medSpot mkMedkit carVig carBoom carSmoke carMats tdirArrow medUpd showRecipe autoCraft magPaint bombHurt carHurt mineFix magFix harvFix sawFix muzzleFlash bossPlay cloudMode" + " signsForChunk segInfo junctionsNear ksBoard mergeTiles tileCell mkBridge poiHit buildRiver tilePick poiBuild poiUnload poiFreeUpd hideDecor hideSmall decoFlush ypFlush ypPump enterVan exitVan sickSpawn human skinSurv deco addNode kskin kput tintObj treeNodeFor").split(" "),
 };
 function profOn() {
   if (PROF.on) return;
@@ -21246,7 +21326,7 @@ function whereTxt() {
   try {
     h = location.host || location.protocol;
   } catch (e) {}
-  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build 70d6cf";
+  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build 8532dc";
 }
 function steerTxt() {
   const st = Math.min(1, Math.hypot(jx, jz));
@@ -21777,10 +21857,11 @@ function pKill(s, how, fly) {
   if (PKILL > PKMAX) {
     DIEBY = "people";
     DIET = T;
-    pMsg("You killed more than " + PKMAX + " people. The mission is lost.");
+    pMsg("More than " + PKMAX + " people were killed. The mission is lost.");
     die();
     return;
   }
+  if (how == "boss") return pMsg("A person died of the monster's wounds (" + PKILL + "/" + PKMAX + "). Over " + PKMAX + " and the mission is lost.");
   pMsg("You killed a person (" + PKILL + "/" + PKMAX + "). Do not kill people: over " + PKMAX + " and the mission is lost.");
 }
 // people on a shot's line from the hero (fx, fz: the aim direction), nearest first; sh: the shotgun's wider cone
@@ -22357,7 +22438,10 @@ const _fcm = new THREE.Matrix4(),
 function fcUpd() {
   if (!FLYING || !IMV.n) return;
   fcInit();
-  for (const m of FCR.I.values()) m.count = 0;
+  for (const m of FCR.I.values()) {
+    m.count = 0;
+    if (m.__fl !== 0) m.layers.set((m.__fl = 0));
+  }
   const cx = cam.position.x,
     cz = cam.position.z;
   FCR.n = 0;
@@ -22400,9 +22484,38 @@ function fcUpd() {
     scene.add(FCR.far);
   }
 }
-// on the ground the real cars stand there
+// on foot and in the car (the user, 26.12.2026: the cars jumped out while driving): the real cars are drawn to the camera's reach
+// (120 / 165 m); past it the same instanced models stand in the far pass (25x, layer 2) at the same places, so a car is there from
+// the moment its place is built. Called in farPass, each frame; only the cars in view
+function fcFar() {
+  if (FLYING || !FCR.I) return;
+  for (const m of FCR.I.values()) m.count = 0;
+  const c = cam.position,
+    R0 = cam.far - 8,
+    fx = -Math.sin(yaw),
+    fz = -Math.cos(yaw);
+  FCR.n = 0;
+  for (const v of VEH) {
+    if (v === VAN && DRIVE) continue;
+    const dx = v.x - c.x,
+      dz = v.z - c.z,
+      d2 = dx * dx + dz * dz;
+    if (d2 < R0 * R0 || d2 > 360000 || dx * fx + dz * fz < 0.45 * Math.sqrt(d2)) continue;
+    const m = FCR.I.get(v.name);
+    if (!m || m.count >= FCR.M) continue;
+    _fcm.compose(_fcp.set(v.x, 0, v.z), _fcq.setFromAxisAngle(_fcy, v.th), _fcs.setScalar(v.len));
+    m.setMatrixAt(m.count++, _fcm);
+    FCR.n++;
+  }
+  for (const m of FCR.I.values()) {
+    if (m.count) m.instanceMatrix.needsUpdate = true;
+    if (m.__fl !== 2) m.layers.set((m.__fl = 2));
+    m.visible = m.count > 0;
+  }
+}
+// not on the ground outside: none of them
 function fcHide() {
-  if (FCR.I) for (const m of FCR.I.values()) m.visible = false;
+  if (FCR.I && !farOk()) for (const m of FCR.I.values()) m.visible = false;
   if (FCR.far) FCR.far.visible = false;
 }
 
@@ -23970,9 +24083,11 @@ function farPass() {
   farSky(any);
   if (!any) {
     if (HCP.n) hcOff();
+    if (FCR.I && !FLYING && FCR.n) fcHide(), (FCR.n = 0);
     return false;
   }
   hcDraw(); // the copies of the houses in view (25y)
+  fcFar(); // the cars past the camera's reach (25l)
   if (!FAR.cam) {
     FAR.cam = new THREE.PerspectiveCamera(70, 1, 2, FAR.F1 + 100);
     FAR.cam.layers.set(2);
@@ -25594,7 +25709,7 @@ const AXE = {
   p: 1, // how far it was in the last frame
   stuck: false, // the blow hit a tree or a stone (nodeHitFx, 25a)
   ARM: 0.9, // elbow to hand
-  REST: { g: [0.86, -0.46, -1.2], h: [0.02, 1, -0.1], b: [-0.6, 0, -0.8], e: [1.15, -1.25, 0] },
+  REST: { g: [0.86, -0.8, -1.2], h: [0.02, 1, -0.1], b: [-0.6, 0, -0.8], e: [1.15, -1.56, 0] },
   CHOP: [
     { M: [-0.93, -0.36, 0], F: [0, 0.26, -1], up: { e: [0.5, -0.45, -0.25], a: 50, l: 80 }, hit: { e: [0.52, -0.42, -0.25], a: -34, l: 40 }, end: { e: [0.34, -0.45, -0.35], a: -62, l: 24 } },
     { M: [0.93, -0.36, 0], F: [0, 0.26, -1], up: { e: [0.44, -0.48, -0.35], a: 56, l: 76 }, hit: { e: [0.2, -0.46, -0.3], a: -20, l: 40 }, end: { e: [0.36, -0.5, -0.35], a: -46, l: 24 } },
@@ -25733,6 +25848,263 @@ function crdUpd(dt) {
       if (k >= 1) n.fl = null;
     }
   }
+}
+
+// ---- people who run, and the monsters (bosses) that hunt them (the user, 27.12.2026) ----
+// A monster roams from one place with houses to the next near its nest. People see it from BH.SEE metres; after a moment of fright
+// they run to the nearest door and hide. Whoever it catches falls down and dies of the wounds within a minute: that counts among the
+// killed people (PKILL, 25h). Only people who are really there (within ~130 m of the hero) can be caught.
+// Everybody who runs has the running clip and goes round houses, walls and trees (manStep), the freed people of the nests too (27)
+const BH = { SEE: 30, HIT: 4.6, RUN: 6, HIDE: 40, DEAD: new Set() };
+const manMx = (q) => q.mx || q.m.userData.mx;
+// plays one clip of a person; go: it runs in the car too (people stand still for a driver, 01)
+function manClip(q, n, once, ts, go) {
+  const mx = manMx(q),
+    cl = mx && THREE.AnimationClip.findByName(kanim[q.mk || q.m.userData.mk] || [], n);
+  if (!cl) return false;
+  mx.stopAllAction();
+  mx.timeScale = 1;
+  const a = mx.clipAction(cl);
+  a.reset();
+  a.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat, Infinity);
+  a.clampWhenFinished = !!once;
+  a.timeScale = ts || 1;
+  a.play();
+  mx.go = go ? 1 : 0;
+  return true;
+}
+// out of houses and round things; true = something was in the way
+function manPush(q, p) {
+  let hit = false;
+  for (const r of FPR) {
+    if (!r.g.parent || Math.abs(r.g.position.y) > 5) continue;
+    const x = p.x - r.g.position.x - r.lx,
+      z = p.z - r.g.position.z - r.lz,
+      hx = r.hx + 0.5,
+      hz = r.hz + 0.5;
+    if (Math.abs(x) >= hx || Math.abs(z) >= hz) continue;
+    if (hx - Math.abs(x) < hz - Math.abs(z)) p.x += Math.sign(x || 1) * hx - x;
+    else p.z += Math.sign(z || 1) * hz - z;
+    hit = true;
+  }
+  for (const o of q.ob || []) {
+    const x = p.x - o.x,
+      z = p.z - o.z,
+      d = Math.hypot(x, z),
+      m = (o.r || 0) + 0.4;
+    if (d >= m || d < 1e-3) continue;
+    p.x = o.x + (x / d) * m;
+    p.z = o.z + (z / d) * m;
+    hit = true;
+  }
+  return hit;
+}
+function manNear(q, p, dt) {
+  q.obT = (q.obT || 0) - dt;
+  if (q.obT > 0) return false;
+  q.obT = 0.4;
+  q.ob = obstacles.filter((o) => Math.abs(o.x - p.x) < 9 + (o.r || 0) && Math.abs(o.z - p.z) < 9 + (o.r || 0) && !(o.n && o.n.t > 0) && !(o.v && (!o.v.visible || o.v.position.y < -5)) && !obHall(o));
+  return true;
+}
+// one step of a person towards tx, tz; returns how far that still is
+function manStep(q, tx, tz, sp, dt) {
+  const p = q.m.position,
+    L = Math.hypot(tx - p.x, tz - p.z);
+  if (L < 0.3) return L;
+  if (manNear(q, p, dt)) q.wp = fprWay(p.x, p.z, tx, tz, 0.4); // the corner of a house in the way
+  if (q.wp && Math.hypot(q.wp[0] - p.x, q.wp[1] - p.z) < 0.8) q.wp = null, (q.obT = 0);
+  const gx = q.wp ? q.wp[0] : tx,
+    gz = q.wp ? q.wp[1] : tz,
+    l = Math.hypot(gx - p.x, gz - p.z) || 1;
+  let ux = (gx - p.x) / l,
+    uz = (gz - p.z) / l,
+    b = null,
+    bt = 3.5,
+    lat = 0;
+  for (const o of q.ob || []) {
+    const x = o.x - p.x,
+      z = o.z - p.z,
+      t = x * ux + z * uz - o.r,
+      s = x * uz - z * ux;
+    if (t < -o.r || t > bt || t > l || Math.abs(s) > o.r + 0.6) continue;
+    bt = t;
+    b = o;
+    lat = s;
+  }
+  if (b) {
+    // round it, always the same way till it is passed
+    if (!q.sd) q.sd = lat > 0 ? -1 : 1;
+    q.sdT = 0.6;
+    const nx = ux + uz * q.sd * 1.8,
+      nz = uz - ux * q.sd * 1.8,
+      k = Math.hypot(nx, nz);
+    ux = nx / k;
+    uz = nz / k;
+  } else if ((q.sdT = (q.sdT || 0) - dt) <= 0) q.sd = 0;
+  const ox = p.x,
+    oz = p.z;
+  p.x += ux * Math.min(sp * dt, L);
+  p.z += uz * Math.min(sp * dt, L);
+  manPush(q, p);
+  if (inWater(p.x, p.z) && !inWater(ox, oz)) p.set(ox, p.y, oz);
+  p.y = H(p.x, p.z);
+  let da = Math.atan2(ux, uz) - q.m.rotation.y;
+  da = Math.atan2(Math.sin(da), Math.cos(da));
+  q.m.rotation.y += da * Math.min(1, dt * 10);
+  return L;
+}
+// the nearest door to run to
+function bhDoor(q) {
+  if (q.door) return q.door;
+  const p = q.m.position;
+  let b = null,
+    bd = 45;
+  for (const e of HPADS) {
+    if (!e.pad.parent || !inScene(e.pad)) continue;
+    e.pad.getWorldPosition(HCV);
+    const d = Math.hypot(HCV.x - p.x, HCV.z - p.z);
+    if (d < bd) (bd = d), (b = [HCV.x, HCV.z]);
+  }
+  return b;
+}
+// a person near a monster; true = he is busy with it (the caller leaves him alone)
+function bhMan(q, dt) {
+  const s = q.bh;
+  if (!s && !BOSSES.length) return false;
+  const p = q.m.position;
+  let B = null,
+    d = 1e9;
+  for (const f of BOSSES)
+    if (!(f.dead > 0)) {
+      const e = Math.hypot(f.m.position.x - p.x, f.m.position.z - p.z);
+      if (e < d) (d = e), (B = f);
+    }
+  if (!s) {
+    if (d > BH.SEE || (q.eat > 0)) return false;
+    q.bh = { st: 0, t: 0.3 + Math.random() * 2.7 }; // the fright: some stand too long
+    if (q.arms) for (const a of q.arms) a[0].rotation.z = a[2] || 0;
+    p.y = H(p.x, p.z);
+    q.m.rotation.z = 0;
+    manClip(q, "idle", 0, 1, 1);
+    return true;
+  }
+  if (s.st < 2 && d < BH.HIT) {
+    // caught: he falls and lies wounded
+    s.st = 3;
+    s.t = 20 + Math.random() * 40;
+    sparks(p.x, 1, p.z, 0xc0302a, 12);
+    sfx("hurt");
+    p.y = H(p.x, p.z);
+    if (!manClip(q, "die", 1, 0.7, 1)) q.m.rotation.x = -Math.PI / 2;
+    return true;
+  }
+  if (s.st == 0) {
+    if (B) q.m.rotation.y = Math.atan2(B.m.position.x - p.x, B.m.position.z - p.z);
+    if ((s.t -= dt) <= 0) {
+      s.st = 1;
+      s.t = 12;
+      s.door = bhDoor(q);
+      manClip(q, "sprint", 0, 1, 1);
+    }
+  } else if (s.st == 1) {
+    let tx, tz;
+    if (s.door) [tx, tz] = s.door;
+    else if (B) {
+      // no house near: away from it
+      tx = p.x + ((p.x - B.m.position.x) / (d || 1)) * 12;
+      tz = p.z + ((p.z - B.m.position.z) / (d || 1)) * 12;
+    } else (tx = p.x), (tz = p.z);
+    s.t -= dt;
+    if (manStep(q, tx, tz, BH.RUN, dt) < 1.2 || (s.door && s.t <= 0) || (!s.door && d > BH.SEE + 15)) {
+      if (s.door) {
+        s.st = 2; // indoors
+        s.t = BH.HIDE;
+        q.m.visible = false;
+      } else bhCalm(q);
+    }
+  } else if (s.st == 2) {
+    q.m.visible = false;
+    if ((s.t -= dt) <= 0) {
+      if (d < 60) s.t = 5;
+      else {
+        q.m.visible = !FLYING;
+        bhCalm(q);
+      }
+    }
+  } else if ((s.t -= dt) <= 0) {
+    q.gone = 1;
+    if (q.key) BH.DEAD.add(q.key);
+    pKill(q, "boss");
+  }
+  return true;
+}
+function bhCalm(q) {
+  q.bh = null;
+  const mx = manMx(q);
+  if (mx) mx.go = 0;
+  manClip(q, "idle", 0, 1);
+  if (q.hx !== undefined) (q.tx = q.m.position.x), (q.tz = q.m.position.z), (q.nr = true); // (a sick one walks on: 24)
+}
+// what a monster goes for when it is not the hero: a person it sees, else the next place with houses. Sets f.bx, f.bz; false: the hero
+function bhGoal(f, d) {
+  const p = f.m.position;
+  // held up by a wall for 1.5 s: it lets this person be for 8 s and runs somewhere else
+  if (!(T - (f.kT || -9) < 1.5)) {
+    if (T - (f.kT || -9) < 3 && f.goL && Math.hypot(p.x - f.kx0, p.z - f.kz0) < 2) (f.skip = T + 8), (f.gh = T + 1.5), (f.go = null); // (gh: caught between walls, it steps over them, 01)
+    f.kT = T;
+    f.kx0 = p.x;
+    f.kz0 = p.z;
+  }
+  f.goL = false;
+  let b = null,
+    bd = Math.min(70, d);
+  if (d > 14 && !(f.skip > T) && !inInt(pl.position.x, pl.position.z)) {
+    const see = (q) => {
+      if (!q.m || !q.m.visible || q.dead || q.eat > 0 || (q.bh && q.bh.st > 1)) return;
+      const e = Math.hypot(q.m.position.x - p.x, q.m.position.z - p.z);
+      if (e < bd) (bd = e), (b = q);
+    };
+    for (const o of HCEL.values()) for (const q of o.ppl) see(q);
+    if (!REC) for (const q of SURV) see(q);
+  }
+  if (b) return bhWay(f, b.m.position.x, b.m.position.z);
+  if (d < 100 && !cloakOn()) return false;
+  if (!f.go || Math.hypot(f.go[0] - p.x, f.go[1] - p.z) < 8) {
+    const n = f.nest || p,
+      L = POIS.filter((q) => (/^(suburb|downtown|oldtown|park)/.test(q.id) || q.vil) && Math.hypot(q.x - n.x, q.z - n.z) < 1500);
+    L.sort((a, c) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(c.x - p.x, c.z - p.z));
+    // it runs about in a place, four times across it, before it goes on to one of the three next
+    if (!f.pl || (f.plN = (f.plN || 0) - 1) <= 0) {
+      f.pl = (f.pl ? L[1 + Math.floor(Math.random() * Math.min(3, L.length - 1))] : L[0]) || L[0] || n;
+      f.plN = 5;
+    }
+    const a = Math.random() * 6.283;
+    f.go = [f.pl.x + Math.cos(a) * 35, f.pl.z + Math.sin(a) * 35];
+  }
+  return bhWay(f, f.go[0], f.go[1]);
+}
+// round the houses in the way
+function bhWay(f, x, z) {
+  const p = f.m.position;
+  f.goL = true;
+  if (T - (f.wyT || -9) > 0.4 || T < f.wyT) (f.wyT = T), (f.wy = fprWay(p.x, p.z, x, z, 1.2));
+  if (f.wy && Math.hypot(f.wy[0] - p.x, f.wy[1] - p.z) < 1.5) f.wyT = -9;
+  [f.bx, f.bz] = f.wy || [x, z];
+  return true;
+}
+// a monster hits the car the hero sits in: 90 % of its condition, at most once in 3 s (the user, 27.12.2026: it was 12 %)
+function bossCar(f, V, kb) {
+  if (T - (f._ch || -9) < 3) return;
+  f._ch = T;
+  const x = f.m.position.x - V.x,
+    z = f.m.position.z - V.z,
+    q = Math.hypot(x, z) || 1;
+  f.vx = (x / q) * kb;
+  f.vz = (z / q) * kb;
+  SHK = Math.max(SHK, 0.12);
+  vib(120);
+  sfx("crack");
+  carHurt(V, 0.9);
 }
 
 // ---- autosave (localStorage) ----
@@ -26963,7 +27335,7 @@ function mnTasks() {
   if (Q.s == 6 && FLY.cells)
     for (const t of sprayOrd())
       L.push({ id: "spray_" + t.id, n: "Spray " + t.id, d: "Fly over it with the spray on, not higher than 60 m.", x: t.x, z: t.z, s: FLY.cells.has(t.id) ? "d" : t === sprayNext() ? "c" : "f" });
-  L.push({ id: "people", n: "Do not kill people", d: "More than " + PKMAX + " killed and the mission is lost.", sub: PKILL + " of " + PKMAX, s: "c" });
+  L.push({ id: "people", n: "Keep people alive", d: "Do not kill people and keep the monsters away from them. More than " + PKMAX + " killed and the mission is lost.", sub: PKILL + " of " + PKMAX, s: "c" });
   for (let i = idx - 1; i >= 0; i--) L.push({ id: "old" + i, n: names[i], s: "d" });
   return { L, idx, of: names.length };
 }
@@ -27347,7 +27719,7 @@ function podBreak(p) {
       });
       scene.add(m);
       const n = NESTS[p.ni];
-      FREED.push({ m, arms, t: 0, ph: R() * 6.283, k: p.key * 7 + 3, ax: p.x - n.x, az: p.z - n.z });
+      FREED.push({ m, arms, t: 0, ph: R() * 6.283, k: p.key * 7 + 3, nx: n.x, nz: n.z, ns: n.id == "ship" ? 1 : 1.6 });
     } catch (e) {}
   const left = podsLeft();
   if (left > 0) say("Freed! " + left + " captives left in the nests");
@@ -27521,15 +27893,13 @@ function freedUpd(dt) {
       if (!q.run) {
         q.run = 1;
         for (const [a, s] of q.arms) a.rotation.z = s * 0.2;
-        const L = Math.hypot(q.ax, q.az) || 1;
-        q.dx = q.ax / L;
-        q.dz = q.az / L;
+        manClip(q, "sprint", 0, 1, 1); // (they slid without moving their legs, and through walls; the user, 27.12.2026)
+        // out by the gate of the nest (domeNest: the gap in its wall at -0.6), then on, each a little his own way
+        const a = q.ph * 0.12 - 0.98;
+        q.way = [[q.nx + Math.cos(-0.6) * 27 * q.ns, q.nz + Math.sin(-0.6) * 27 * q.ns], [q.nx + Math.cos(-0.6) * 42 * q.ns, q.nz + Math.sin(-0.6) * 42 * q.ns], [q.nx + Math.cos(a) * 900, q.nz + Math.sin(a) * 900]];
       }
-      p.x += q.dx * 6 * dt;
-      p.z += q.dz * 6 * dt;
-      p.y = H(p.x, p.z) + Math.abs(Math.sin(T * 9 + q.ph)) * 0.15;
-      q.m.rotation.y = Math.atan2(q.dx, q.dz);
-      if (q.t > 80) {
+      if (manStep(q, q.way[0][0], q.way[0][1], 6, dt) < 2.5 && q.way.length > 1) q.way.shift(), (q.obT = 0);
+      if (q.t > 200 || Math.hypot(p.x - px, p.z - pz) > 130) {
         scene.remove(q.m);
         const mx = q.m.userData.mx,
           k = mx ? kmix.indexOf(mx) : -1;
@@ -27706,6 +28076,8 @@ function walkersUpd(dt) {
     else {
       p.x = nx;
       p.z = nz;
+      manNear(q, p, dt);
+      if (manPush(q, p)) q.h += dt * 2.5; // (along a wall till the way is free)
     }
     p.y = H(p.x, p.z);
     q.m.rotation.y = q.h;

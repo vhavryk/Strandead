@@ -592,6 +592,7 @@ function hcelUpd(dt) {
     const fx = e.face[0],
       fz = e.face[1];
     for (let i = 0; i < n; i++) {
+      if (BH.DEAD.has(e.key + "#" + i)) continue; // (killed by a monster, 25zf)
       // beside the door pad, a little further out, so the pad stays free
       const side = (i == 0 ? 1 : i == 1 ? -1 : 0) * (2 + r() * 0.8) + (i == 2 ? 0.3 : 0),
         out = i == 2 ? 3.4 : 1.6,
@@ -607,15 +608,20 @@ function hcelUpd(dt) {
           if (a.name == "arm-left" || a.name == "arm-right") arms.push([a, a.position.x >= 0 ? 1 : -1, a.rotation.z]);
         });
         scene.add(m);
-        o.ppl.push({ m, arms, y: gy, ph: r() * 6.283, sp: 4.5 + r() * 1.5, k: e.seed + i, kind: e.kind });
+        o.ppl.push({ m, arms, y: gy, ph: r() * 6.283, sp: 4.5 + r() * 1.5, k: e.seed + i, kind: e.kind, key: e.key + "#" + i, door: [HCV.x, HCV.z] });
       } catch (x) {}
     }
     HCEL.set(e.key, o);
   }
   for (const k of [...HCEL.keys()]) if (!live.has(k)) hcelDrop(k);
   for (const o of HCEL.values())
-    for (const q of o.ppl) {
+    for (const q of o.ppl.slice()) {
       const p = q.m.position;
+      if (bhMan(q, dt)) {
+        if (q.gone) o.ppl.splice(o.ppl.indexOf(q), 1);
+        else if (!q.bh) (q.y = p.y), (q.t = 20), (q.calm = 0);
+        continue;
+      }
       // they cheer for 20 s after you show up, then just stand and watch
       q.t = (q.t || 0) + dt;
       if (q.t < 20) {

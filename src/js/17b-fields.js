@@ -15,11 +15,11 @@ function treeW(nm) {
 // crops: [share, r, g, b, depth of the furrows]
 const CROPS = [
   [0.24, 0.39, 0.28, 0.21, 1], // ploughed
-  [0.12, 0.5, 0.39, 0.29, 0.8], // ploughed, dry
-  [0.2, 0.67, 0.6, 0.37, 0.4], // wheat
-  [0.1, 0.58, 0.57, 0.28, 0.5], // ripening
-  [0.16, 0.42, 0.53, 0.35, 0.7], // green rows (both greens are pastel: the user, 25.12.2026)
-  [0.18, 0.53, 0.62, 0.42, 0.45], // young green
+  [0.12, 0.45, 0.35, 0.26, 0.8], // ploughed, dry
+  [0.2, 0.54, 0.48, 0.3, 0.4], // wheat
+  [0.1, 0.48, 0.47, 0.25, 0.5], // ripening
+  [0.16, 0.35, 0.44, 0.29, 0.7], // green rows (both greens are pastel: the user, 25.12.2026)
+  [0.18, 0.42, 0.5, 0.33, 0.45], // young green (all but the ploughed one 10-20 % darker: the user, 27.12.2026)
 ];
 const fmod = (a, n) => ((a % n) + n) % n;
 // where line k runs (the same along x and z but for the seed s)
@@ -242,7 +242,7 @@ vec3 fldC(vec2 p,vec2 fw){
  vec2 bt=vec2(we,no)*(1.-gr);
 #ifdef FLYG
  // from the plane a block that is all grass looks like a green field: pastel, as the green crops are (the user, 25.12.2026)
- {vec2 e=min(a,b)-11.;col=mix(col,mix(vec3(.38,.49,.32),vec3(.455,.56,.375),gw)*(1.+.03*nz),gr*in1(e.x,fw.x)*in1(e.y,fw.y));}
+ {vec2 e=min(a,b)-11.;col=mix(col,mix(vec3(.32,.41,.27),vec3(.38,.47,.31),gw)*(1.+.03*nz),gr*in1(e.x,fw.x)*in1(e.y,fw.y));}
 #endif
  // the fields: distance to the block's own edges
  vec2 lo=a-(11.+25.*bt),hi=b-11.;vec2 sz=vec2(X.y-X.x,Z.y-Z.x)-22.-25.*bt;

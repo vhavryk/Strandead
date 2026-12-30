@@ -174,15 +174,45 @@ function kickShot(t) {
   // brighter and the pictures and the sky did not; with the rifle the view flickered 9 times a second. The user,
   // 24.12.2026: "when you shoot the picture changes". The flash at the barrel stays, muzzleFlash in 09)
 }
-// ---- running: the view widens a little; walking: the camera goes up and down with the steps (the user, 24.12.2026) ----
-const RUNV = { fov: 70, RUN: 6, BOB: 1.5 };
+// ---- running: thin white streaks fly past at the sides, as in the plane (the user, 26.12.2026: the view must not widen); walking: the camera goes up and down with the steps (the user, 24.12.2026) ----
+const RUNV = { fov: 70, BOB: 1.5, w: 0, p: [] };
 function runView(dt, running) {
-  const want = 70 + (running ? RUNV.RUN : 0);
-  if (Math.abs(RUNV.fov - want) < 0.02 && cam.fov == RUNV.fov) return;
-  RUNV.fov += (want - RUNV.fov) * Math.min(1, dt * 6);
-  if (Math.abs(RUNV.fov - want) < 0.02) RUNV.fov = want;
-  cam.fov = RUNV.fov;
-  cam.updateProjectionMatrix();
+  if (cam.fov != RUNV.fov) {
+    cam.fov = RUNV.fov;
+    cam.updateProjectionMatrix();
+  }
+  runWind(dt, running && !INSIDE);
+}
+// the streaks: the plane's line object (FWS, 20), 46 lines of 1.6 m, 5 to 20 m ahead, only in the outer third of the picture
+function runWind(dt, on) {
+  RUNV.w += ((on ? 1 : 0) - RUNV.w) * Math.min(1, dt * 5);
+  if (!FWS || FXON) return;
+  const vis = RUNV.w > 0.03;
+  if (FWS.visible !== vis) FWS.visible = vis;
+  if (!vis) return;
+  const G = FWS.geometry.attributes.position,
+    A = G.array,
+    P = RUNV.p,
+    c = cam.position,
+    fx = -Math.sin(yaw),
+    fz = -Math.cos(yaw),
+    th = Math.tan((cam.fov * Math.PI) / 360);
+  for (let i = 0; i < A.length / 6; i++) {
+    const q = P[i] || (P[i] = [0, 0, 0]);
+    q[0] -= 26 * dt; // (the hero runs at 18 m/s)
+    if (q[0] < 2.2) {
+      const d = (q[0] = 5 + Math.random() * 15);
+      q[1] = (Math.random() < 0.5 ? -1 : 1) * (0.66 + Math.random() * 0.4) * d * th * cam.aspect;
+      q[2] = Math.max(0.15 - 1.7, (Math.random() - 0.4) * 1.3 * d * th);
+    }
+    // (side: right of the way he looks)
+    const x = c.x + fx * q[0] - fz * q[1],
+      z = c.z + fz * q[0] + fx * q[1],
+      y = c.y + q[2];
+    A.set([x, y, z, x + fx * 1.6, y, z + fz * 1.6], i * 6);
+  }
+  G.needsUpdate = true;
+  FWS.material.opacity = 0.42 * RUNV.w;
 }
 const stepBob = () => -Math.abs(Math.cos(BOB.p)) * BOB.a * RUNV.BOB;
 // ---- hit stop: for HSTOP.t seconds the world runs at HSTOP.K of its speed (the shake goes on) ----

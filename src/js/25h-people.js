@@ -35,10 +35,11 @@ function pKill(s, how, fly) {
   if (PKILL > PKMAX) {
     DIEBY = "people";
     DIET = T;
-    pMsg("You killed more than " + PKMAX + " people. The mission is lost.");
+    pMsg("More than " + PKMAX + " people were killed. The mission is lost.");
     die();
     return;
   }
+  if (how == "boss") return pMsg("A person died of the monster's wounds (" + PKILL + "/" + PKMAX + "). Over " + PKMAX + " and the mission is lost.");
   pMsg("You killed a person (" + PKILL + "/" + PKMAX + "). Do not kill people: over " + PKMAX + " and the mission is lost.");
 }
 // people on a shot's line from the hero (fx, fz: the aim direction), nearest first; sh: the shotgun's wider cone

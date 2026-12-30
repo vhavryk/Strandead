@@ -1701,6 +1701,8 @@ rec.forEach((r) => {
     yaw = Math.PI / 2;
   };
   const tp1 = () => {
+      SWKILL = {}; // (the sweep of an earlier run: all places cleared at once, a nest burst open right after the ship)
+      SWZ = null;
       // stages 0-6 done: axe, people talked to, samples, vaccinated (you + Aid, Oleg, Tess), mass vaccine, sprayer, spraying
       gear.pipe = 1;
       for (let i = 0; i < 3; i++) TALKED[i] = 1;
@@ -2519,7 +2521,7 @@ function loop(ts) {
     for (const mx of kmix) {
       // in the car people hold still: the animation stops in its current pose (a sitter stays seated; every
       // person gets a valid pose when made, see hum) until the hero gets out
-      if (DRIVE) continue;
+      if (DRIVE && !mx.go) continue; // (go: he runs from something, 25zf)
       if (!animNear(mx)) continue;
       const q = mx.getRoot();
       q.getWorldPosition(_av);
@@ -2746,7 +2748,17 @@ function loop(ts) {
     // no chase when the hero is in another world (inside a building hall / outside) or when it got stuck on something
     const sameW = f.boss || heroOut();
     if (f.stk > 0) f.stk -= dt;
-    if (sameW && !(f.stk > 0) && d < (cloakOn() ? 0 : f.boss ? 100 : f.ch1 ? 65 : 50)) {
+    if (f.boss && !INF && bhGoal(f, d)) {
+      // a person near it, or the way to the next place with houses (25zf)
+      const gx = f.bx - p.x,
+        gz = f.bz - p.z,
+        gl = Math.hypot(gx, gz) || 1;
+      CH = 1;
+      if (!(f.wd > 0)) {
+        wx = (gx / gl) * f.spd;
+        wz = (gz / gl) * f.spd;
+      }
+    } else if (sameW && !(f.stk > 0) && d < (cloakOn() ? 0 : f.boss ? 100 : f.ch1 ? 65 : 50)) {
       // (noticed from 50 m, given up at 65 m: at one and the same distance it started and stopped all the time)
       CH = f.ch1 = 1;
       if (f.boss && T - (f.rt || -99) > 25) {
@@ -2863,7 +2875,7 @@ function loop(ts) {
         p.x = ox;
         p.z = oz;
       } else {
-        foeWalls(f, p);
+        if (!(f.gh > T)) foeWalls(f, p);
       }
     }
     if (!f.boss && typeof FPR != "undefined") foeInB(f, p);

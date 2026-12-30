@@ -42,9 +42,11 @@ function farPass() {
   farSky(any);
   if (!any) {
     if (HCP.n) hcOff();
+    if (FCR.I && !FLYING && FCR.n) fcHide(), (FCR.n = 0);
     return false;
   }
   hcDraw(); // the copies of the houses in view (25y)
+  fcFar(); // the cars past the camera's reach (25l)
   if (!FAR.cam) {
     FAR.cam = new THREE.PerspectiveCamera(70, 1, 2, FAR.F1 + 100);
     FAR.cam.layers.set(2);

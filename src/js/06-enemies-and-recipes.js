@@ -166,6 +166,7 @@ function boom(x, z, col, K) {
     }
   }
   const d = Math.hypot(pl.position.x - x, pl.position.z - z);
+  if (K >= 2.5) farFlash(d, K);
   if (d < 20 * K) {
     SHK = Math.max(SHK, 0.1 * K * (1 - d / (20 * K)));
     if (d < 14 * K) {
@@ -189,6 +190,26 @@ function boom(x, z, col, K) {
       });
     }
   }
+}
+// a big blast (bomb, nest, ship 11, car, rocket, a monster 2.6 to 5) is seen from far off as a short faint white flash (the user,
+// 30.12.2026): 35 % of white for a bomb near by, never less than 6 % within its reach (a bomb 1540 m, a rocket 420 m)
+var FFL = null;
+function farFlash(d, K) {
+  const R0 = 140 * K;
+  if (d > R0 || pl.position.y < -100) return;
+  if (!FFL) {
+    FFL = document.createElement("div");
+    FFL.style.cssText = "position:fixed;inset:0;background:#fff;opacity:0;z-index:7;pointer-events:none";
+    document.body.appendChild(FFL);
+  }
+  FFL.style.transition = "none";
+  FFL.style.opacity = Math.max(0.06, Math.min(0.35, 0.05 + 0.03 * K) * (1 - d / R0));
+  requestAnimationFrame(() =>
+    requestAnimationFrame(() => {
+      FFL.style.transition = "opacity .5s";
+      FFL.style.opacity = 0;
+    }),
+  );
 }
 function boomUpd(dt) {
   if (typeof celebUpd == "function") celebUpd(dt);

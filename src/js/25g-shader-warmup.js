@@ -94,6 +94,12 @@ function shWarm() {
         }
       } catch (e) {}
     }
+    // the "!" over a person (25a) and the smoke of a car (07): sprites, built until now at the first look
+    for (const fog of [false, true]) {
+      const sm = new THREE.SpriteMaterial({ map: tx, transparent: true, depthWrite: false, fog });
+      g.add(new THREE.Sprite(sm));
+      tmp.push(sm);
+    }
     bitInit(); // the sparks (09), the pieces of stones (25zc)
     chkInit();
     rainInit(); // a shower and its drops on the ground (25d)

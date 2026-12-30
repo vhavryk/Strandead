@@ -640,6 +640,7 @@ const rec = [
 var EN = 0;
 var MEDCR = 0,
   COLCR = 0;
+const AQL = []; // the frame times since the last check
 var AQG = 0,
   AQB = 99, // best smoothed frame time seen (ms)
   AQNEED = 8, // calm checks in a row needed to step up
@@ -648,9 +649,15 @@ function aqFrame(n) {
   if (!WS.last || FLYING || JT.on) return; // in the plane the resolution is fixed (pxRatio)
   const d = n - WS.last;
   if (d > 200 || d <= 0) return;
-  AQE = AQE ? AQE * 0.9 + d * 0.1 : d;
+  AQL.push(d);
   if (++AQN < 30) return;
   AQN = 0;
+  // the mean of the last 30 frames without the 6 longest: single late frames of the browser (a finger on the screen inside the
+  // claude.ai page, 20-35 ms each) are not the graphics chip's fault. They lowered the resolution, and each step makes the canvas
+  // anew, a jerk of its own: 6 times in 75 s on the tablet (its dump, 30.12.2026). Frames slow all the time still lower it
+  AQL.sort((a, b) => a - b);
+  AQE = AQL.slice(0, Math.ceil(AQL.length * 0.8)).reduce((a, b) => a + b, 0) / Math.ceil(AQL.length * 0.8);
+  AQL.length = 0;
   if (AQC > 0) {
     AQC--;
     return;

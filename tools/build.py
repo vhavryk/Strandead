@@ -56,6 +56,9 @@ assert game.count('"@@MODELS@@"') == 1
 game = game.replace('"@@MODELS@@"', models)
 html = open(P('src', 'index.template.html'), encoding='utf-8').read()
 assert html.count('@@MENUBG@@') == 1
+# the sky that the river mirrors (17-river-and-trees.js)
+assert game.count('@@RIVSKY@@') == 1
+game = game.replace('@@RIVSKY@@', 'data:image/webp;base64,' + base64.b64encode(open(P('assets', 'river-sky.webp'), 'rb').read()).decode())
 html = html.replace('@@MENUBG@@', 'data:image/jpeg;base64,' + base64.b64encode(mbg).decode()).replace('/*@GAME@*/', game)
 open(P('index.html'), 'w', encoding='utf-8').write(html)
 print('index.html', len(html) // 1024, 'KB from', len(glob.glob(P('src', 'js', '*.js'))), 'source files')

@@ -117,7 +117,8 @@ const nearPlane = () =>
     Math.hypot(PLANE.x - pl.position.x, PLANE.z - pl.position.z) < 12) ||
     (PARKED && !FLYING && Math.hypot(PARKED.x - pl.position.x, PARKED.z - pl.position.z) < 9));
 var FLYING = false;
-const FLY = {};
+const FLY = {},
+  FLA = { lo: 25, hi: 150 }; // from what height to what height one flies (the user, 30.12.2026; before 45 to 100)
 const SPT = [
     ["Cryo center", -1000, 0, 70],
     ["Police station", -496, -48, 60],
@@ -868,7 +869,7 @@ function flightUpd(dt) {
     FLY.h -= FLY.kx * dt * 0.9;
     if (FLY.dn && (!FLY.sp || sz > 0.3 || FLY.alt <= 50)) FLY.dn = false;
     if (FLY.dn) FLY.alt = Math.max(50, FLY.alt - dt * Math.min(16, 3 + (FLY.alt - 50) * 1.2));
-    else FLY.alt = Math.max(45, Math.min(100, FLY.alt + FLY.kz * dt * 14));
+    else FLY.alt = Math.max(FLA.lo, Math.min(FLA.hi, FLY.alt + FLY.kz * dt * 14));
   }
   m.position.x += Math.sin(FLY.h) * sp * dt;
   m.position.z += Math.cos(FLY.h) * sp * dt;

@@ -89,14 +89,14 @@ function pkShow(on) {
   for (const m of [PKF.t, PKF.o, ...PKF.R.map((q) => q[0])]) if (m && m.parent) scene.remove(m);
   if (BRF.m) BRF.m.visible = false;
 }
-// ---- the bridges from the plane: the real model for all within 2.3 km, one draw call (6 copies at most) ----
+// ---- the bridges from the plane: the real model for all within 2.3 km, one draw call (6 at most, 10 pieces each) ----
 // (not a picture: a flat picture of a long bridge seen along the road would be wrong.) The chunks' own bridges are hidden in flight
 const BRF = { m: null };
 const BRFM = new THREE.Matrix4(); // (brFly: reused each frame)
 function brFly() {
   if (!BRP.g) {
     if (!kmodels["rd-slab"] || !kmodels["rd-lamp"]) return;
-    mkBridge();
+    mkBridge(1);
   }
   if (!BRF.m) {
     // as pale with distance as the land around it
@@ -118,7 +118,7 @@ function brFly() {
           "gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.66,.76,.58)*uEnv,.32*smoothstep(300.,1300.,vBD));gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.78,.87,.7)*uEnv,.45*smoothstep(1100.,1900.,vBD));gl_FragColor.rgb=mix(gl_FragColor.rgb,uHz,.8*smoothstep(1500.,2250.,vBD));\n#include <fog_fragment>",
         );
     };
-    BRF.m = new THREE.InstancedMesh(BRP.g, mt, 6);
+    BRF.m = new THREE.InstancedMesh(BRP.g, mt, 6 * BRN);
     BRF.m.frustumCulled = false;
     BRF.m.renderOrder = 0.7;
     scene.add(BRF.m);
@@ -127,12 +127,16 @@ function brFly() {
     px = pl.position.x,
     pz = pl.position.z;
   let n = 0;
-  for (let m = Math.ceil((pz - 2300) / 992); m * 992 < pz + 2300 && n < 6; m++) {
+  for (let m = Math.ceil((pz - 2300) / 992); m * 992 < pz + 2300 && n < 6 * BRN; m++) {
     const z = m * 992,
       x = RX(z),
       d = Math.hypot(x - px, z - pz);
     // the far water and roads lie higher and higher (farRoads, farRiver): so does the bridge
-    if (d < 2300) BRF.m.setMatrixAt(n++, M.makeTranslation(x, 1.5 + Math.max(0, d - 600) * 0.003, z));
+    if (d < 2300)
+      for (let k = 0; k < BRN; k++) {
+        M.makeRotationY(k % 2 ? Math.PI : 0).setPosition(x + (k - (BRN - 1) / 2) * RC, 1.5 + Math.max(0, d - 600) * 0.003, z);
+        BRF.m.setMatrixAt(n++, M);
+      }
   }
   BRF.m.count = n;
   BRF.m.visible = n > 0;

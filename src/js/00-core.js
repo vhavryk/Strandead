@@ -163,8 +163,8 @@ GMAT.onBeforeCompile = (sh) => {
     .replace("#include <common>", "#include <common>\nvarying vec2 vGP;varying float vGD;\n#define FURW 18.\n" + FLDGL)
     .replace(
       "#include <color_fragment>",
-      "vec2 gF=max(fwidth(vGP),.004);vec3 gC=.8*fldC(vGP,gF);if(abs(vGP.x-288.)<90.)gC=mix(gC,diffuseColor.rgb*vColor,in1(" +
-        (RHW + 2.5).toFixed(1) +
+      "vec2 gF=max(fwidth(vGP),.004);vec3 gC=.8*fldC(vGP,gF);if(abs(vGP.x-288.)<200.)gC=mix(gC,diffuseColor.rgb*vColor,in1(" +
+        (RHW + RBK - 0.3).toFixed(1) +
         "-rvD(vGP),max(gF.x,1.)));diffuseColor.rgb=gC;",
     )
     .replace(

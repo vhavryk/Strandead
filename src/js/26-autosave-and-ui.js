@@ -203,7 +203,7 @@ function applySave(s) {
           startFlight();
           FLY.take = 4;
           FLY.h = s.fly.h;
-          FLY.alt = Math.max(45, s.fly.alt || 45);
+          FLY.alt = Math.max(FLA.lo, Math.min(FLA.hi, s.fly.alt || 45));
           FLY.m.position.set(s.fly.x, FLY.alt, s.fly.z);
         }
       } catch (e) {}

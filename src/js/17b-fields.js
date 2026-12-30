@@ -245,12 +245,12 @@ function fldRows(i, j) {
     r = rng((Math.imul(i, 2246822519) ^ Math.imul(j, 3266489917)) | 0),
     pick = (l) => l[Math.floor(r() * l.length)];
   const near = POIS.filter((p) => Math.hypot(Math.max(B.x0 - p.x, 0, p.x - B.x1), Math.max(B.z0 - p.z, 0, p.z - B.z1)) < (p.r || 0) + 30);
-  // trees along both banks of the river, 6 to 14 m from the water (30.12.2026)
-  if (B.x0 < 390 && B.x1 > 185)
+  // trees along both banks of the river, 8 to 16 m from the water (30.12.2026)
+  if (B.x0 < 460 && B.x1 > 110)
     for (const s of [-1, 1])
       for (let z = B.z0 + r() * 9; z < B.z1; z += 9 + r() * 9) {
         const nm = pick(r() < 0.25 ? FIRS : r() < 0.25 ? OTHERS : LEAFY),
-          x = RX(z) + s * (RHW + 6 + r() * 8) * Math.sqrt(1 + dRX(z) * dRX(z)),
+          x = RX(z) + s * (RHW + 8 + r() * 8) * Math.sqrt(1 + dRX(z) * dRX(z)),
           k = 0.75 + r() * 0.4;
         if (x < B.x0 || x >= B.x1 || r() < 0.12) continue;
         if (Math.abs(z - Math.round(z / 992) * 992) < 26 || near.some((p) => Math.hypot(x - p.x, z - p.z) < (p.r || 0) + (/^park/.test(p.id) ? 30 : 12)) || onApproach(x, z) || onRoad(x, z)) continue;
@@ -268,7 +268,7 @@ function fldRows(i, j) {
           z = side ? B.z0 + d : B.z0 + t,
           k = row == 2 ? 0.55 + r() * 0.3 : 0.85 + r() * 0.35; // the row at the field is of small ones
         if ((row == 2 && r() < 0.35) || r() < 0.05) continue;
-        if (Math.hypot(x, z) < 60 || Math.abs(x - RX(z)) < 34 || near.some((p) => Math.hypot(x - p.x, z - p.z) < (p.r || 0) + (/^park/.test(p.id) ? 30 : 12)) || onApproach(x, z) || onRoad(x, z)) continue;
+        if (Math.hypot(x, z) < 60 || riverDist(x, z) < RHW + 18 || near.some((p) => Math.hypot(x - p.x, z - p.z) < (p.r || 0) + (/^park/.test(p.id) ? 30 : 12)) || onApproach(x, z) || onRoad(x, z)) continue;
         L.push([x, z, nm, 2 * k]);
       }
   }
@@ -316,7 +316,7 @@ function parkNode(x, z) {
   p = null;
   if (
     d > 1200 && d <= PKR.R && r() < 0.36 &&
-    riverDist(x, z) > 110 &&
+    riverDist(x, z) > RHW + 110 &&
     !RCELL.has(x / RC + "," + z / RC) &&
     !WFP.some((f) => Math.hypot(f[1] - x, f[2] - z) < 900) &&
     !POIS.some((q) => !q.vg && !q.wt && Math.hypot(q.x - x, q.z - z) < (q.fr || q.r) + 220)
@@ -361,7 +361,7 @@ float in1(float d,float f){return clamp(d/f+.5,0.,1.);}
 float fur(float v,float w,float f){return sin(v*6.2832/w)*(1.-smoothstep(.22,.5,f/w));}
 float hs(vec2 q){return fract(sin(dot(q,vec2(12.9898,78.233)))*43758.5453);}
 // distance to the middle of the river
-float rvD(vec2 p){float q=.3125*cos(p.y/160.)+.3333*cos(p.y/60.);return abs(p.x-288.-50.*sin(p.y/160.)-20.*sin(p.y/60.))/sqrt(1.+q*q);}
+${RIVGL}float rvD(vec2 p){return abs(p.x-rvX(p.y))/rvL(p.y);}
 vec3 fldC(vec2 p,vec2 fw){
  vec2 gX=dFdx(p),gY=dFdy(p);
  vec3 sd=texture2D(uNz,p/263.).rgb;float pt=.85+.206*sd.b+.142*sd.r;
@@ -408,9 +408,15 @@ vec3 fldC(vec2 p,vec2 fw){
  vec2 mid=vec2(in1(.8-l.x,fw.x),in1(.8-l.y,fw.y))*(1.-smoothstep(1.,3.,fw));
  float rd=max(ro.x,ro.y)*(1.-pk);
  col=mix(col,mix(vec3(.63,.565,.42),vec3(.47,.49,.28),.6*max(mid.x*(1.-ro.y),mid.y*(1.-ro.x))),rd);}
- if(abs(p.x-288.)<125.){ // no fields in the river: grass and a sandy edge
+ if(abs(p.x-288.)<230.){ // no fields in the river: grass and a sandy edge
   float r=rvD(p),e=max(fw.x,.4);
-  col=mix(col,gs,in1(30.-r,e));col=mix(col,vec3(.62,.55,.385),in1(${(RHW + 4.2).toFixed(1)}-r,e));}
+  col=mix(col,gs,in1(${(RHW + 22).toFixed(1)}-r,e));col=mix(col,vec3(.62,.55,.385),
+#ifdef FLYG
+  in1(${(RHW + 5).toFixed(1)}-r,e)
+#else
+  in1(${(RHW + RBK + 1).toFixed(1)}-r,e)
+#endif
+  );}
  if(dot(p,p)<3600.)col=mix(col,gs,1.-smoothstep(45.,60.,length(p)));
  // the parks: grass only
  if(abs(p.x)<940.&&abs(p.y)<540.){float q=1e3;${PARKS.map((k) => `q=min(q,length(p-vec2(${k[1].toFixed(1)},${k[2].toFixed(1)})));`).join("")}col=mix(col,gs,1.-smoothstep(46.,58.,q));}

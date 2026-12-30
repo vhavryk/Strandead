@@ -542,7 +542,7 @@ var NESTS = [
           qz = Math.round(Math.sin(aa) * rr);
         if (
           !inWater(qx, qz) &&
-          riverDist(qx, qz) > 90 &&
+          riverDist(qx, qz) > RHW + 90 &&
           !POIS.some((q) => Math.hypot(q.x - qx, q.z - qz) < q.r + 150)
         ) {
           x = qx;

@@ -837,38 +837,63 @@ function buildRoads(ch, noSigns) {
       (window.ERRL = window.ERRL || []).push("signs: " + e.message);
     }
   try {
+    let first = 1;
     for (let m = Math.ceil(z0 / 992); m * 992 < z0 + CS; m++) {
-      const zb = m * 992,
-        bx = RX(zb);
-      if (bx >= x0 && bx < x0 + CS) {
-        const b = mkBridge();
+      const zb = m * 992;
+      // each chunk builds the 16 m pieces of the bridge that stand in it
+      for (let k = 0; k < BRN; k++) {
+        const bx = RX(zb) + (k - (BRN - 1) / 2) * RC;
+        if (bx < x0 || bx >= x0 + CS) continue;
+        const b = mkBridge(k);
         b.userData.br = 1;
         b.position.set(bx, 0, zb);
         b.visible = !FLYING; // (from the plane: brFly, 25p)
         ch.grp.add(b);
         ch.rd.push(b);
         // the parapets stop people and cars (br: on a road, but not a forgotten tree)
-        arrDrop(obstacles, (o) => o.br && o.c == ch.key);
-        if (BRP.g) for (let x = -19.5; x < 20; x += 1.3) for (const s of [-1, 1]) obstacles.push({ x: bx + x, z: zb + s * 7.75, r: 0.4, c: ch.key, br: 1 });
+        if (first) arrDrop(obstacles, (o) => o.br && o.c == ch.key);
+        first = 0;
+        if (BRP.g) for (let x = -RC / 2; x < RC / 2; x += 1.3) for (const s of [-1, 1]) obstacles.push({ x: bx + x, z: zb + s * 7.75, r: 0.4, c: ch.key, br: 1 });
       }
     }
   } catch (e) {}
 }
-// a bridge (the road runs along x): parts of Kenney's City Kit Roads, merged once into one mesh for all bridges
-const BRP = { g: null, m: null },
-  BRL = [[-10.7, 1], [0, -1], [10.7, 1]]; // its lamps: x, side
-function mkBridge() {
+// a bridge (the road runs along x): 10 pieces of 16 m, all the same geometry, parts of Kenney's City Kit Roads merged once. Each
+// piece stands on a pair of piers with a beam; every other one is turned round, so the lamps stand on both sides in turn
+const BRP = { g: null, e: null, m: null },
+  BRN = 10; // pieces (BRH, 17)
+function mkBridge(k) {
   const b = G();
   if (!kmodels["rd-slab"] || !kmodels["rd-lamp"]) {
-    A(b, Bx(48, 1.2, 15), 0x9aa0ab, 0, -0.68, 0); // (the models are still loading: the roads are built again after it)
+    A(b, Bx(RC, 1.2, 15), 0x9aa0ab, 0, -0.68, 0); // (the models are still loading: the roads are built again after it)
     return b;
   }
   if (!BRP.g) {
-    const P = [],
+    let P = [],
       N = [],
-      U = [],
-      v = new THREE.Vector3(),
+      U = [];
+    const v = new THREE.Vector3(),
       n3 = new THREE.Matrix3(),
+      geo = () => {
+        const g = new THREE.BufferGeometry();
+        g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3));
+        g.setAttribute("normal", new THREE.Float32BufferAttribute(N, 3));
+        g.setAttribute("uv", new THREE.Float32BufferAttribute(U, 2));
+        P = [];
+        N = [];
+        U = [];
+        return g;
+      },
+      // a plain block in the colour of the last thing put
+      box = (x, y, z, w, h, d) => {
+        const u = U.slice(-2),
+          a = new THREE.BoxGeometry(w, h, d).toNonIndexed().attributes;
+        for (let i = 0; i < a.position.count; i++) {
+          P.push(a.position.getX(i) + x, a.position.getY(i) + y, a.position.getZ(i) + z);
+          N.push(a.normal.getX(i), a.normal.getY(i), a.normal.getZ(i));
+          U.push(u[0], u[1]);
+        }
+      },
       put = (n, x, y, z, ry, sx, sy, sz) => {
         const w = new THREE.Matrix4().compose(
           new THREE.Vector3(x, y, z),
@@ -893,27 +918,35 @@ function mkBridge() {
         });
       },
       q = Math.PI / 2;
-    put("rd-slab", 0, -1.28, 0, 0, 48, 60, 15.6); // the deck: its top lies below the road tiles, no z-fighting with them
-    for (const x of [-8, 8]) put("rd-barrier", x, 0, 0, q, RC, RC, RC); // parapets 1.3 m high over the water
-    put("rd-barrier-end", 20, 0, 0, q, RC, RC, RC / 2); // and lower and lower towards the banks
-    put("rd-barrier-end", -20, 0, 0, -q, RC, RC, RC / 2);
-    for (const x of [-16, -5.4, 5.4, 16]) for (const s of [-1, 1]) put("rd-pillar", x, -2.2, s * 8.3, 0, 8, 8.2, 8); // they stand in the river bed, outside the parapets
-    for (const [x, s] of BRL) put("rd-lamp", x, -0.1, s * 8.15, s > 0 ? 0 : Math.PI, 11, 11, 11);
-    const g = (BRP.g = new THREE.BufferGeometry());
-    g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3));
-    g.setAttribute("normal", new THREE.Float32BufferAttribute(N, 3));
-    g.setAttribute("uv", new THREE.Float32BufferAttribute(U, 2));
+    put("rd-barrier-end", 0, 0, 0, q, RC, RC, RC / 2); // lower and lower towards the bank
+    BRP.e = geo();
+    put("rd-slab", 0, -1.28, 0, 0, RC, 60, 15.6); // the deck: its top lies below the road tiles, no z-fighting with them
+    put("rd-barrier", 0, 0, 0, q, RC, RC, RC); // parapets 1.3 m high over the water
+    put("rd-pillar", 0, -1.2, 8.7, 0, 3, 3, 3);
+    box(0, -1.7, 0, 2, 0.9, 20); // the beam under the deck, and two piers from the river bed up to the parapets, outside of them
+    for (const s of [-1, 1]) {
+      box(0, -1.9, s * 8.95, 1.7, 5.6, 1.7);
+      box(0, 1.05, s * 8.95, 2.2, 0.4, 2.2);
+    }
+    put("rd-lamp", 8, -0.1, 8.15, 0, 11, 11, 11);
+    BRP.g = geo();
     BRP.m = BRP.m.clone();
     BRP.m.polygonOffset = false;
   }
-  b.add(new THREE.Mesh(BRP.g, BRP.m));
-  const lg = lampGeo("rd-lamp"); // the glowing glass of the lamps
-  for (const [x, s] of BRL) {
-    const w = new THREE.Mesh(lg[2], lg[3]);
-    w.position.set(x, -0.11, s * 8.15);
-    w.rotation.y = s > 0 ? 0 : Math.PI;
-    w.scale.setScalar(11 / 9);
-    b.add(w);
+  const o = G();
+  o.rotation.y = k % 2 ? Math.PI : 0;
+  o.add(new THREE.Mesh(BRP.g, BRP.m));
+  const lg = lampGeo("rd-lamp"), // the glowing glass of the lamp
+    w = new THREE.Mesh(lg[2], lg[3]);
+  w.position.set(8, -0.11, 8.15);
+  w.scale.setScalar(11 / 9);
+  o.add(w);
+  b.add(o);
+  if (k == 0 || k == BRN - 1) {
+    const e = new THREE.Mesh(BRP.e, BRP.m);
+    e.position.x = k ? 12 : -12;
+    e.rotation.y = k ? 0 : Math.PI;
+    b.add(e);
   }
   return b;
 }

@@ -572,14 +572,15 @@ function farRiver() {
       put(SP, FSPM, "sp");
     }
     {
-      const RV = [];
+      const RV = [],
+        RN = FLYING ? -1 : 70; // (in flight the whole river is this one ribbon: the chunks' own water left dry gaps till they were built)
       let A = null;
       for (let z = Math.floor((pz - 2400) / 20) * 20; z <= pz + 2400; z += 20) {
         const x = RX(z),
           d = Math.hypot(x - px, z - pz),
           hw = (RHW + 2.5) * Math.sqrt(1 + dRX(z) * dRX(z)),
           B = { x, z, d, hw, y: Math.min(6, 0.34 + Math.max(0, d - 380) * 0.0025) }; // starts at the real water level, no gap/step
-        if (A && A.d >= 380 && B.d >= 380 && A.d <= 2400 && B.d <= 2400)
+        if (A && A.d >= RN && B.d >= RN && A.d <= 2400 && B.d <= 2400)
           RV.push(
             A.x - A.hw,
             A.y,

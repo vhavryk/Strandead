@@ -202,7 +202,7 @@ function deco(ch) {
   for (let i = 0; i < 7; i++) put("grass", 1.1);
   for (let k = 0; k < 4; k++) {
     const z = z0 + r() * CS,
-      x = RX(z) + (r() < 0.5 ? -1 : 1) * (RHW + 3.5 + r() * 4);
+      x = RX(z) + (r() < 0.5 ? -1 : 1) * (RHW + RBK + 2 + r() * 4) * Math.sqrt(1 + dRX(z) * dRX(z));
     if (x >= x0 && x < x0 + CS) {
       const ry = r() * 6;
       if (later) (ch.dq || (ch.dq = [])).push(["plant", x, z, ry, 1.3]);
@@ -253,8 +253,7 @@ function genChunk(cx, cz, defer) {
         // far (lite) chunks have a coarse 13 m grid: carving the river bed there gave olive blotches along the banks,
         // so they stay flat; the flat water strip covers the river anyway
         if (dp > 0 && !LT) {
-          if (dp < 1.04) c.lerp(SANDC, Math.min(0.85, dp * 0.8 + 0.2));
-          else c.copy(SANDC).lerp(BEDC, Math.min(1, (dp - 1.04) / 0.4));
+          if (dp > 2.6) c.copy(SANDC).lerp(BEDC, Math.min(1, dp - 2.6));
         }
         c.toArray(gC, gi * 3);
         gD[gi] = dp > 0 && !LT ? dp : 0;
@@ -602,7 +601,7 @@ function restoreCars() {
     if (!v) {
       SPK = c.k;
       try {
-        v = spawnCar(c.n, c.x, c.z, c.th, c.len, null);
+        v = spawnCar(c.n, inWater(c.x, c.z) ? riverOut(c.x, c.z) : c.x, c.z, c.th, c.len, null);
       } catch (e) {
         v = null;
       } finally {
@@ -783,7 +782,6 @@ function streamIn() {
   }
   WTU.value = performance.now() / 1000;
   WHU.value = RHW + 2.5;
-  RIVU.sun.value.copy(sun.position).normalize();
   if (FARG && FLYING) FARG.position.set(Math.round(pl.position.x / 100) * 100, -0.3, Math.round(pl.position.z / 100) * 100);
   if (FLYING && SIGNFLY && FRN % 10 == 3) signLod();
   if (FLYING && SIGNFLY && FRN % 2 == 1) fscUpd();
@@ -835,9 +833,7 @@ function streamIn() {
           }
     for (const ch of chunks.values()) {
       if (ch.wm) {
-        ch.wm.material = fv ? WATERF : WATERM;
-        ch.wm.position.y = fv ? 0.6 : 0;
-        ch.wm.renderOrder = fv ? 0.6 : 0;
+        ch.wm.visible = !fv;
       }
       if (ch.rd)
         for (const o of ch.rd)

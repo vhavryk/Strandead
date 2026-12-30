@@ -4,7 +4,7 @@
 // a row of trees on its west and / or north side. What a block looks like follows from its number; towns
 // and other places stand in a round meadow cut out of the fields. FLD.tx holds it all for the ground's shader (fldC: in the plane 25j, underfoot GMAT), 64 x 64 blocks around the plane:
 // 5 pixels a block (cuts and flags, the strips' colours with alpha = how deep the furrows are, the meadow's middle and size). FLD.ln: the lines.
-const FLD = { S: 248, N: 64, R: 2600, J: 45, RF: 560, tx: null, ln: null, uB: { value: null }, uN: { value: null }, id: [], fly: 0, m: new Map() };
+const FLD = { TWO: 0, S: 248, N: 64, R: 2600, J: 45, RF: 560, tx: null, ln: null, uB: { value: null }, uN: { value: null }, id: [], fly: 0, m: new Map() };
 const FIRS = ["nat-y74", "nat-t85", "nat-y114", "nat-t88"],
   LEAFY = ["nat-g2", "nat-t84", "nat-x1", "nat-y18", "nat-t69", "nat-t48"],
   ORANGE = ["nat-a0", "nat-t51", "nat-y44"],
@@ -170,7 +170,8 @@ function fldBlock(i, j) {
     n = r() < 0.72,
     along = r() < 0.5,
     k = r(); // one wide strip or two
-  b.push(k < 0.45 ? 0 : 105 + Math.floor(r() * 45), 255, (along ? 1 : 0) + (w ? 2 : 0) + (n ? 4 : 0) + (grass ? 8 : 0), p0 && !grass ? (/^park/.test(p0.id) ? 128 : 255) : 0); // (the last: there is a meadow to look up; 128: a park, no dirt road in it either)
+  // (one field a block, ~215 m wide: two strips of ~100 m looked narrow beside polya-flight, the user, 30.12.2026. FLD.TWO = share of blocks with two)
+  b.push(k >= FLD.TWO ? 0 : 105 + Math.floor(r() * 45), 255, (along ? 1 : 0) + (w ? 2 : 0) + (n ? 4 : 0) + (grass ? 8 : 0), p0 && !grass ? (/^park/.test(p0.id) ? 128 : 255) : 0); // (the last: there is a meadow to look up; 128: a park, no dirt road in it either)
   let last = -1;
   for (let q = 0; q < 3; q++) {
     let c = last;

@@ -2610,8 +2610,8 @@ function hit() {
 }
 const FOEMIN = 2.1; // m, for an alien of the usual size (brutes in proportion)
 function meleeDmg() {
-  sfx(tool.visible ? "chop" : "punch");
-  if (typeof blkHit == "function" && blkHit()) return;
+  const snd = tool.visible ? "chop" : "punch"; // only when something is hit: a miss has the whistle alone (25zd)
+  if (typeof blkHit == "function" && blkHit()) return sfx(snd);
   let best = null,
     bd = 4.6;
   for (const n of nodes)
@@ -2635,6 +2635,7 @@ function meleeDmg() {
       }
     }
   if (!best) return;
+  sfx(snd);
 
   if (best.n) {
     const n = best.n;
@@ -20450,6 +20451,13 @@ const SFX = {
     audNoise(t, 0.09, 1500, 2.5, "bandpass", 0.7);
     audTone(t, 0.07, 420, 180, "square", 0.12);
   },
+  // the axe goes through the air: a thin whistle that rises and dies away; from above (2) lower and longer
+  whoosh: (t) => {
+    audWhoosh(t, 0.2, 500, 2100, 0.5);
+  },
+  whoosh2: (t) => {
+    audWhoosh(t, 0.24, 360, 1500, 0.65);
+  },
   hurt: (t) => {
     audTone(t, 0.25, 220, 90, "sawtooth", 0.22);
     audNoise(t, 0.15, 700, 1, "lowpass", 0.35);
@@ -20576,6 +20584,32 @@ const SFX = {
 };
 // gap (s) below which the same sound is not started again (a rifle burst or many pickups in one frame)
 const SFXGAP = { timber: 0.2, thud: 0.15, crack: 0.08, swap: 0.25, heal: 0.3, drink: 0.3, laser: 0.2, lzcharge: 1, rifle: 0.06, pick: 0.06, kill: 0.05, hurt: 0.15, chop: 0.05, step: 0.18, growl: 0.5, roar: 3, click: 0.2, beat: 0.3 };
+// noise through a narrow band that climbs from f to f2 at two thirds of the way and falls back a little; loudest there
+function audWhoosh(t, dur, f, f2, vol) {
+  const c = AUD.ctx,
+    k = 0.92 + Math.random() * 0.16, // no two alike
+    m = t + dur * 0.62;
+  for (const [q, a, w] of [[1.6, 1, 1], [9, 1.5, 1.7]]) {
+    // (a wide band = the air, a narrow one over it = the whistle)
+    const s = c.createBufferSource(),
+      fl = c.createBiquadFilter(),
+      g = c.createGain();
+    s.buffer = AUD.noise;
+    fl.type = "bandpass";
+    fl.Q.value = q;
+    fl.frequency.setValueAtTime(f * w * k, t);
+    fl.frequency.exponentialRampToValueAtTime(f2 * w * k, m);
+    fl.frequency.exponentialRampToValueAtTime(f2 * w * k * 0.6, t + dur);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol * a, m);
+    g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
+    s.connect(fl);
+    fl.connect(g);
+    g.connect(AUD.out);
+    s.start(t, Math.random() * 0.3);
+    s.stop(t + dur + 0.02);
+  }
+}
 function sfx(name) {
   if (!AUD.ctx || !AUD.on || !SFX[name] || AUD.ctx.state != "running") return;
   const t = AUD.ctx.currentTime;
@@ -21326,7 +21360,7 @@ function whereTxt() {
   try {
     h = location.host || location.protocol;
   } catch (e) {}
-  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build 8532dc";
+  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build dcaac3";
 }
 function steerTxt() {
   const st = Math.min(1, Math.hypot(jx, jz));
@@ -25713,7 +25747,9 @@ const AXE = {
   CHOP: [
     { M: [-0.93, -0.36, 0], F: [0, 0.26, -1], up: { e: [0.5, -0.45, -0.25], a: 50, l: 80 }, hit: { e: [0.52, -0.42, -0.25], a: -34, l: 40 }, end: { e: [0.34, -0.45, -0.35], a: -62, l: 24 } },
     { M: [0.93, -0.36, 0], F: [0, 0.26, -1], up: { e: [0.44, -0.48, -0.35], a: 56, l: 76 }, hit: { e: [0.2, -0.46, -0.3], a: -20, l: 40 }, end: { e: [0.36, -0.5, -0.35], a: -46, l: 24 } },
-    { M: [-0.12, -1, 0], F: [-0.24, 0.14, -1], up: { e: [0.62, -0.42, -0.45], a: 76, l: 72 }, hit: { e: [0.54, -0.36, -0.25], a: -8, l: 40 }, end: { e: [0.54, -0.46, -0.25], a: -24, l: 28 } },
+    // (its lower end, the user, 30.12.2026: it stopped half way, handle towards the eye; now the blow meets the wood with the handle level
+    // and a miss runs on down to the ground)
+    { M: [-0.3, -1, 0], F: [-0.2, 0.06, -1], up: { e: [0.62, -0.42, -0.45], a: 76, l: 72 }, hit: { e: [0.56, -0.44, -0.3], a: -12, l: 20 }, end: { e: [0.52, -0.52, -0.4], a: -27, l: 4 } },
   ],
 };
 const AXV = [0, 1, 2, 3].map(() => new THREE.Vector3()),
@@ -25765,6 +25801,7 @@ function axeAnim(p) {
     A.n = (A.n + 1) % 3;
     A.stuck = false;
   }
+  if (A.p < 0.17 && p >= 0.17) sfx(A.n == 2 ? "whoosh2" : "whoosh"); // the whistle of the blow (25b)
   A.p = p;
   const C = A.CHOP[A.n],
     STOP = A.stuck ? 0.54 : 0.52; // stuck: it stands in the wood till then; a miss runs on to the end of the arc

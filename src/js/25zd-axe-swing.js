@@ -13,7 +13,9 @@ const AXE = {
   CHOP: [
     { M: [-0.93, -0.36, 0], F: [0, 0.26, -1], up: { e: [0.5, -0.45, -0.25], a: 50, l: 80 }, hit: { e: [0.52, -0.42, -0.25], a: -34, l: 40 }, end: { e: [0.34, -0.45, -0.35], a: -62, l: 24 } },
     { M: [0.93, -0.36, 0], F: [0, 0.26, -1], up: { e: [0.44, -0.48, -0.35], a: 56, l: 76 }, hit: { e: [0.2, -0.46, -0.3], a: -20, l: 40 }, end: { e: [0.36, -0.5, -0.35], a: -46, l: 24 } },
-    { M: [-0.12, -1, 0], F: [-0.24, 0.14, -1], up: { e: [0.62, -0.42, -0.45], a: 76, l: 72 }, hit: { e: [0.54, -0.36, -0.25], a: -8, l: 40 }, end: { e: [0.54, -0.46, -0.25], a: -24, l: 28 } },
+    // (its lower end, the user, 30.12.2026: it stopped half way, handle towards the eye; now the blow meets the wood with the handle level
+    // and a miss runs on down to the ground)
+    { M: [-0.3, -1, 0], F: [-0.2, 0.06, -1], up: { e: [0.62, -0.42, -0.45], a: 76, l: 72 }, hit: { e: [0.56, -0.44, -0.3], a: -12, l: 20 }, end: { e: [0.52, -0.52, -0.4], a: -27, l: 4 } },
   ],
 };
 const AXV = [0, 1, 2, 3].map(() => new THREE.Vector3()),
@@ -65,6 +67,7 @@ function axeAnim(p) {
     A.n = (A.n + 1) % 3;
     A.stuck = false;
   }
+  if (A.p < 0.17 && p >= 0.17) sfx(A.n == 2 ? "whoosh2" : "whoosh"); // the whistle of the blow (25b)
   A.p = p;
   const C = A.CHOP[A.n],
     STOP = A.stuck ? 0.54 : 0.52; // stuck: it stands in the wood till then; a miss runs on to the end of the arc

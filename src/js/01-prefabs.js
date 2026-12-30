@@ -2196,8 +2196,8 @@ function hit() {
 }
 const FOEMIN = 2.1; // m, for an alien of the usual size (brutes in proportion)
 function meleeDmg() {
-  sfx(tool.visible ? "chop" : "punch");
-  if (typeof blkHit == "function" && blkHit()) return;
+  const snd = tool.visible ? "chop" : "punch"; // only when something is hit: a miss has the whistle alone (25zd)
+  if (typeof blkHit == "function" && blkHit()) return sfx(snd);
   let best = null,
     bd = 4.6;
   for (const n of nodes)
@@ -2221,6 +2221,7 @@ function meleeDmg() {
       }
     }
   if (!best) return;
+  sfx(snd);
 
   if (best.n) {
     const n = best.n;

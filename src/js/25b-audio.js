@@ -100,6 +100,13 @@ const SFX = {
     audNoise(t, 0.09, 1500, 2.5, "bandpass", 0.7);
     audTone(t, 0.07, 420, 180, "square", 0.12);
   },
+  // the axe goes through the air: a thin whistle that rises and dies away; from above (2) lower and longer
+  whoosh: (t) => {
+    audWhoosh(t, 0.2, 500, 2100, 0.5);
+  },
+  whoosh2: (t) => {
+    audWhoosh(t, 0.24, 360, 1500, 0.65);
+  },
   hurt: (t) => {
     audTone(t, 0.25, 220, 90, "sawtooth", 0.22);
     audNoise(t, 0.15, 700, 1, "lowpass", 0.35);
@@ -226,6 +233,32 @@ const SFX = {
 };
 // gap (s) below which the same sound is not started again (a rifle burst or many pickups in one frame)
 const SFXGAP = { timber: 0.2, thud: 0.15, crack: 0.08, swap: 0.25, heal: 0.3, drink: 0.3, laser: 0.2, lzcharge: 1, rifle: 0.06, pick: 0.06, kill: 0.05, hurt: 0.15, chop: 0.05, step: 0.18, growl: 0.5, roar: 3, click: 0.2, beat: 0.3 };
+// noise through a narrow band that climbs from f to f2 at two thirds of the way and falls back a little; loudest there
+function audWhoosh(t, dur, f, f2, vol) {
+  const c = AUD.ctx,
+    k = 0.92 + Math.random() * 0.16, // no two alike
+    m = t + dur * 0.62;
+  for (const [q, a, w] of [[1.6, 1, 1], [9, 1.5, 1.7]]) {
+    // (a wide band = the air, a narrow one over it = the whistle)
+    const s = c.createBufferSource(),
+      fl = c.createBiquadFilter(),
+      g = c.createGain();
+    s.buffer = AUD.noise;
+    fl.type = "bandpass";
+    fl.Q.value = q;
+    fl.frequency.setValueAtTime(f * w * k, t);
+    fl.frequency.exponentialRampToValueAtTime(f2 * w * k, m);
+    fl.frequency.exponentialRampToValueAtTime(f2 * w * k * 0.6, t + dur);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol * a, m);
+    g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
+    s.connect(fl);
+    fl.connect(g);
+    g.connect(AUD.out);
+    s.start(t, Math.random() * 0.3);
+    s.stop(t + dur + 0.02);
+  }
+}
 function sfx(name) {
   if (!AUD.ctx || !AUD.on || !SFX[name] || AUD.ctx.state != "running") return;
   const t = AUD.ctx.currentTime;

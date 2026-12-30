@@ -21367,7 +21367,7 @@ function whereTxt() {
   try {
     h = location.host || location.protocol;
   } catch (e) {}
-  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build 6f4f2c";
+  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build 915220";
 }
 function steerTxt() {
   const st = Math.min(1, Math.hypot(jx, jz));
@@ -24584,9 +24584,9 @@ const HNDS = {
     { h: 1, c: [0.74, -1.25, 4.5], t: [0.15, 1, 0.1], n: [1, 0, 0.3], r: 0.34, s: 1.4, e: [0.42, -1.9, -1.5] },
     { h: -1, c: [0.78, -1.4, 4.65], t: [-0.15, 1, 0.1], n: [-1, 0, 0.3], r: 0.56, s: 1.4, e: [-0.42, -1.9, -1.5] },
   ],
-  // the palm on the right, the fingers round the handle to the left, the thumb up along it, the knuckles over the edge of the
-  // axe; its elbow moves with the chop (25zd)
-  axe: [{ h: 1, c: [-0.27, 0.27, 1.35], t: [0, 0, 1], n: [0.707, 0.707, 0], y: 14, r: 0.12, s: 0.5, e: [1.15, -1.25, 0] }],
+  // the palm on the right, the fingers round the handle to the left, the thumb up along it; the handle lies aslant in the hand (y),
+  // so the wrist stays nearly straight, and the palm is turned 40 degrees to the eye (user, 30.12.2026); its elbow moves with the chop (25zd)
+  axe: [{ h: 1, c: [-0.27, 0.27, 1.35], t: [0, 0, 1], n: [0.087, 0.996, 0], y: 55, r: 0.12, s: 0.5, st: 26, e: [1.15, -1.25, 0] }],
   magnet: [
     { h: 1, c: [0, -0.02, 0.5], t: [0, 0.85, 0.5], n: [1, 0, 0], r: 0.07, s: 0.27, e: [0.8, -0.9, 0.1] },
     { h: -1, c: [0, -0.05, 1.12], t: [0, 0, 1], n: [-0.6, 0.8, 0], y: 50, r: 0.1, s: 0.34, tf: 0.3, e: [0.0, -1.2, -0.3] },
@@ -25756,12 +25756,13 @@ const AXE = {
   p: 1, // how far it was in the last frame
   stuck: false, // the blow hit a tree or a stone (nodeHitFx, 25a)
   ARM: 0.9, // elbow to hand
+  REST: { e: [0.66, -0.46, -0.36], a: -8, l: 26 },
   CHOP: [
-    { M: [-0.93, -0.36, 0], F: [0, 0.26, -1], up: { e: [0.5, -0.45, -0.25], a: 50, l: 80 }, hit: { e: [0.52, -0.42, -0.25], a: -34, l: 40 }, end: { e: [0.34, -0.45, -0.35], a: -62, l: 24 } },
-    { M: [0.93, -0.36, 0], F: [0, 0.26, -1], up: { e: [0.44, -0.48, -0.35], a: 56, l: 76 }, hit: { e: [0.2, -0.46, -0.3], a: -20, l: 40 }, end: { e: [0.36, -0.5, -0.35], a: -46, l: 24 } },
+    { M: [-0.93, -0.36, 0], F: [0, 0.26, -1], up: { e: [0.5, -0.45, -0.25], a: 50, l: 62 }, hit: { e: [0.52, -0.42, -0.25], a: -34, l: 40 }, end: { e: [0.34, -0.45, -0.35], a: -62, l: 24 } },
+    { M: [0.93, -0.36, 0], F: [0, 0.26, -1], up: { e: [0.44, -0.48, -0.35], a: 56, l: 62 }, hit: { e: [0.2, -0.46, -0.3], a: -20, l: 40 }, end: { e: [0.36, -0.5, -0.35], a: -46, l: 24 } },
     // (its lower end, the user, 30.12.2026: it stopped half way, handle towards the eye; now the blow meets the wood with the handle level
     // and a miss runs on down to the ground)
-    { M: [-0.3, -1, 0], F: [-0.2, 0.06, -1], up: { e: [0.62, -0.42, -0.45], a: 76, l: 72 }, hit: { e: [0.56, -0.44, -0.3], a: -12, l: 20 }, end: { e: [0.52, -0.52, -0.4], a: -27, l: 4 } },
+    { M: [-0.3, -1, 0], F: [-0.2, 0.06, -1], up: { e: [0.62, -0.42, -0.45], a: 76, l: 62 }, hit: { e: [0.56, -0.44, -0.3], a: -12, l: 20 }, end: { e: [0.52, -0.52, -0.4], a: -27, l: 4 } },
   ],
 };
 const AXV = [0, 1, 2, 3].map(() => new THREE.Vector3()),
@@ -25776,10 +25777,10 @@ function axeQ(z, b, out) {
   AXM.makeBasis(AXV[3].copy(b).addScaledVector(c, 1).multiplyScalar(o), b.multiplyScalar(-1).add(c).multiplyScalar(o), z);
   return out.setFromRotationMatrix(AXM);
 }
-// at rest it is held low, just as it stands at the end of the chop from above into a tree (the user's choice from a picture, 30.12.2026)
+// at rest it is held low, nearly as it stands at the end of the chop from above into a tree (the user's choice from a picture,
+// 30.12.2026; then: the wrist was bent too far, the arm straighter and the palm a little to the eye: REST, and y, n, st in HNDS)
 function axeRest(P) {
-  const C = AXE.CHOP[2];
-  axeArc(C, C.hit, C.hit, 0, 0, P);
+  axeArc(AXE.CHOP[2], AXE.REST, AXE.REST, 0, 0, P);
 }
 // between two poses A and B of the chop C: the arm by t, the wrist by w
 function axeArc(C, A, B, t, w, P) {

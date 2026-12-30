@@ -23,9 +23,9 @@ const HNDS = {
     { h: 1, c: [0.74, -1.25, 4.5], t: [0.15, 1, 0.1], n: [1, 0, 0.3], r: 0.34, s: 1.4, e: [0.42, -1.9, -1.5] },
     { h: -1, c: [0.78, -1.4, 4.65], t: [-0.15, 1, 0.1], n: [-1, 0, 0.3], r: 0.56, s: 1.4, e: [-0.42, -1.9, -1.5] },
   ],
-  // the palm on the right, the fingers round the handle to the left, the thumb up along it, the knuckles over the edge of the
-  // axe; its elbow moves with the chop (25zd)
-  axe: [{ h: 1, c: [-0.27, 0.27, 1.35], t: [0, 0, 1], n: [0.707, 0.707, 0], y: 14, r: 0.12, s: 0.5, e: [1.15, -1.25, 0] }],
+  // the palm on the right, the fingers round the handle to the left, the thumb up along it; the handle lies aslant in the hand (y),
+  // so the wrist stays nearly straight, and the palm is turned 40 degrees to the eye (user, 30.12.2026); its elbow moves with the chop (25zd)
+  axe: [{ h: 1, c: [-0.27, 0.27, 1.35], t: [0, 0, 1], n: [0.087, 0.996, 0], y: 55, r: 0.12, s: 0.5, st: 26, e: [1.15, -1.25, 0] }],
   magnet: [
     { h: 1, c: [0, -0.02, 0.5], t: [0, 0.85, 0.5], n: [1, 0, 0], r: 0.07, s: 0.27, e: [0.8, -0.9, 0.1] },
     { h: -1, c: [0, -0.05, 1.12], t: [0, 0, 1], n: [-0.6, 0.8, 0], y: 50, r: 0.1, s: 0.34, tf: 0.3, e: [0.0, -1.2, -0.3] },

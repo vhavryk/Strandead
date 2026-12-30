@@ -420,6 +420,6 @@ vec3 fldC(vec2 p,vec2 fw){
  if(dot(p,p)<3600.)col=mix(col,gs,1.-smoothstep(45.,60.,length(p)));
  // the parks: grass only
  if(abs(p.x)<940.&&abs(p.y)<540.){float q=1e3;${PARKS.map((k) => `q=min(q,length(p-vec2(${k[1].toFixed(1)},${k[2].toFixed(1)})));`).join("")}col=mix(col,gs,1.-smoothstep(46.,58.,q));}
- // the shadows of clouds pass over the land
- float sh=smoothstep(.49,.84,texture2D(uNz,p*.00091+vec2(.41-.002*uT,.061)).r);
- return col*mix(vec3(1.),vec3(.49,.65,.84),sh);}`;
+ // the shadows of clouds pass over the land (the user, 31.12.2026: half as big, half as strong and fewer than in polya-flight)
+ float sh=smoothstep(.56,.9,texture2D(uNz,p*.00182+vec2(.41-.004*uT,.061)).r);
+ return col*mix(vec3(1.),vec3(.75,.82,.92),sh);}`;

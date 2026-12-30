@@ -363,8 +363,14 @@ float hs(vec2 q){return fract(sin(dot(q,vec2(12.9898,78.233)))*43758.5453);}
 // distance to the middle of the river
 ${RIVGL}float rvD(vec2 p){return abs(p.x-rvX(p.y))/rvL(p.y);}
 vec3 fldC(vec2 p,vec2 fw){
+ // (on foot these soft waves are read at the corners of the ground, 2 m apart, not in each pixel: vNz, GMAT in 00. The user's
+ // dump, 31.12.2026: 52 frames a second on foot with the whole work in each pixel)
+#ifdef FLYG
  vec2 gX=dFdx(p),gY=dFdy(p);
  vec3 sd=texture2D(uNz,p/263.).rgb;float pt=.85+.206*sd.b+.142*sd.r;
+#else
+ float pt=vNz.x;
+#endif
  vec3 X=ln(p.x,.25),Z=ln(p.y,.75);vec2 c=vec2(X.z,Z.z),a=p-vec2(X.x,Z.x),b=vec2(X.y,Z.y)-p;
  vec4 A=floor(bk(c,0.)*255.+.5);float g=A.z,gr=step(7.5,g);g-=gr*8.;float no=step(3.5,g);g-=no*4.;float we=step(1.5,g);float al=g-we*2.;
  // grass
@@ -382,16 +388,26 @@ vec3 fldC(vec2 p,vec2 fw){
  float m=in1(lo.x,fw.x)*in1(hi.x,fw.x)*in1(lo.y,fw.y)*in1(hi.y,fw.y)*(1.-gr);
  float pk=0.;
  if(A.w>9.&&(m>0.||A.w<200.)){vec4 M=floor(bk(c,4.)*255.+.5);float md=M.z*2.-length(p-c*S-(M.xy-127.)*6.);m*=1.-in1(md,max(fw.x,fw.y));if(A.w<200.)pk=smoothstep(8.,16.,md);}
+#ifndef FLYG
+ // on foot the picture of the field is read here, for the grass too: inside the branch its slopes were wrong at the field's edge (a dashed
+ // line); given slopes cost more. (One field a block only: FLD.TWO = 0)
+ float kd=floor(bk(c,2.).a*15.94);
+ vec3 tx=texture2D(uAt,(vec2(mod(kd,4.),floor(kd*.25))+.004+.992*clamp(vec2(mix(lo.x,lo.y,al),mix(lo.y,lo.x,al))/vec2(mix(sz.x,sz.y,al),mix(sz.y,sz.x,al)),0.,1.))*.25).rgb;
+#endif
  if(m>0.){
  // v: across the strips, w: along them
  float v=mix(lo.x,lo.y,al),w=mix(p.y,p.x,al),wd=mix(sz.x,sz.y,al),f=mix(fw.x,fw.y,al),c1=A.x/255.*wd,c2=A.y/255.*wd;
  vec4 k=bk(c,v<c1?1.:v<c2?2.:3.); // (the jump lies under the grass strip)
+#ifdef FLYG
  // the picture of the whole field, turned along the strip (the slopes of p are given: at the edge of a picture its place jumps)
  float e0=v<c1?0.:v<c2?c1:c2,wd1=(v<c1?c1:v<c2?c2:wd)-e0,lw=mix(sz.y,sz.x,al),w0=mix(lo.y,lo.x,al),kd=floor(k.a*15.94);
  vec2 tl=vec2(mod(kd,4.),floor(kd*.25)),st=.248/vec2(wd1,lw);
  vec2 uv=(tl+.004+.992*clamp(vec2((v-e0)/wd1,w0/lw),0.,1.))*.25;
  vec2 dx=mix(gX.xy,gX.yx,al)*st,dy=mix(gY.xy,gY.yx,al)*st;
  vec3 fc=k.rgb*texture2DGradEXT(uAt,uv,dx,dy).rgb*vec3(.881,.922,.929)*pt;
+#else
+ vec3 fc=k.rgb*tx*vec3(.881,.922,.929)*pt;
+#endif
 #ifndef FLYG
  // from close, where the picture is only a blur (2.5 pixels a metre): furrows, grooves with a light rim, a grain
  if(f<.6){float u=fract(v/FURW*2.+.004*sin(w*1.9))*FURW*.5,fu=f+.05,q=1.-smoothstep(.05,.1,f);
@@ -421,5 +437,9 @@ vec3 fldC(vec2 p,vec2 fw){
  // the parks: grass only
  if(abs(p.x)<940.&&abs(p.y)<540.){float q=1e3;${PARKS.map((k) => `q=min(q,length(p-vec2(${k[1].toFixed(1)},${k[2].toFixed(1)})));`).join("")}col=mix(col,gs,1.-smoothstep(46.,58.,q));}
  // the shadows of clouds pass over the land (the user, 31.12.2026: half as big, a quarter as strong and fewer than in polya-flight)
+#ifdef FLYG
  float sh=smoothstep(.56,.9,texture2D(uNz,p*.00182+vec2(.41-.004*uT,.061)).r);
+#else
+ float sh=vNz.y;
+#endif
  return col*mix(vec3(1.),vec3(.875,.91,.96),sh);}`;

@@ -641,6 +641,7 @@ var EN = 0;
 var MEDCR = 0,
   COLCR = 0;
 const AQL = []; // the frame times since the last check
+let AQR = 0; // checks in a row with a slow plain mean
 var AQG = 0,
   AQB = 99, // best smoothed frame time seen (ms)
   AQNEED = 8, // calm checks in a row needed to step up
@@ -655,6 +656,9 @@ function aqFrame(n) {
   // the mean of the last 30 frames without the 6 longest: single late frames of the browser (a finger on the screen inside the
   // claude.ai page, 20-35 ms each) are not the graphics chip's fault. They lowered the resolution, and each step makes the canvas
   // anew, a jerk of its own: 6 times in 75 s on the tablet (its dump, 30.12.2026). Frames slow all the time still lower it
+  // ... but a second and a half with many of them is the graphics chip after all (on foot, 31.12.2026: 52 frames a second at 95 %). Not below 80 %: late frames of
+  // the browser may stay however low it goes
+  AQR = AQL.reduce((a, b) => a + b, 0) / AQL.length > 19.5 ? AQR + 1 : 0;
   AQL.sort((a, b) => a - b);
   AQE = AQL.slice(0, Math.ceil(AQL.length * 0.8)).reduce((a, b) => a + b, 0) / Math.ceil(AQL.length * 0.8);
   AQL.length = 0;
@@ -668,8 +672,9 @@ function aqFrame(n) {
   // the screen's own best frame time (the smoothed minimum): a short hitch (a new shader, a loading burst) used to
   // lower the resolution for good, because on a ~60-65 Hz screen frames can never get under 14.5 ms to raise it back
   AQB = Math.min(AQB, AQE);
-  if (AQE > 18.8 && AQS > 0.6) { // below ~53 fps: a little lower resolution (5% steps) to get back to 60
+  if ((AQE > 18.8 && AQS > 0.6) || (AQR >= 3 && AQS > 0.8)) { // below ~53 fps: a little lower resolution (5% steps) to get back to 60
     k = Math.max(0.6, AQS - 0.05);
+    AQR = 0;
     AQG = 0;
     // dropped again soon after going up: wait twice as long before the next try (no see-saw)
     if (performance.now() - AQUT < 12000) AQNEED = Math.min(64, AQNEED * 2);

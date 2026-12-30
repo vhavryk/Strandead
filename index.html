@@ -327,10 +327,13 @@ GMAT.onBeforeCompile = (sh) => {
   sh.uniforms.uNz = FLDT.nz;
   sh.uniforms.uT = WTU;
   sh.vertexShader = sh.vertexShader
-    .replace("#include <common>", "#include <common>\nvarying vec2 vGP;varying float vGD;")
-    .replace("#include <project_vertex>", "#include <project_vertex>\nvGP=(modelMatrix*vec4(transformed,1.)).xz;vGD=length(mvPosition.xyz);");
+    .replace("#include <common>", "#include <common>\nvarying vec2 vGP,vNz;varying float vGD;uniform sampler2D uNz;uniform float uT;")
+    .replace(
+      "#include <project_vertex>",
+      "#include <project_vertex>\nvGP=(modelMatrix*vec4(transformed,1.)).xz;vGD=length(mvPosition.xyz);vec3 nz=texture2D(uNz,vGP/263.).rgb;vNz=vec2(.85+.206*nz.b+.142*nz.r,smoothstep(.56,.9,texture2D(uNz,vGP*.00182+vec2(.41-.004*uT,.061)).r));",
+    );
   sh.fragmentShader = sh.fragmentShader
-    .replace("#include <common>", "#include <common>\nvarying vec2 vGP;varying float vGD;\n#define FURW 18.\n" + FLDGL)
+    .replace("#include <common>", "#include <common>\nvarying vec2 vGP,vNz;varying float vGD;\n#define FURW 18.\n" + FLDGL)
     .replace(
       "#include <color_fragment>",
       "vec2 gF=max(fwidth(vGP),.004);vec3 gC=.8*fldC(vGP,gF);if(abs(vGP.x-288.)<200.)gC=mix(gC,diffuseColor.rgb*vColor,in1(" +
@@ -1059,6 +1062,7 @@ var EN = 0;
 var MEDCR = 0,
   COLCR = 0;
 const AQL = []; // the frame times since the last check
+let AQR = 0; // checks in a row with a slow plain mean
 var AQG = 0,
   AQB = 99, // best smoothed frame time seen (ms)
   AQNEED = 8, // calm checks in a row needed to step up
@@ -1073,6 +1077,9 @@ function aqFrame(n) {
   // the mean of the last 30 frames without the 6 longest: single late frames of the browser (a finger on the screen inside the
   // claude.ai page, 20-35 ms each) are not the graphics chip's fault. They lowered the resolution, and each step makes the canvas
   // anew, a jerk of its own: 6 times in 75 s on the tablet (its dump, 30.12.2026). Frames slow all the time still lower it
+  // ... but a second and a half with many of them is the graphics chip after all (on foot, 31.12.2026: 52 frames a second at 95 %). Not below 80 %: late frames of
+  // the browser may stay however low it goes
+  AQR = AQL.reduce((a, b) => a + b, 0) / AQL.length > 19.5 ? AQR + 1 : 0;
   AQL.sort((a, b) => a - b);
   AQE = AQL.slice(0, Math.ceil(AQL.length * 0.8)).reduce((a, b) => a + b, 0) / Math.ceil(AQL.length * 0.8);
   AQL.length = 0;
@@ -1086,8 +1093,9 @@ function aqFrame(n) {
   // the screen's own best frame time (the smoothed minimum): a short hitch (a new shader, a loading burst) used to
   // lower the resolution for good, because on a ~60-65 Hz screen frames can never get under 14.5 ms to raise it back
   AQB = Math.min(AQB, AQE);
-  if (AQE > 18.8 && AQS > 0.6) { // below ~53 fps: a little lower resolution (5% steps) to get back to 60
+  if ((AQE > 18.8 && AQS > 0.6) || (AQR >= 3 && AQS > 0.8)) { // below ~53 fps: a little lower resolution (5% steps) to get back to 60
     k = Math.max(0.6, AQS - 0.05);
+    AQR = 0;
     AQG = 0;
     // dropped again soon after going up: wait twice as long before the next try (no see-saw)
     if (performance.now() - AQUT < 12000) AQNEED = Math.min(64, AQNEED * 2);
@@ -14272,8 +14280,14 @@ float hs(vec2 q){return fract(sin(dot(q,vec2(12.9898,78.233)))*43758.5453);}
 // distance to the middle of the river
 ${RIVGL}float rvD(vec2 p){return abs(p.x-rvX(p.y))/rvL(p.y);}
 vec3 fldC(vec2 p,vec2 fw){
+ // (on foot these soft waves are read at the corners of the ground, 2 m apart, not in each pixel: vNz, GMAT in 00. The user's
+ // dump, 31.12.2026: 52 frames a second on foot with the whole work in each pixel)
+#ifdef FLYG
  vec2 gX=dFdx(p),gY=dFdy(p);
  vec3 sd=texture2D(uNz,p/263.).rgb;float pt=.85+.206*sd.b+.142*sd.r;
+#else
+ float pt=vNz.x;
+#endif
  vec3 X=ln(p.x,.25),Z=ln(p.y,.75);vec2 c=vec2(X.z,Z.z),a=p-vec2(X.x,Z.x),b=vec2(X.y,Z.y)-p;
  vec4 A=floor(bk(c,0.)*255.+.5);float g=A.z,gr=step(7.5,g);g-=gr*8.;float no=step(3.5,g);g-=no*4.;float we=step(1.5,g);float al=g-we*2.;
  // grass
@@ -14291,16 +14305,26 @@ vec3 fldC(vec2 p,vec2 fw){
  float m=in1(lo.x,fw.x)*in1(hi.x,fw.x)*in1(lo.y,fw.y)*in1(hi.y,fw.y)*(1.-gr);
  float pk=0.;
  if(A.w>9.&&(m>0.||A.w<200.)){vec4 M=floor(bk(c,4.)*255.+.5);float md=M.z*2.-length(p-c*S-(M.xy-127.)*6.);m*=1.-in1(md,max(fw.x,fw.y));if(A.w<200.)pk=smoothstep(8.,16.,md);}
+#ifndef FLYG
+ // on foot the picture of the field is read here, for the grass too: inside the branch its slopes were wrong at the field's edge (a dashed
+ // line); given slopes cost more. (One field a block only: FLD.TWO = 0)
+ float kd=floor(bk(c,2.).a*15.94);
+ vec3 tx=texture2D(uAt,(vec2(mod(kd,4.),floor(kd*.25))+.004+.992*clamp(vec2(mix(lo.x,lo.y,al),mix(lo.y,lo.x,al))/vec2(mix(sz.x,sz.y,al),mix(sz.y,sz.x,al)),0.,1.))*.25).rgb;
+#endif
  if(m>0.){
  // v: across the strips, w: along them
  float v=mix(lo.x,lo.y,al),w=mix(p.y,p.x,al),wd=mix(sz.x,sz.y,al),f=mix(fw.x,fw.y,al),c1=A.x/255.*wd,c2=A.y/255.*wd;
  vec4 k=bk(c,v<c1?1.:v<c2?2.:3.); // (the jump lies under the grass strip)
+#ifdef FLYG
  // the picture of the whole field, turned along the strip (the slopes of p are given: at the edge of a picture its place jumps)
  float e0=v<c1?0.:v<c2?c1:c2,wd1=(v<c1?c1:v<c2?c2:wd)-e0,lw=mix(sz.y,sz.x,al),w0=mix(lo.y,lo.x,al),kd=floor(k.a*15.94);
  vec2 tl=vec2(mod(kd,4.),floor(kd*.25)),st=.248/vec2(wd1,lw);
  vec2 uv=(tl+.004+.992*clamp(vec2((v-e0)/wd1,w0/lw),0.,1.))*.25;
  vec2 dx=mix(gX.xy,gX.yx,al)*st,dy=mix(gY.xy,gY.yx,al)*st;
  vec3 fc=k.rgb*texture2DGradEXT(uAt,uv,dx,dy).rgb*vec3(.881,.922,.929)*pt;
+#else
+ vec3 fc=k.rgb*tx*vec3(.881,.922,.929)*pt;
+#endif
 #ifndef FLYG
  // from close, where the picture is only a blur (2.5 pixels a metre): furrows, grooves with a light rim, a grain
  if(f<.6){float u=fract(v/FURW*2.+.004*sin(w*1.9))*FURW*.5,fu=f+.05,q=1.-smoothstep(.05,.1,f);
@@ -14330,7 +14354,11 @@ vec3 fldC(vec2 p,vec2 fw){
  // the parks: grass only
  if(abs(p.x)<940.&&abs(p.y)<540.){float q=1e3;${PARKS.map((k) => `q=min(q,length(p-vec2(${k[1].toFixed(1)},${k[2].toFixed(1)})));`).join("")}col=mix(col,gs,1.-smoothstep(46.,58.,q));}
  // the shadows of clouds pass over the land (the user, 31.12.2026: half as big, a quarter as strong and fewer than in polya-flight)
+#ifdef FLYG
  float sh=smoothstep(.56,.9,texture2D(uNz,p*.00182+vec2(.41-.004*uT,.061)).r);
+#else
+ float sh=vNz.y;
+#endif
  return col*mix(vec3(1.),vec3(.875,.91,.96),sh);}`;
 
 // ---- 6 extra parks connected to the road network ----
@@ -21571,7 +21599,7 @@ function whereTxt() {
   try {
     h = location.host || location.protocol;
   } catch (e) {}
-  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build 2076fe";
+  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build 43787f";
 }
 function steerTxt() {
   const st = Math.min(1, Math.hypot(jx, jz));

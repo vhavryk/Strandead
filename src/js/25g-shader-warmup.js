@@ -4,7 +4,7 @@
 // model, a set of stand-ins for the materials the game makes itself (plain, vertex-coloured, two-sided, see-through,
 // textured) and a few far mockups are put in the scene for one ren.compile(), which builds all those programs at
 // once; then they are taken out again. Programs are shared by every material with the same settings.
-const SHW = { done: 0, ms: 0, n: 0 };
+const SHW = { done: 0, ms: 0, n: 0, pp: [] };
 function shWarm() {
   if (SHW.done) return;
   SHW.done = 1;
@@ -99,6 +99,22 @@ function shWarm() {
       const sm = new THREE.SpriteMaterial({ map: tx, transparent: true, depthWrite: false, fog });
       g.add(new THREE.Sprite(sm));
       tmp.push(sm);
+    }
+    // the people in their batches (25u) and the round shadows (25c): the same materials drawn many times at once are programs of
+    // their own, 3 of them built in the first seconds of each game (the user's dump, 30.12.2026)
+    gshInit();
+    {
+      const k = Object.keys(kmodels).find((k) => /^blocky/.test(k) && kmodels[k]),
+        c = k && (THREE.SkeletonUtils ? THREE.SkeletonUtils.clone(kmodels[k]) : kmodels[k].clone(true));
+      if (c) {
+        if (typeof pfaceAdd == "function") pfaceAdd(c);
+        c.traverse((o) => {
+          if (o.isMesh && !o.isSkinnedMesh && !Array.isArray(o.material)) {
+            g.add(new THREE.InstancedMesh(o.geometry, o.material, 1));
+            SHW.pp.push(o.material); // (kept: a program goes with the last material that uses it)
+          }
+        });
+      }
     }
     bitInit(); // the sparks (09), the pieces of stones (25zc)
     chkInit();

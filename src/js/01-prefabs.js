@@ -733,6 +733,9 @@ function wsFrame() {
     if (WS.pg !== undefined && pg > WS.pg) {
       WS.npg = (WS.npg || 0) + pg - WS.pg;
       WS.npgL = (FLYING ? "flying" : DRIVE ? "driving" : "walking") + ", " + pg + " in all";
+      // which ones, for the dump: the kind, i = drawn many at once, t = seconds since the start
+      const N = (WS.npgN = WS.npgN || []);
+      for (const p of ren.info.programs.slice(WS.pg)) if (N.length < 8) N.push(p.name.replace(/Mesh|Material/g, "") + (/#define USE_INSTANCING/.test(ren.getContext().getShaderSource(p.vertexShader)) ? " i" : "") + " " + (n / 1000).toFixed(0) + " s");
     }
     WS.pg = pg;
   }
@@ -995,7 +998,7 @@ function wsShow() {
     "  last place unloaded: " + (WS.pu || "-"),
     "  black-flash suspects: fades " + (WS.fades || 0) +
       ", frames over 50 ms " + (WS.long || 0) + (WS.longL ? " (last " + WS.longL + ")" : "") +
-      ", new shaders " + (WS.npg || 0) + (WS.npgL ? " (last " + WS.npgL + ")" : "") +
+      ", new shaders " + (WS.npg || 0) + (WS.npgL ? " (last " + WS.npgL + (WS.npgN ? ": " + WS.npgN.join(", ") : "") + ")" : "") +
       ", canvas re-created " + (WS.rsz || 0) +
       "; shader warm-up: " + (SHW.done ? SHW.n + " programs in " + SHW.ms.toFixed(0) + " ms" : "not yet"),
     "  tests: skip hidden objects " + (UMWOFF ? "OFF" : "on") + ", free unloaded places " + (PFOFF ? "OFF" : "on"),

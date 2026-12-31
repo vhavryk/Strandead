@@ -839,9 +839,11 @@ function sawTake() {
   cd = 0.5;
   const lack = Object.keys(SAWN).filter((k) => (inv[k] || 0) < SAWN[k]);
   if (lack.length) {
+    takeTask("saw");
     talkLines("Engineer Tess", [
       "The chainsaw is yours once I get the parts for my own work back: " + prTxt(SAWN) + ".",
       "You have " + prHave(SAWN) + ".",
+      "It is on your task list now.",
     ]);
     return;
   }
@@ -1019,11 +1021,13 @@ function cloakNear() {
 function cloakTake() {
   cd = 0.5;
   if (cloakWait()) {
+    if (Q.s != 11) takeTask("cloak"); // (at stage 11 it is the task of the story)
     talkLines("Engineer Tess", [
       "The cloak? It hides you from their eyes. Tuning it eats a lot: " + prTxt(CLKN) + ".",
       "You have " +
         prHave(CLKN) +
         ".",
+      "It is on your task list now.",
     ]);
     return;
   }

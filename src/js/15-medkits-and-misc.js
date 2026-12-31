@@ -245,11 +245,10 @@ function rktNear() {
 function rktTake() {
   cd = 0.5;
   if (!prHas(PRC.launcher)) {
-    window.UNL.t_rocket = 1;
-    ui();
+    takeTask("rocket");
     talkLines("Armorer Aid", [
       "The rocket launcher costs " + prTxt(PRC.launcher) + ". You have " + prHave(PRC.launcher) + ".",
-      "Bring them and take it from the table.",
+      "Bring them and take it from the table. It is on your task list now.",
     ]);
     return;
   }

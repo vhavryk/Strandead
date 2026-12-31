@@ -495,6 +495,8 @@ function openTasks() {
         if (r) L.push("Bring " + armNeed(r.c) + " to Aid at the armory for the " + r.n.toLowerCase());
       }
     if (U.t_rocket && !U.rktTaken && !gear.launcher) L.push("The rocket launcher next to Aid: " + prHave(PRC.launcher));
+    if (U.t_cloak && !U.clkT && Q.s != 11) L.push("The invisibility cloak at Tess's: " + prHave(PRC.cloak));
+    if (U.t_saw && !gear.saw) L.push("The chainsaw at Tess's: " + prHave(PRC.saw));
     if (tankTask()) L.push("Craft a spray canister: " + tankNeed());
   } catch (e) {}
   return L.filter((t, i) => L.indexOf(t) == i);

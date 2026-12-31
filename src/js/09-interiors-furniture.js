@@ -123,11 +123,10 @@ function dispTake(d) {
     r = rec.find((q) => q.id == id);
   if (!r || gear[id]) return;
   if (!armHave(r.c)) {
-    window.UNL["t_" + id] = 1;
-    ui();
+    takeTask(id);
     talkLines("Armorer", [
       "The " + r.n.toLowerCase() + " costs " + armNeed(r.c) + ".",
-      "Come back when you have it and just take it.",
+      "Come back when you have it and just take it. It is on your task list now.",
     ]);
     return;
   }

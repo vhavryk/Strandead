@@ -617,6 +617,11 @@ const prTxt = (c) => {
   const l = Object.keys(c).map((k) => c[k] + " " + (k == "sample" ? "tissue samples" : c[k] == 1 && k != "wood" && k != "stone" ? k : PRN[k]));
   return l.length > 1 ? l.slice(0, -1).join(", ") + " and " + l[l.length - 1] : l[0];
 };
+// too little for a thing one takes from somebody (k: cloak, saw, rocket): it becomes a task, UNL["t_" + k] (the user, 31.12.2026)
+function takeTask(k) {
+  window.UNL["t_" + k] = 1;
+  ui();
+}
 const recC = (id) => rec.find((r) => r.id == id).c;
 const rec = [
   { id: "pistol", n: "Pistol", c: { wood: 10, stone: 20, crystal: 5 }, hid: 1 },
@@ -743,7 +748,14 @@ function wsFrame() {
       WS.npgL = (FLYING ? "flying" : DRIVE ? "driving" : "walking") + ", " + pg + " in all";
       // which ones, for the dump: the kind, i = drawn many at once, t = seconds since the start
       const N = (WS.npgN = WS.npgN || []);
-      for (const p of ren.info.programs.slice(WS.pg)) if (N.length < 8) N.push(p.name.replace(/Mesh|Material/g, "") + (/#define USE_INSTANCING/.test(ren.getContext().getShaderSource(p.vertexShader)) ? " i" : "") + " " + (n / 1000).toFixed(0) + " s");
+      // (and what sets it apart: b bones, m a picture, c colours in the corners, f flat, 2 both sides, h haze, r lifted as a whole)
+      for (const p of ren.info.programs.slice(WS.pg)) {
+        if (N.length >= 8) break;
+        const gl = ren.getContext(),
+          s = gl.getShaderSource(p.vertexShader) + gl.getShaderSource(p.fragmentShader),
+          w = [["i", "USE_INSTANCING"], ["b", "USE_SKINNING"], ["m", "USE_MAP"], ["c", "USE_COLOR"], ["f", "FLAT_SHADED"], ["2", "DOUBLE_SIDED"], ["h", "USE_FOG"], ["r", "HRIG"]].filter((q) => new RegExp("#define " + q[1] + "\\b").test(s)).map((q) => q[0]).join("");
+        N.push(p.name.replace(/Mesh|Material/g, "") + (w ? " " + w : "") + " " + (n / 1000).toFixed(0) + " s");
+      }
     }
     WS.pg = pg;
   }

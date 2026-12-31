@@ -769,6 +769,8 @@ function taskTargets() {
   for (const id of ["pistol", "shotgun", "rifle"])
     if (U["t_" + id] && !gear[id]) L.push({ id: "arm_" + id, n: "Armory: " + id, x: 496, z: 48 });
   if (U.t_rocket && !U.rktTaken && !gear.launcher) L.push({ id: "rocket", n: "Rocket launcher", x: 496, z: 48 });
+  if (U.t_cloak && !U.clkT && Q.s != 11) L.push({ id: "cloak", n: "Invisibility cloak", x: -83, z: -40 });
+  if (U.t_saw && !gear.saw) L.push({ id: "saw", n: "Chainsaw", x: -83, z: -40 });
   if (Q.s == 6 && FLY.cells) for (const t of sprayOrd()) if (!FLY.cells.has(t.id)) L.push({ id: "spray_" + t.id, n: "Spray " + t.id, x: t.x, z: t.z });
   return L;
 }

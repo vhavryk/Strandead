@@ -1215,6 +1215,7 @@ function wsShow() {
       ren.domElement.width +
       "x" +
       ren.domElement.height,
+    "Tree shadows " + (TREESH ? "on" : "off") + ", " + TSH.n + " trees, last made in " + TSH.ms.toFixed(1) + " ms; real trees drawn " + TB.n + "\n" +
     "Resolution max " +
       Math.round(innerWidth * Math.min(devicePixelRatio, 3)) +
       "x" +
@@ -3108,6 +3109,7 @@ function drawAll(dt, l) {
   }
   safe(pbUpd, dt); // the people's pieces into their batches (25u)
   safe(tbUpd); // the trees (25ub)
+  safe(tshUpd); // their shadows (25uc)
   safe(ybUpd); // fences, planters, garden paths (25ua)
   safe(bitDraw); // the sparks and chips (09)
   safe(roomWarm); // (25g)

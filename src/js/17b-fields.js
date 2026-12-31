@@ -384,7 +384,7 @@ function parkRoad(i, j) {
 }
 // the colour of the land at p (before the light); fw: metres a pixel along x and z. Six to eight texture reads
 const FLDGL = `
-uniform sampler2D uB,uN,uAt,uNz;uniform float uT;
+uniform sampler2D uB,uN,uAt,uNz,uSM;uniform float uT;uniform vec4 uSC4,uSE4;
 const float S=${FLD.S}.,N=${FLD.N}.;
 // the lines on both sides of coordinate v: (low, high, number of the low one)
 vec3 ln(float v,float row){float i=floor(v/S+.5);vec3 o=(floor(texture2D(uN,vec2((mod(i,N)+.5)/N,row)).rgb*255.+.5)/127.-1.)*${FLD.J}.+(i+vec3(-1.,0.,1.))*S;
@@ -477,4 +477,6 @@ vec3 fldC(vec2 p,vec2 fw){
 #else
  float sh=vNz;
 #endif
+ // the long shadows of the trees (25uc)
+ if(uSC4.w>0.){float ts=uSC4.w*(1.-smoothstep(uSE4.z,uSE4.w,length(p-uSE4.xy)));ts*=texture2D(uSM,(p-uSC4.xy)*uSC4.z+.5).r;col*=mix(vec3(1.),vec3(.6,.65,.71),ts);}
  return col*mix(vec3(1.),vec3(.875,.91,.96),sh)*mix(vec3(.92),vec3(.83,.85,.9),smoothstep(0.,.1,col.g-col.r));}`;

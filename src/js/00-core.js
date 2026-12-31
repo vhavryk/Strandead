@@ -160,6 +160,9 @@ GMAT.onBeforeCompile = (sh) => {
   sh.uniforms.uAt = FLDT.at;
   sh.uniforms.uNz = FLDT.nz;
   sh.uniforms.uT = WTU;
+  sh.uniforms.uSM = TSH.uM;
+  sh.uniforms.uSC4 = TSH.uC;
+  sh.uniforms.uSE4 = TSH.uE;
   hillU(sh);
   sh.vertexShader = sh.vertexShader
     .replace("#include <common>", "#include <common>\nvarying vec2 vGP;varying float vGD,vNz;uniform sampler2D uNz;uniform float uT;")

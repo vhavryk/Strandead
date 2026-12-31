@@ -39,12 +39,13 @@ function pkMake() {
   PKF.R = [];
   PKF.x = pl.position.x;
   PKF.z = pl.position.z;
+  PKF.l = []; // the trees put in: [x, z, kind, size]
   const T = [],
     O = [],
     cut = nodes.filter((n) => n.type == "wood" && n.t > 0),
     tree = (x, z, nm, s) => {
       const e = IMT.e.get(nm + "0");
-      if (e && !cut.some((n) => Math.hypot(n.x - x, n.z - z) < 0.5)) T.push([x, z, e.kx * treeW(nm) * s, e.first, 0xffffff]);
+      if (e && !cut.some((n) => Math.hypot(n.x - x, n.z - z) < 0.5)) T.push([x, z, e.kx * treeW(nm) * s, e.first, 0xffffff]), PKF.l.push([x, z, nm, s]);
     },
     big = (k, px, pz) => {
       for (const [n, x, z, ry] of parkBig(k)) {

@@ -327,6 +327,7 @@ try {
     QLOW = !!o.low;
     DBIG = !!o.big;
     AUTOF = o.af !== false; // (25r; on unless it was switched off)
+    TREESH = o.ts !== false; // (25uc)
   }
 } catch (e) {}
 document.body.classList.toggle("dbig", DBIG);
@@ -362,7 +363,7 @@ const MSTAGE = [
 ];
 function setSave() {
   try {
-    localStorage.setItem(SETK, JSON.stringify({ sens: SENS, low: QLOW, big: DBIG, af: AUTOF }));
+    localStorage.setItem(SETK, JSON.stringify({ sens: SENS, low: QLOW, big: DBIG, af: AUTOF, ts: TREESH }));
   } catch (e) {}
 }
 function setDBig(v, sync) {
@@ -514,6 +515,8 @@ function wireMenu() {
     $("d-lg").classList.toggle("on", DBIG);
     $("af-on").classList.toggle("on", AUTOF);
     $("af-off").classList.toggle("on", !AUTOF);
+    $("ts-on").classList.toggle("on", TREESH);
+    $("ts-off").classList.toggle("on", !TREESH);
     sl.value = SENS;
     $("sensv").textContent = SENS.toFixed(1) + "x";
     dl.disabled = !peekSave();
@@ -540,6 +543,8 @@ function wireMenu() {
   $("d-lg").onclick = () => setDBig(true, sync);
   $("af-on").onclick = () => setAutoF(true, sync);
   $("af-off").onclick = () => setAutoF(false, sync);
+  $("ts-on").onclick = () => setTreeSh(true, sync);
+  $("ts-off").onclick = () => setTreeSh(false, sync);
   qh.onclick = () => {
     QLOW = false;
     setSave();

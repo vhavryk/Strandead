@@ -12,7 +12,7 @@ function fgMat() {
   FGM.mat = new THREE.ShaderMaterial({
     extensions: { derivatives: true, shaderTextureLOD: true },
     uniforms: {
-      uB: FLD.uB, uN: FLD.uN, uAt: FLDT.at, uNz: FLDT.nz, uT: WTU, uEnv: GENV, uHz: GHZ,
+      uB: FLD.uB, uN: FLD.uN, uAt: FLDT.at, uNz: FLDT.nz, uT: WTU, uSM: TSH.uM, uSC4: TSH.uC, uSE4: TSH.uE, uEnv: GENV, uHz: GHZ,
       uO: u(V()), uF: u(V()), // camera place, forward
       uHT: HUN.uHT, uHC: HUN.uHC, uS: u(V()), uSC: u(new THREE.Color()), // the hills; where the sun is and its colour
       uL: u(new THREE.Color()), uFC: u(new THREE.Color()), uFD: u(new THREE.Vector2(1, 2)),
@@ -55,12 +55,13 @@ function fgUpd() {
   U.uFC.value.copy(scene.fog.color);
   U.uFD.value.set(scene.fog.near, scene.fog.far);
 }
-// the net: lines 40 m apart to 480 m from its middle, 80 m to 1120 m, 160 m to 3040 m; its middle jumps by 160 m, so a corner always
+// the net: lines 40 m apart to 1000 m from its middle, 80 m to 2040 m, 160 m to 3000 m (31.12.2026; it was coarser: at each jump the land
+// moved up to 10 m under the trees 1000 to 1450 m away and 3 % of them sprang out of it); its middle jumps by 160 m, so a corner always
 // stands at the same places of the world and the hills do not swim
 const FGN = { L: null, ix: null, k: "" };
 function fgMake() {
   const L = [0];
-  for (let v = 0; v < 3040; ) L.push((v += v < 480 ? 40 : v < 1120 ? 80 : 160));
+  for (let v = 0; v < 3000; ) L.push((v += v < 1000 ? 40 : v < 2040 ? 80 : 160));
   FGN.L = [...L.slice(1).reverse().map((v) => -v), ...L];
   const n = FGN.L.length,
     P = new Float32Array(n * n * 3),

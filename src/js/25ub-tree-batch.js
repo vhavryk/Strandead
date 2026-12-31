@@ -1,7 +1,7 @@
 // ---- the real trees in batches (31.12.2026, with the woods of polya-flight): all trees of one kind are one InstancedMesh, one draw call;
 // before, each tree in view was one. The trees stay in the scene as they were (they lean, fall, sink), but their meshes are on layer 31,
 // which the camera does not draw; right before drawing the places of those in view are copied into the batches ----
-const TB = { M: new Map(), n: 0 };
+const TB = { M: new Map(), n: 0, d: new THREE.Vector3(), p: new THREE.Vector3(), q: new THREE.Quaternion(), s: new THREE.Vector3(), o: new THREE.Matrix4(), w: new THREE.Matrix4() };
 // a tree's mesh leaves the ordinary drawing (kskin, 02)
 function tbAdd(n) {
   n.tb = [];
@@ -11,63 +11,80 @@ function tbAdd(n) {
     n.tb.push(o);
   });
 }
+// one more tree into its batch: el = its place, 16 numbers
+function tbPut(geo, mat, el) {
+  const k = geo.id * 65536 + mat.id;
+  let b = TB.M.get(k);
+  if (!b || b.n >= b.cap) {
+    const cap = b ? b.cap * 2 : 64,
+      m = new THREE.InstancedMesh(geo, mat, cap);
+    m.frustumCulled = false;
+    m.matrixAutoUpdate = false;
+    m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    if (b) {
+      m.instanceMatrix.array.set(b.m.instanceMatrix.array.subarray(0, b.n * 16));
+      scene.remove(b.m);
+      b.m.dispose();
+    }
+    scene.add(m);
+    b = { m, cap, n: b ? b.n : 0 };
+    TB.M.set(k, b);
+  }
+  b.m.instanceMatrix.array.set(el, b.n * 16);
+  b.n++;
+}
 function tbUpd() {
   const M = TB.M;
   for (const b of M.values()) b.n = 0;
   TB.n = 0;
-  if (!FLYING && cam.position.y > -100) {
-    // the view from above: a tree is left out when it is wholly beside it, behind it or past the camera's reach. Looking up or down
+  if (cam.position.y > -100) {
+    // the view from above: a tree is left out when it is wholly beside it, behind it or past the reach. Looking up or down
     // the corners of the picture reach further to the side
-    const a = cam.rotation.y,
-      fx = -Math.sin(a),
-      fz = -Math.cos(a),
-      p = Math.abs(cam.rotation.x) + 0.35, // (+ the slope of a hill, hillCam)
+    const d = TB.d.set(0, 0, -1).applyQuaternion(cam.quaternion),
+      l = Math.hypot(d.x, d.z) || 1,
+      fx = d.x / l,
+      fz = d.z / l,
+      p = Math.abs(Math.asin(Math.max(-1, Math.min(1, d.y)))) + 0.35, // (+ the slope of a hill, hillCam)
       th = Math.tan((cam.fov * Math.PI) / 360),
       dn = Math.cos(p) - th * Math.sin(p),
       h = dn > 0.15 ? Math.atan((th * cam.aspect) / dn) : 0,
       ch = Math.cos(h),
       sh = Math.sin(h),
-      lim = farOk() ? cam.far : cam.far * 1.5, // (no pictures: to the corners of the view)
+      // on the ground: past it stands its picture (25x); no pictures: to the corners of the view. In flight: as near as the pictures
+      // give way (IMT.near, 25i), 8 m overlap
+      lim = FLYING ? IMT.near + 8 : farOk() ? cam.far : cam.far * 1.5,
       cx = cam.position.x,
-      cz = cam.position.z;
-    for (const n of nodes) {
-      if (!n.tb || !n.m.visible) continue;
-      const dx = n.x - cx,
-        dz = n.z - cz,
-        R = 3.2 * (n.bs || 1) + 1,
-        f = dx * fx + dz * fz;
-      if (dx * dx + dz * dz > (lim + R) * (lim + R)) continue; // (past it its picture stands there, 25x)
-      if (h && (f < -R || Math.abs(dx * fz - dz * fx) * ch - f * sh > R)) continue;
-      let q = n.m,
-        vis = true;
-      while (q.parent) {
-        q = q.parent;
-        if (!q.visible) vis = false;
-      }
-      if (!vis || q !== scene) continue;
-      TB.n++;
-      for (const o of n.tb) {
-        const k = o.geometry.id * 65536 + o.material.id;
-        let b = M.get(k);
-        if (!b || b.n >= b.cap) {
-          const cap = b ? b.cap * 2 : 64,
-            m = new THREE.InstancedMesh(o.geometry, o.material, cap);
-          m.frustumCulled = false;
-          m.matrixAutoUpdate = false;
-          m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-          if (b) {
-            m.instanceMatrix.array.set(b.m.instanceMatrix.array.subarray(0, b.n * 16));
-            scene.remove(b.m);
-            b.m.dispose();
-          }
-          scene.add(m);
-          b = { m, cap, n: b ? b.n : 0 };
-          M.set(k, b);
+      cz = cam.position.z,
+      out = (x, z, R) => {
+        const dx = x - cx,
+          dz = z - cz,
+          f = dx * fx + dz * fz,
+          D = lim + (FLYING ? 0 : R);
+        return dx * dx + dz * dz > D * D || (h && (f < -R || Math.abs(dx * fz - dz * fx) * ch - f * sh > R));
+      };
+    if (FLYING) {
+      // the trees near the plane are real ones (the user, 31.12.2026: "the trees jump": a picture has only 8 sides, and flying past at
+      // 25 m one saw them change). There are no nodes in flight: straight from the list of the fields and the parks
+      if (IMT.n)
+        treesRound(cx, cz, lim, (x, z, nm, s, q) => {
+          if (out(x, z, 3.2 * s + 4)) return;
+          TB.n++;
+          TB.o.compose(TB.p.set(x, 0, z), TB.q.setFromAxisAngle(YB.up, (q * Math.PI) / 2), TB.s.setScalar(s));
+          for (const [geo, mat, t] of ybParts(nm, treeW(nm))) tbPut(geo, mat, TB.w.multiplyMatrices(TB.o, t).elements);
+        });
+    } else
+      for (const n of nodes) {
+        if (!n.tb || !n.m.visible || out(n.x, n.z, 3.2 * (n.bs || 1) + 1)) continue;
+        let q = n.m,
+          vis = true;
+        while (q.parent) {
+          q = q.parent;
+          if (!q.visible) vis = false;
         }
-        b.m.instanceMatrix.array.set(o.matrixWorld.elements, b.n * 16);
-        b.n++;
+        if (!vis || q !== scene) continue;
+        TB.n++;
+        for (const o of n.tb) tbPut(o.geometry, o.material, o.matrixWorld.elements);
       }
-    }
   }
   for (const b of M.values()) {
     b.m.count = b.n;

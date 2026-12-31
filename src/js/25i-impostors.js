@@ -9,7 +9,7 @@
 // dissolve over the last 400 m before this distance, so none pops up; hz: from how many metres on they get as pale as the land
 // there. Between two views the pictures are blended, so a thing does not jump as the plane passes it
 const IMP = { N: 16, T: 64, W: 2048, H: 3072, el: 0.04, hz: 600, rt: null, e: new Map(), n: 0, mat: null, ms: 0 };
-const IMT = { N: 8, T: 128, W: 2048, H: 1024, el: 0.35, hz: 300, far: 1500, rt: null, e: new Map(), n: 0, mat: null, ms: 0 };
+const IMT = { N: 8, T: 128, W: 2048, H: 1024, el: 0.35, hz: 300, far: 1500, near: 120 /* nearer than this the plane sees real trees, 25ub */, rt: null, e: new Map(), n: 0, mat: null, ms: 0 };
 // the same trees seen from the ground (on foot and in the car, 25x): the same sheet layout, the photo camera 2 degrees up
 // (the plane's 20 degrees showed the tops: the user saw them at another angle than the real trees); KB: brightness (
 // measured against the real trees by day: from the side the leaves match the real ones as they are)

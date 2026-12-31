@@ -3546,6 +3546,7 @@ function drawAll(dt, l) {
     UMWS = false;
   }
   safe(pbUpd, dt); // the people's pieces into their batches (25u)
+  safe(ybUpd); // fences, planters, garden paths (25ua)
   safe(bitDraw); // the sparks and chips (09)
   safe(roomWarm); // (25g)
   safe(chunkWarm); // (25g)
@@ -10706,19 +10707,16 @@ function bld(g, name, lx, lz, face, fp, col) {
   }
   return { wd: (s.x * k) / 2, dp: (s.z * k) / 2, nm: name };
 }
-// yard pieces (fences, paths, planters) are hidden in the car and the plane, so there they are only noted and
-// made later by ypFlush (from hideDecor / hideSmall when the small decor shows again): a village drove past costs less.
-// Their collision (ob) is added by the callers as before
+// yard pieces (fences, paths, planters) are only noted here: all of a kind in a place are drawn as one (25ua-yard-batch.js), hidden in
+// the car and the plane. Their collision (ob) is added by the callers
 const YPQ = [];
 function yp(g, name, x, z, yaw, sc) {
-  if (!kmodels[name]) return null;
-  if (FLYING || SMH) {
-    ypLater(g, () => ypMake(g, name, x, z, yaw, sc));
-    return null;
-  }
-  return ypMake(g, name, x, z, yaw, sc);
+  if (!kmodels[name]) return;
+  (g.userData.yb = g.userData.yb || []).push([name, x, z, yaw, sc]);
+  YB.q.add(g);
 }
-// notes a piece to make later in group g (also used by the parks' small items)
+// notes a piece to make later in group g: the small things of the parks, hidden in the car and the plane; made by ypFlush (from
+// hideDecor / hideSmall) when the small decor shows again
 function ypLater(g, f) {
   if (!g.userData.ypQ) {
     g.userData.ypQ = [];
@@ -10744,18 +10742,6 @@ function ypPump() {
     const [g, f] = YPF.shift();
     if (inScene(g)) f();
   }
-}
-function ypMake(g, name, x, z, yaw, sc) {
-  const o = kmodels[name].clone(true),
-    w = new THREE.Group();
-  w.add(o);
-  w.scale.setScalar(sc);
-  w.position.set(x, 0, z);
-  w.rotation.y = yaw;
-  w.userData.small = 1;
-  w.visible = !FLYING && !SMH;
-  g.add(w);
-  return w;
 }
 // front yard: fence with a gate, side fences, path from the door to the gate, flower beds
 function yard(g, id, lx, lz, face, inf, lat, rnd) {
@@ -20161,18 +20147,26 @@ function kenney() {
       }
     const S = 29,
       st = 2.4;
+    // the fence and the hedge of the start park: one mesh each (25ua)
+    const FN = [],
+      HD = [];
     for (let t = -S; t <= S; t += st) {
       if (Math.abs(t) < 4) continue;
-      kput("fence-straight", t, -S, 0, st, 1.1);
-      kput("fence-straight", t, S, 0, st, 1.1);
-      kput("fence-straight", -S, t, Math.PI / 2, st, 1.1);
-      kput("fence-straight", S, t, Math.PI / 2, st, 1.1);
+      for (const [x, z, ry] of [[t, -S, 0], [t, S, 0], [-S, t, Math.PI / 2], [S, t, Math.PI / 2]]) {
+        FN.push([x, z, ry]);
+        obstacles.push({ x, z, r: 1.1, c: "k:fence-straight" });
+      }
     }
     for (let i = 0; i < 26; i++) {
       const a = (i / 26) * 6.283;
       if (Math.abs(Math.sin(a * 2)) < 0.3) continue;
-      kput("hedge", Math.cos(a) * 9, Math.sin(a) * 9, Math.atan2(-Math.cos(a), -Math.sin(a)), 2.4, 1);
+      const x = Math.cos(a) * 9,
+        z = Math.sin(a) * 9;
+      HD.push([x, z, Math.atan2(-Math.cos(a), -Math.sin(a))]);
+      obstacles.push({ x, z, r: 1, c: "k:hedge" });
     }
+    ybPark("fence-straight", st, FN);
+    ybPark("hedge", 2.4, HD);
     const pl2 = ["flowers", "flowers-tall", "plant", "mushrooms"];
     for (let i = 0; i < 26; i++) {
       const a = R() * 6.283,
@@ -21926,7 +21920,7 @@ function whereTxt() {
   try {
     h = location.host || location.protocol;
   } catch (e) {}
-  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build 412630";
+  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build f1f1c3";
 }
 function steerTxt() {
   const st = Math.min(1, Math.hypot(jx, jz));
@@ -24519,6 +24513,96 @@ function pbUpd(dt) {
     b.m.visible = b.n > 0;
     if (b.n) b.m.instanceMatrix.needsUpdate = true;
   }
+}
+
+// ---- fences, planters and garden paths in batches (the user, 31.12.2026): all pieces of one kind of a place are one InstancedMesh, one
+// draw call. Before, each was a model of its own: 92 of 259 draw calls in a village. The pieces never move, so their matrices are
+// written once, when the place is built. The start park's fence and hedge the same way (ybPark) ----
+const YB = {
+  q: new Set(), // places with new pieces
+  A: [], // [group, its meshes, x, z, how far its pieces go]
+  T: new Map(), // the parts of a model: [geometry, material, place in the model]
+  m: new THREE.Matrix4(),
+  p: new THREE.Vector3(),
+  r: new THREE.Quaternion(),
+  s: new THREE.Vector3(),
+  up: new THREE.Vector3(0, 1, 0),
+};
+// w: the width the model gets (kc); none: its own size
+function ybParts(name, w) {
+  const key = name + "|" + (w || "");
+  let P = YB.T.get(key);
+  if (!P) {
+    const o = w ? kc(name, w) : kmodels[name].clone(true);
+    P = [];
+    o.updateMatrixWorld(true);
+    o.traverse((q) => q.isMesh && P.push([q.geometry, q.material, q.matrixWorld.clone()]));
+    YB.T.set(key, P);
+  }
+  return P;
+}
+// L: [model, x, z, turn, scale, width]; the meshes go into g
+function ybMake(g, L) {
+  const K = new Map(),
+    I = [];
+  let R = 0;
+  for (const e of L) {
+    R = Math.max(R, Math.hypot(e[1], e[2]) + 3);
+    for (const part of ybParts(e[0], e[5])) {
+      if (!K.has(part)) K.set(part, []);
+      K.get(part).push(e);
+    }
+  }
+  for (const [[geo, mat, t], E] of K) {
+    const im = new THREE.InstancedMesh(geo, mat, E.length);
+    E.forEach(([, x, z, ry, sc], i) => {
+      YB.m.compose(YB.p.set(x, 0, z), YB.r.setFromAxisAngle(YB.up, ry), YB.s.setScalar(sc)).multiply(t);
+      im.setMatrixAt(i, YB.m);
+    });
+    im.frustumCulled = false; // (ybUpd leaves out what is far or behind)
+    im.visible = false;
+    g.add(im);
+    im.updateWorldMatrix(true, false);
+    I.push(im);
+  }
+  YB.A.push([g, I, g === scene ? 0 : g.position.x, g === scene ? 0 : g.position.z, R]);
+}
+// the same model many times in the world, for good. L: [x, z, turn]
+function ybPark(name, w, L) {
+  if (kmodels[name]) ybMake(scene, L.map(([x, z, ry]) => [name, x, z, ry, 1, w]));
+}
+// each frame before drawing: new places; hidden in the car and the plane, past the camera's reach and behind the back
+function ybUpd() {
+  const off = FLYING || SMH;
+  if (YB.q.size)
+    for (const g of YB.q) {
+      if (off && g.parent) continue;
+      YB.q.delete(g);
+      if (!g.parent) continue; // (flown past)
+      const k = YB.A.findIndex((a) => a[0] === g); // (more pieces came later: made anew)
+      if (k >= 0) ybDrop(k);
+      ybMake(g, g.userData.yb);
+    }
+  const e = cam.matrixWorld.elements;
+  for (let k = YB.A.length - 1; k >= 0; k--) {
+    const [g, I, x, z, R] = YB.A[k];
+    if (g !== scene && !g.parent) {
+      ybDrop(k); // the place was unloaded
+      continue;
+    }
+    const dx = x - e[12],
+      dz = z - e[14],
+      v = !off && Math.hypot(dx, dz) < R + 125 && -dx * e[8] - dz * e[10] > -R - 5;
+    for (const im of I) im.visible = v;
+  }
+}
+function ybDrop(k) {
+  const [g, I] = YB.A[k];
+  for (const im of I) {
+    g.remove(im);
+    im.dispose(); // (its matrices only: the model is shared)
+  }
+  YB.A.splice(k, 1);
 }
 
 // ---- the faces of the aliens react (the user, 23.12.2026): angry when close (brows down to the middle, an open mouth

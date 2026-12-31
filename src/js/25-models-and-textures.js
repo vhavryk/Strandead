@@ -1114,18 +1114,26 @@ function kenney() {
       }
     const S = 29,
       st = 2.4;
+    // the fence and the hedge of the start park: one mesh each (25ua)
+    const FN = [],
+      HD = [];
     for (let t = -S; t <= S; t += st) {
       if (Math.abs(t) < 4) continue;
-      kput("fence-straight", t, -S, 0, st, 1.1);
-      kput("fence-straight", t, S, 0, st, 1.1);
-      kput("fence-straight", -S, t, Math.PI / 2, st, 1.1);
-      kput("fence-straight", S, t, Math.PI / 2, st, 1.1);
+      for (const [x, z, ry] of [[t, -S, 0], [t, S, 0], [-S, t, Math.PI / 2], [S, t, Math.PI / 2]]) {
+        FN.push([x, z, ry]);
+        obstacles.push({ x, z, r: 1.1, c: "k:fence-straight" });
+      }
     }
     for (let i = 0; i < 26; i++) {
       const a = (i / 26) * 6.283;
       if (Math.abs(Math.sin(a * 2)) < 0.3) continue;
-      kput("hedge", Math.cos(a) * 9, Math.sin(a) * 9, Math.atan2(-Math.cos(a), -Math.sin(a)), 2.4, 1);
+      const x = Math.cos(a) * 9,
+        z = Math.sin(a) * 9;
+      HD.push([x, z, Math.atan2(-Math.cos(a), -Math.sin(a))]);
+      obstacles.push({ x, z, r: 1, c: "k:hedge" });
     }
+    ybPark("fence-straight", st, FN);
+    ybPark("hedge", 2.4, HD);
     const pl2 = ["flowers", "flowers-tall", "plant", "mushrooms"];
     for (let i = 0; i < 26; i++) {
       const a = R() * 6.283,

@@ -116,19 +116,16 @@ function bld(g, name, lx, lz, face, fp, col) {
   }
   return { wd: (s.x * k) / 2, dp: (s.z * k) / 2, nm: name };
 }
-// yard pieces (fences, paths, planters) are hidden in the car and the plane, so there they are only noted and
-// made later by ypFlush (from hideDecor / hideSmall when the small decor shows again): a village drove past costs less.
-// Their collision (ob) is added by the callers as before
+// yard pieces (fences, paths, planters) are only noted here: all of a kind in a place are drawn as one (25ua-yard-batch.js), hidden in
+// the car and the plane. Their collision (ob) is added by the callers
 const YPQ = [];
 function yp(g, name, x, z, yaw, sc) {
-  if (!kmodels[name]) return null;
-  if (FLYING || SMH) {
-    ypLater(g, () => ypMake(g, name, x, z, yaw, sc));
-    return null;
-  }
-  return ypMake(g, name, x, z, yaw, sc);
+  if (!kmodels[name]) return;
+  (g.userData.yb = g.userData.yb || []).push([name, x, z, yaw, sc]);
+  YB.q.add(g);
 }
-// notes a piece to make later in group g (also used by the parks' small items)
+// notes a piece to make later in group g: the small things of the parks, hidden in the car and the plane; made by ypFlush (from
+// hideDecor / hideSmall) when the small decor shows again
 function ypLater(g, f) {
   if (!g.userData.ypQ) {
     g.userData.ypQ = [];
@@ -154,18 +151,6 @@ function ypPump() {
     const [g, f] = YPF.shift();
     if (inScene(g)) f();
   }
-}
-function ypMake(g, name, x, z, yaw, sc) {
-  const o = kmodels[name].clone(true),
-    w = new THREE.Group();
-  w.add(o);
-  w.scale.setScalar(sc);
-  w.position.set(x, 0, z);
-  w.rotation.y = yaw;
-  w.userData.small = 1;
-  w.visible = !FLYING && !SMH;
-  g.add(w);
-  return w;
 }
 // front yard: fence with a gate, side fences, path from the door to the gate, flower beds
 function yard(g, id, lx, lz, face, inf, lat, rnd) {

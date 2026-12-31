@@ -116,6 +116,8 @@ if (!kl) {
                 }
               } else if (k.startsWith("ap-")) m.color.multiplyScalar(1.5);
               else if (k.startsWith("lp-")) m.color.multiplyScalar(1.6);
+              // the white of the plane is the golden cream of polya-flight (the user, 31.12.2026): in the sun it comes out as there, 1.12 / 0.97 / 0.74
+              if (k == "ap-plane" && m.name == "White") m.color.setRGB(0.7, 0.66, 0.54);
               if (
                 !k.startsWith("tile-") &&
                 !k.startsWith("rd-") &&

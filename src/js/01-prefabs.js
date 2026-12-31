@@ -656,7 +656,7 @@ function aqFrame(n) {
   // the mean of the last 30 frames without the 6 longest: single late frames of the browser (a finger on the screen inside the
   // claude.ai page, 20-35 ms each) are not the graphics chip's fault. They lowered the resolution, and each step makes the canvas
   // anew, a jerk of its own: 6 times in 75 s on the tablet (its dump, 30.12.2026). Frames slow all the time still lower it
-  // ... but a second and a half with many of them is the graphics chip after all (on foot, 31.12.2026: 52 frames a second at 95 %). Not below 80 %: late frames of
+  // ... but a second and a half with many of them is the graphics chip after all (on foot, 31.12.2026: 52 frames a second at 95 %). Not below 65 %: late frames of
   // the browser may stay however low it goes
   AQR = AQL.reduce((a, b) => a + b, 0) / AQL.length > 19.5 ? AQR + 1 : 0;
   AQL.sort((a, b) => a - b);
@@ -667,13 +667,16 @@ function aqFrame(n) {
     return;
   }
   let k = AQS;
+  // the lowest steps, as shares of the full resolution: 60 % when all frames are slow, 65 % (Low: 80 % of its own) when only many are
+  const lo = QLOW ? 0.6 : 0.6 / GRES1,
+    lo2 = QLOW ? 0.8 : 0.65 / GRES1;
   // phones run at 60 Hz with vsync: a frame just over 16.7 ms already halves the rate to 30 fps, so the resolution is
   // lowered as soon as frames take over ~18.5 ms (below a steady 60 fps); it goes back up only after ~8 calm checks in a row at a full 60 fps
   // the screen's own best frame time (the smoothed minimum): a short hitch (a new shader, a loading burst) used to
   // lower the resolution for good, because on a ~60-65 Hz screen frames can never get under 14.5 ms to raise it back
   AQB = Math.min(AQB, AQE);
-  if ((AQE > 18.8 && AQS > 0.6) || (AQR >= 3 && AQS > 0.8)) { // below ~53 fps: a little lower resolution (5% steps) to get back to 60
-    k = Math.max(0.6, AQS - 0.05);
+  if ((AQE > 18.8 && AQS > lo + 0.001) || (AQR >= 3 && AQS > lo2 + 0.001)) { // below ~53 fps: a little lower resolution (5% steps) to get back to 60
+    k = Math.max(AQE > 18.8 ? lo : lo2, AQS - 0.05);
     AQR = 0;
     AQG = 0;
     // dropped again soon after going up: wait twice as long before the next try (no see-saw)
@@ -1218,7 +1221,7 @@ function wsShow() {
       (ren.getContextAttributes && ren.getContextAttributes().antialias ? "on" : "off") +
       "  [" +
       (QLOW ? "Low quality ON" : "High quality") +
-      (FLYING ? ", flight: fixed 65%" : "") +
+      (FLYING ? ", flight: fixed 65%" : QLOW ? "" : ", on the ground " + GRES1 * 100 + "% at most") +
       ", canvas re-created " +
       (WS.rsz || 0) +
       "x" +

@@ -28,6 +28,9 @@ scene.background = new THREE.Color(0x9fd8ff);
 scene.fog = new THREE.Fog(0x9fd8ff, 30, 100);
 const cam = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.35, 105);
 scene.add(cam);
+// the resolution on the ground in High quality, at most: 75 % of the screen's. The user's two dumps of one session in the same village,
+// 31.12.2026: at 95 % a frame over 50 ms every second, in Low quality (54 %) one in ten seconds, so it was the graphics chip
+const GRES1 = 0.75;
 var AQS = 1,
   AQE = 0,
   AQN = 0,

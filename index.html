@@ -198,6 +198,9 @@ scene.background = new THREE.Color(0x9fd8ff);
 scene.fog = new THREE.Fog(0x9fd8ff, 30, 100);
 const cam = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.35, 105);
 scene.add(cam);
+// the resolution on the ground in High quality, at most: 75 % of the screen's. The user's two dumps of one session in the same village,
+// 31.12.2026: at 95 % a frame over 50 ms every second, in Low quality (54 %) one in ten seconds, so it was the graphics chip
+const GRES1 = 0.75;
 var AQS = 1,
   AQE = 0,
   AQN = 0,
@@ -1077,7 +1080,7 @@ function aqFrame(n) {
   // the mean of the last 30 frames without the 6 longest: single late frames of the browser (a finger on the screen inside the
   // claude.ai page, 20-35 ms each) are not the graphics chip's fault. They lowered the resolution, and each step makes the canvas
   // anew, a jerk of its own: 6 times in 75 s on the tablet (its dump, 30.12.2026). Frames slow all the time still lower it
-  // ... but a second and a half with many of them is the graphics chip after all (on foot, 31.12.2026: 52 frames a second at 95 %). Not below 80 %: late frames of
+  // ... but a second and a half with many of them is the graphics chip after all (on foot, 31.12.2026: 52 frames a second at 95 %). Not below 65 %: late frames of
   // the browser may stay however low it goes
   AQR = AQL.reduce((a, b) => a + b, 0) / AQL.length > 19.5 ? AQR + 1 : 0;
   AQL.sort((a, b) => a - b);
@@ -1088,13 +1091,16 @@ function aqFrame(n) {
     return;
   }
   let k = AQS;
+  // the lowest steps, as shares of the full resolution: 60 % when all frames are slow, 65 % (Low: 80 % of its own) when only many are
+  const lo = QLOW ? 0.6 : 0.6 / GRES1,
+    lo2 = QLOW ? 0.8 : 0.65 / GRES1;
   // phones run at 60 Hz with vsync: a frame just over 16.7 ms already halves the rate to 30 fps, so the resolution is
   // lowered as soon as frames take over ~18.5 ms (below a steady 60 fps); it goes back up only after ~8 calm checks in a row at a full 60 fps
   // the screen's own best frame time (the smoothed minimum): a short hitch (a new shader, a loading burst) used to
   // lower the resolution for good, because on a ~60-65 Hz screen frames can never get under 14.5 ms to raise it back
   AQB = Math.min(AQB, AQE);
-  if ((AQE > 18.8 && AQS > 0.6) || (AQR >= 3 && AQS > 0.8)) { // below ~53 fps: a little lower resolution (5% steps) to get back to 60
-    k = Math.max(0.6, AQS - 0.05);
+  if ((AQE > 18.8 && AQS > lo + 0.001) || (AQR >= 3 && AQS > lo2 + 0.001)) { // below ~53 fps: a little lower resolution (5% steps) to get back to 60
+    k = Math.max(AQE > 18.8 ? lo : lo2, AQS - 0.05);
     AQR = 0;
     AQG = 0;
     // dropped again soon after going up: wait twice as long before the next try (no see-saw)
@@ -1639,7 +1645,7 @@ function wsShow() {
       (ren.getContextAttributes && ren.getContextAttributes().antialias ? "on" : "off") +
       "  [" +
       (QLOW ? "Low quality ON" : "High quality") +
-      (FLYING ? ", flight: fixed 65%" : "") +
+      (FLYING ? ", flight: fixed 65%" : QLOW ? "" : ", on the ground " + GRES1 * 100 + "% at most") +
       ", canvas re-created " +
       (WS.rsz || 0) +
       "x" +
@@ -21591,7 +21597,7 @@ function whereTxt() {
   try {
     h = location.host || location.protocol;
   } catch (e) {}
-  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build 66417b";
+  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build d4eecb";
 }
 function steerTxt() {
   const st = Math.min(1, Math.hypot(jx, jz));
@@ -26825,9 +26831,10 @@ function pxRatio(fly) {
   const dm = Math.min(devicePixelRatio, 3);
   // Low quality: 1 device pixel per CSS pixel on the ground (adaptive), 75% of that in the plane
   if (QLOW) return fly ? 0.75 * Math.min(dm, 1) : AQS;
+  // on the ground GRES1 (00) at most, never under 1 pixel per CSS pixel by it;
   // flight: a fixed 65% of the full resolution (75% was too much: 50 FPS);
   // no adaptive steps in the air
-  return (fly ? Math.min(dm, Math.max(1, dm * (JT.on && JT.hi ? 0.8 : 0.65))) : AQS * dm) * (JT.on && JT.low ? 0.5 : 1);
+  return (fly ? Math.min(dm, Math.max(1, dm * (JT.on && JT.hi ? 0.8 : 0.65))) : Math.max(Math.min(dm, 1), GRES1 * dm) * AQS) * (JT.on && JT.low ? 0.5 : 1);
 }
 // the canvas is re-created (and cleared: a black frame on some phones) only when the ratio really changes
 function applyQ() {

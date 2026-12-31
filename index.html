@@ -14077,10 +14077,11 @@ function fldTex() {
             ed = min(x, y, n - 1 - x, n - 1 - y);
           let a = 1;
           if (group === 0) a = (floor(t) % 2 ? 0.936 : 1.043) + (t % 1) * 0.025;
-          if (group === 1) a = 0.93 + (t % 1) * 0.122 + 0.038 * sin(t * 0.49);
-          if (group === 2) a = 0.91 + 0.135 * (t % 1) + 0.063 * sin(t * 0.53) + 0.035 * cos(t * 1.5);
-          if (group === 3) a = 0.957 + 0.07 * (t % 1) + 0.031 * sin(t * 0.41);
-          a += (r() - 0.5) * 0.098 + 0.024 * sin(y * 0.049 + cos(x * 0.03));
+          // (only the rows: no slow waves of light and dark over them, they looked like dark spots; user, 31.12.2026)
+          if (group === 1) a = 0.93 + (t % 1) * 0.122;
+          if (group === 2) a = 0.91 + 0.135 * (t % 1) + 0.035 * cos(t * 1.5);
+          if (group === 3) a = 0.957 + 0.07 * (t % 1);
+          a += (r() - 0.5) * 0.098;
           if (ed < 5 + r() * 3) a = ed < 5 ? 0.85 : 0.92;
           else if (ed < 12) a = 0.96;
           const q = ed < 4 ? 0x687c33 : base;
@@ -14364,9 +14365,13 @@ vec3 fldC(vec2 p,vec2 fw){
  vec3 X=ln(p.x,.25),Z=ln(p.y,.75);vec2 c=vec2(X.z,Z.z),a=p-vec2(X.x,Z.x),b=vec2(X.y,Z.y)-p;
  vec4 A=floor(bk(c,0.)*255.+.5);float g=A.z,gr=step(7.5,g);g-=gr*8.;float no=step(3.5,g);g-=no*4.;float we=step(1.5,g);float al=g-we*2.;
  // grass
+#ifdef FLYG
+ const float nz=0.,gw=.5; // from the plane one even green (near by, the gradient showed as dark spots; user, 31.12.2026)
+#else
  float nz=sin(p.x*.071+p.y*.039)*sin(p.y*.064-p.x*.031);
  // a smooth gradient between a dark cool green and a light warm one, about 25 m from one to the other, in soft waves
  float gw=.5+.5*sin(p.x*.1257+1.5*sin(p.y*.083))*(1.-smoothstep(6.,25.,max(fw.x,fw.y)));
+#endif
  vec3 gs=mix(vec3(.315,.435,.18),vec3(.355,.48,.20),gw)*(1.+.03*nz),col=gs;
  vec2 bt=vec2(we,no)*(1.-gr);
 #ifdef FLYG
@@ -21652,7 +21657,7 @@ function whereTxt() {
   try {
     h = location.host || location.protocol;
   } catch (e) {}
-  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build 835795";
+  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build 346d8d";
 }
 function steerTxt() {
   const st = Math.min(1, Math.hypot(jx, jz));

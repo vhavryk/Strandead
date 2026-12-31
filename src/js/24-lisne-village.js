@@ -147,7 +147,7 @@ function poiIdle(p, px, pz) {
 }
 const NPCV = new THREE.Vector3();
 function storyUpd(dt) {
-  planeObs();
+  safe(planeObs);
   if (PLANE.g && PLANE.g.userData.fb && kmodels["ap-plane"]) {
     PLANE.g.remove(PLANE.g.userData.fb);
     const p = mkPlane();
@@ -170,49 +170,49 @@ function storyUpd(dt) {
   if (Q.s >= 12 && !window.UNL.cloak) window.UNL.cloak = 1;
   const px = pl.position.x,
     pz = pl.position.z;
-  villageEnsure(px, pz);
-  cryoUpd(dt, px, pz);
-  houseUpd(dt);
-  hcelUpd(dt);
-  if (FLYING) flightUpd(dt);
-  droneUpd(dt);
-  lzUpd(dt);
-  pFlyUpd(dt);
-  poiFreeUpd();
-  sgtSweep();
-  zoneUpd(dt);
-  cloakUpd(dt);
-  shipUpd(dt);
-  nestUpd(dt);
-  endgameUpd(dt);
-  rvUpd(dt);
-  magUpd(dt);
-  gateUpd(dt);
-  harvUpd(dt);
-  sawUpd(dt);
-  cloakTableUpd(dt);
-  rhUpd(dt);
+  safe(villageEnsure, px, pz);
+  safe(cryoUpd, dt, px, pz);
+  safe(houseUpd, dt);
+  safe(hcelUpd, dt);
+  if (FLYING) safe(flightUpd, dt);
+  safe(droneUpd, dt);
+  safe(lzUpd, dt);
+  safe(pFlyUpd, dt);
+  safe(poiFreeUpd);
+  safe(sgtSweep);
+  safe(zoneUpd, dt);
+  safe(cloakUpd, dt);
+  safe(shipUpd, dt);
+  safe(nestUpd, dt);
+  safe(endgameUpd, dt);
+  safe(rvUpd, dt);
+  safe(magUpd, dt);
+  safe(gateUpd, dt);
+  safe(harvUpd, dt);
+  safe(sawUpd, dt);
+  safe(cloakTableUpd, dt);
+  safe(rhUpd, dt);
   const _fx0 = performance.now(); // the new effects below are timed for the Debug dump
-  gshUpd();
-  fadeWatch();
-  audUpd();
-  musUpd(dt); // music and birds (25w)
-  resWatch();
-  deathFxUpd(dt);
-  stageWatch();
-  faceUpd(dt); // the aliens' faces (25v)
-  pfaceUpd(dt); // and the people's
-  farUpd(); // the far trees on foot (25x)
-  nodeWobUpd(dt);
-  sporeUpd(dt);
-  envUpd(dt);
-  deathFxReset();
-  questMarkUpd();
+  safe(gshUpd);
+  safe(fadeWatch);
+  safe(audUpd);
+  safe(musUpd, dt); // music and birds (25w)
+  safe(resWatch);
+  safe(deathFxUpd, dt);
+  safe(stageWatch);
+  safe(faceUpd, dt); // the aliens' faces (25v)
+  safe(pfaceUpd, dt); // and the people's
+  safe(farUpd); // the far trees on foot (25x)
+  safe(nodeWobUpd, dt);
+  safe(sporeUpd, dt);
+  safe(envUpd, dt);
+  safe(deathFxReset);
+  safe(questMarkUpd);
   WS.fxA = (WS.fxA || 0) + performance.now() - _fx0;
-  autoTool();
-  aimUpd(dt); // the weapon for the enemy under the crosshair (25r)
-  autoFire(dt);
-  dispUpd();
+  safe(autoTool);
+  safe(aimUpd, dt); // the weapon for the enemy under the crosshair (25r)
+  safe(autoFire, dt);
+  safe(dispUpd);
   let pb1 = 0;
   for (const p of POIS) {
     if (poiIdle(p, px, pz)) continue;
@@ -338,8 +338,8 @@ function storyUpd(dt) {
   }
   nearNpcV = near;
   NEARV = null;
-  carSmokeUpd(dt);
-  carFx();
+  safe(carSmokeUpd, dt);
+  safe(carFx);
   if (!DRIVE) {
     let bd = 1e9;
     for (const v of VEH) {
@@ -371,7 +371,7 @@ function storyUpd(dt) {
           ? "block"
           : "none";
   }
-  runBtn();
+  safe(runBtn);
   {
     let L = FLYING
         ? sprayEmpty()
@@ -569,7 +569,7 @@ function storyUpd(dt) {
       (LASTHIT.I ? " interior" : "") +
       "</span>";
   setTx($("cmp"), "");
-  tdirUpd();
+  safe(tdirUpd);
   if (nestCore) nestCore.scale.setScalar(1 + Math.sin(T * 3) * 0.08);
 }
 

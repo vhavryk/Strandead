@@ -79,6 +79,9 @@ function farPass() {
   ren.autoClear = false;
   if (typeof impUpd == "function") impUpd(); // the house pictures turn to the camera (25i)
   const rk = 1 - 0.45 * (ENV.fogK || 0); // rain brings the far haze closer too (25d)
+  FAR.n0 = n0;
+  FAR.f0 = f0;
+  FAR.fz = 1; // the fog is the far one until farEnd
   fg.near = FAR.F0 * rk;
   fg.far = FAR.F1 * rk;
   if (FARG && FARG.visible) fgUpd(); // the ground's camera ray, light and haze (25j: it takes the far fog set just now)
@@ -88,8 +91,6 @@ function farPass() {
   ren.clearDepth();
   // the near world gets the same light haze (the user, 24.12.2026: "why haze when there are pictures?"): no pale band at
   // 90-100 m any more; the ordinary fog comes back after the near pass (farEnd)
-  FAR.n0 = n0;
-  FAR.f0 = f0;
   return true;
 }
 
@@ -333,6 +334,7 @@ function farUpd() {
   for (const m of [PKF.t, PKF.o]) if (m && !m.parent) scene.add(m);
 }
 function farEnd() {
+  FAR.fz = 0;
   scene.fog.near = FAR.n0;
   scene.fog.far = FAR.f0;
 }

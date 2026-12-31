@@ -25,6 +25,7 @@ let UMWS = false,
 }
 scene.autoUpdate = false; // the main loop updates it itself (01-prefabs.js, before ren.render)
 scene.background = new THREE.Color(0x9fd8ff);
+const SKYBG = scene.background;
 scene.fog = new THREE.Fog(0x9fd8ff, 30, 100);
 const cam = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.35, 105);
 scene.add(cam);

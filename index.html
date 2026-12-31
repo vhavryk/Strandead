@@ -165,9 +165,17 @@ End of the story.<button id="endb" style="margin-top:20px">Keep playing</button>
 <div class="row">Auto fire<div class="seg"><button id="af-on">On</button><button id="af-off">Off</button></div></div>
 <div class="row"><span>Look sensitivity <b id="sensv"></b></span><input type="range" id="sens" min="0.4" max="2" step="0.1"></div>
 <div class="row"><button id="st-del" class="mb">Delete saved game</button></div><div class="mo">Credits: "Weapon racks (Low-poly)" by Saucy (sketchfab.com/saucy), CC BY 4.0, changed</div></div></div></div>
+<script>
+// the libraries come from the net: without them the loading screen says so instead of standing at 0 %
+function netMsg(){if(window.THREE&&THREE.GLTFLoader&&THREE.SkeletonUtils)return;var t=document.getElementById("ld-tip");if(!t)return;
+t.innerHTML='No internet connection. The game could not load<br><button class="mb pri" style="width:auto;margin:14px auto 0;padding:12px 28px;pointer-events:auto" onclick="location.reload()">Try again</button>';t.style.opacity=1;document.getElementById("ld-pc").textContent=""}
+var netT=setTimeout(netMsg,20000);
+</script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>window.THREE||document.write('<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"><\/script>')</script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/utils/SkeletonUtils.js"></script>
+<script>clearTimeout(netT);netMsg()</script>
 <script>const $ = (id) => document.getElementById(id),
   R = Math.random;
 var SIGNS = true,
@@ -195,6 +203,7 @@ let UMWS = false,
 }
 scene.autoUpdate = false; // the main loop updates it itself (01-prefabs.js, before ren.render)
 scene.background = new THREE.Color(0x9fd8ff);
+const SKYBG = scene.background;
 scene.fog = new THREE.Fog(0x9fd8ff, 30, 100);
 const cam = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.35, 105);
 scene.add(cam);
@@ -2817,14 +2826,56 @@ function loop(ts) {
   }
   WS.late = ts ? Math.max(0, performance.now() - ts) : 0; // how long after the screen's tick this frame could start
   wsFrame();
-  stickUpd();
+  safe(stickUpd);
   const dtRaw = clock.getDelta(),
     hk = hitStop(dtRaw), // the world almost stops for a moment when a big one dies (25a)
     dt = Math.min(0.05, dtRaw) * hk,
     dtM = Math.min(0.1, dtRaw) * hk; // walking uses real time: at low fps (outdoors) the hero was slower than indoors
   T += dt;
   MOVC = !!(DRIVE && VAN && Math.abs(VAN.v) > 0.5);
-  fxUpd(dt);
+  // each part of a frame on its own (safe): an error in one leaves the others and the picture going
+  safe(fxUpd, dt);
+  safe(turbUpd);
+  const l = safe(heroMove, dt, dtM) || 0; // how far the stick is pushed
+  safe(heroFree, dt, l);
+  safe(heroLife, dt, l);
+  safe(animUpd, dt);
+  safe(stream);
+  safe(cmpUpd);
+  safe(storyUpd, dt);
+  safe(combatUpd, dt);
+  safe(nodesUpd, dt);
+  for (let i = KZ.length - 1; i >= 0; i--) if ((KZ[i].t -= dt) <= 0) KZ.splice(i, 1);
+  if (!FLYING) for (const f of foes) safe(foeStep, f, dt);
+  safe(crowdUpd);
+  safe(thrUpd);
+  safe(hudUpd, dt);
+  safe(camUpd, dt, dtRaw);
+  if (FLYING) safe(flyHide);
+  safe(wsNums, dt, dtRaw);
+  const _r = performance.now();
+  if (safe(drawAll, dt, l) === undefined) drawReset();
+  WS.r = performance.now() - _r;
+  pageProbe();
+  if (WS.on && WS.box && WS.box.style.display !== "none") wsShow(); // (the report is hidden: built only on copy)
+}
+// runs one part of a frame; an error in it is written down (once for each place) and the frame goes on. (Before, an error in any
+// of them came before the picture was drawn: the screen stood still while the game went on; user, 31.12.2026)
+const SAFEN = {};
+function safe(f, a, b, c) {
+  try {
+    return f(a, b, c);
+  } catch (e) {
+    const k = ((e && e.stack) || e + "").split("\n").slice(0, 2).join(" ").trim().slice(0, 160);
+    if ((SAFEN[k] = (SAFEN[k] || 0) + 1) == 1) {
+      (window.ERRL = window.ERRL || []).push(k);
+      if (window.ERRL.length > 20) window.ERRL.shift();
+      console.error(e);
+    }
+  }
+}
+// the wind turbines turn
+function turbUpd() {
   for (let i = WT.length - 1; i >= 0; i--) {
     const w = WT[i];
     if (!w.parent) {
@@ -2846,6 +2897,9 @@ function loop(ts) {
     }
     u.rot.rotation[u.ax] = (u.ph + T * u.sp) % 6.2832;
   }
+}
+// the stick and the keys move the hero; returns how far the stick is pushed
+function heroMove(dt, dtM) {
   let ix = jx + (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0),
     iz = jz + (keys.KeyS || keys.ArrowDown ? 1 : 0) - (keys.KeyW || keys.ArrowUp ? 1 : 0);
   if (DRIVE || FLYING || WAKE.on) {
@@ -2867,7 +2921,10 @@ function loop(ts) {
   }
   nearObs(); // obstacles within 150 m: the hero and the enemies below test only these
   heroPush();
-
+  return l;
+}
+// out of the walls of a building
+function heroFree(dt, l) {
   // standing inside a building model: out through the door (pad) if it has one, else to the nearest outside edge
   if (!DRIVE && !FLYING && !INSIDE && typeof FPR != "undefined" && !(HOUSE && HOUSE.cur) && !inInt(pl.position.x, pl.position.z)) {
     const px = pl.position.x,
@@ -2933,6 +2990,8 @@ function loop(ts) {
     }
     if (l > 0.3) U.k += dt; // time spent pushing the stick in these 2 s
   }
+}
+function heroLife(dt, l) {
   if (DRIVE || FLYING) INSIDE = false;
   else if (INSIDE === null) INSIDE = inInt(pl.position.x, pl.position.z);
   pl.position.y =
@@ -2957,6 +3016,8 @@ function loop(ts) {
     hp -= dt * (PV ? 0.6 : 1);
     if (hp <= 0) die();
   } else hp = Math.min(MAXHP, hp + dt * 0.5);
+}
+function animUpd(dt) {
   if (!FLYING) foeLod();
   if (!FLYING) {
     // people: animated within 70 m; from 25 m on every 3rd frame with the accumulated time
@@ -3006,395 +3067,390 @@ function loop(ts) {
         } else mx.update(dt);
       }
     }
-  stream();
-  cmpUpd();
-  storyUpd(dt);
-  combatUpd(dt);
-  nodesUpd(dt);
-  for (let i = KZ.length - 1; i >= 0; i--) if ((KZ[i].t -= dt) <= 0) KZ.splice(i, 1);
-  for (const f of FLYING ? [] : foes) {
-    if (f.dead > 0) {
-      // a kill (not a hidden or waiting enemy): that place stays empty for 3 minutes
-      if (!f.kzr && !f.boss && !f.gn && !f.ship && !f.ns) kzAdd(f.m.position.x, f.m.position.z);
-      f.kzr = 1;
-      f.dead -= dt;
-      if (f.dead <= 0) {
-        const [x, z] = far(f);
-        if (FARBAD) {
-          f.dead = 2; // try again in 2 s
-          continue;
-        }
-        f.kzr = 0;
-        f.m.position.set(x, 0, z);
-        retype(f);
-        f.hp = f.maxhp || 3;
-        f.dead = 0;
-        f.kx = f.kz = f.sx = f.sz = 0;
-        f.m.visible = !FLYING;
-        if (f.type == "phantom") phA(f, 1); // (killed while it faded: it came back as a ghost)
-        if (f.bsc) f.m.scale.setScalar(f.bsc);
-        f.fz = 0;
-        f.wd = 0;
-        f.bs = 0;
+}
+// one alien, one frame
+function foeStep(f, dt) {
+  if (f.dead > 0) {
+    // a kill (not a hidden or waiting enemy): that place stays empty for 3 minutes
+    if (!f.kzr && !f.boss && !f.gn && !f.ship && !f.ns) kzAdd(f.m.position.x, f.m.position.z);
+    f.kzr = 1;
+    f.dead -= dt;
+    if (f.dead <= 0) {
+      const [x, z] = far(f);
+      if (FARBAD) {
+        f.dead = 2; // try again in 2 s
+        return;
       }
-      continue;
+      f.kzr = 0;
+      f.m.position.set(x, 0, z);
+      retype(f);
+      f.hp = f.maxhp || 3;
+      f.dead = 0;
+      f.kx = f.kz = f.sx = f.sz = 0;
+      f.m.visible = !FLYING;
+      if (f.type == "phantom") phA(f, 1); // (killed while it faded: it came back as a ghost)
+      if (f.bsc) f.m.scale.setScalar(f.bsc);
+      f.fz = 0;
+      f.wd = 0;
+      f.bs = 0;
     }
-    const p = f.m.position,
-      fx0 = p.x,
-      fz0 = p.z,
-      dx = pl.position.x - p.x,
-      dz = pl.position.z - p.z,
-      d = Math.hypot(dx, dz);
-    foeHurt(f, dt);
-    if (f.boss) bossTick(f, dt);
-    if (!f.gn && !f.ship && !f.boss && !f.ns && SWZ && inCleared(p.x, p.z)) {
-      f.kzr = 1;
-      f.dead = 30;
-      f.m.visible = false;
-      continue;
-    }
-    if (d > 95 && !f.boss) {
-      if (f.gn || f.ship || f.ns) {
-        if (d > 110) continue;
-      } else {
-        const q = far(f);
-        if (FARBAD) {
-          // nowhere to stand outside the kill zones: wait hidden
-          f.kzr = 1;
-          f.dead = 2;
-          f.m.visible = false;
-          continue;
-        }
-        p.x = q[0];
-        p.z = q[1];
-        continue;
-      }
-    }
-    if (
-      !f.m.visible &&
-      !(f.bs > 0) &&
-      !FLYING &&
-      !f._h &&
-      d < 70 &&
-      !(f.ship && !SHIPACT) &&
-      !(f.gn && !f.gn.act) &&
-      heroOut()
-    )
-      f.m.visible = true;
-    if (f.type == "crawler") {
-      f.pc = (f.pc || 0) - dt;
-      if (f.pc <= 0 && !(f.hr > 0) && d > 3 && d < 7.5 && !INF && !DRIVE && !cloakOn()) {
-        f.pc = 3.2 + R();
-        const lp = f.boss ? 34 : 22; // ~5.5 m; an ordinary one flies it in 0.7 s instead of jerking forward
-        f.vx = (dx / d) * lp;
-        f.vz = (dz / d) * lp;
-        if (!f.boss && bossPlay(f, "jump", 1, 1)) f.jp = 0.7;
-      }
-    } else if (f.type == "phantom") {
-      f.bk = (f.bk == null ? 3 + R() * 3 : f.bk) - dt;
-      if (f.bs > 0) {
-        f.bs -= dt;
-        if (f.bs <= 0) {
-          const a = R() * 6.283,
-            rr = 3 + R() * 1.5,
-            nx = pl.position.x + Math.cos(a) * rr,
-            nz = pl.position.z + Math.sin(a) * rr;
-          if (!inWater(nx, nz) && heroOut()) {
-            p.x = nx;
-            p.z = nz;
-          }
-          f.m.visible = !FLYING;
-          phA(f, 1);
-          sparks(p.x, 1, p.z, 0xa0f0ff, 12);
-        }
-        continue;
-      }
-      if (
-        f.bk <= 0 &&
-        d > 6 &&
-        d < 18 &&
-        !INF &&
-        !DRIVE &&
-        !cloakOn() &&
-        heroOut()
-      ) {
-        f.bk = 5 + R() * 3;
-        f.bs = 0.6;
-        sparks(p.x, 1, p.z, 0xa0f0ff, 12);
-        phA(f, 0.35);
-        continue;
-      }
-    } else if (f.type == "burster") {
-      if (f.fz > 0) {
-        f.fz -= dt;
-        const k = 1 - Math.max(0, f.fz) / 1.4;
-        f.m.scale.setScalar(f.bsc * (1 + 0.45 * k));
-        const g = (Math.sin(T * 28) > 0 ? 1 : 0.3) * k;
-        if (f.mt) for (const m of f.mt) m.emissive.setRGB(g, g * 0.62, 0);
-        if (f.fz <= 0) {
-          f.fz = 0;
-          f.wd = 0;
-          f.m.scale.setScalar(f.bsc);
-          if (f.mt) for (const m of f.mt) m.emissive.setHex(0);
-          boom(p.x, p.z, f.boss ? BCOL.m : undefined, f.boss ? 5 : 2);
-          slam(f, f.boss ? 100 : 50); // the visible blast wave
-          for (let i = 0; i < 24; i++) {
-            const a = (i / 24) * 6.283;
-            sparks(p.x + Math.cos(a) * (f.boss ? 15 : 10), 1, p.z + Math.sin(a) * (f.boss ? 15 : 10), f.boss ? (i % 2 ? BCOL.m : BCOL.l) : i % 2 ? 0xff9a1a : 0xffe04a, 2);
-          }
-          // blast wave: 50 m and 10 damage (boss: 100 m and 40 damage)
-          if (d < (f.boss ? 100 : 50) && heroOut()) {
-            DIEBY = "burster";
-            DIET = T;
-            hurt(f.boss ? 40 : 10);
-          }
-          if (f.boss) {
-            f.m.scale.setScalar(f.bsc);
-            f.fz = 0;
-            f.wd = 0;
-            f.hp = Math.max(1, f.hp - 40); // the boss's own explosion costs it 40 HP but never kills it
-          } else {
-            f.dead = 10;
-            swCount(f);
-            warKill(f);
-            f.m.visible = false;
-            continue;
-          }
-        }
-      } else if (d < (f.boss ? 50 : 20) && !INF && !DRIVE && (f.boss || T - BURSTT > 1.6)) {
-        // the fuse starts 20 m from the hero (boss 50 m); bursters take turns like the brutes: after one lights its
-        // fuse the others wait 1.6 s, so the blasts come one after another (the boss keeps its own rhythm)
-        f.fz = 1.4;
-        f.wd = 1.4;
-        if (!f.boss) BURSTT = T;
-      }
-    } else if (f.type == "brute") {
-      f.sl = (f.sl || 0) - dt;
-      if (f.wd > 0) {
-        f.wd -= dt;
-        if (f.wd <= 0) {
-          f.sl = 4.5;
-          slam(f);
-        }
-      } else if (f.sl <= 0 && d < (f.boss ? 50 : 25) && !INF && !DRIVE && (f.boss || T - BRUTET > 1.6)) {
-        f.wd = 0.9; // slam starts from 25 m (boss 50 m)
-        // brutes near the hero take turns: after one starts, the others within 50 m wait 1.6 s (its wind-up and
-        // most of its wave); the boss keeps its own rhythm
-        if (!f.boss) BRUTET = T;
-      }
-      f.m.scale.y = (f.bsc || 2.4) * (f.wd > 0 ? 0.75 + 0.25 * Math.abs(Math.sin(T * 30)) : 1);
-    }
-    let wx = 0,
-      wz = 0,
-      CH = 0;
-    // they notice the hero from 50 m (all kinds), bosses from 100 m
-    // no chase when the hero is in another world (inside a building hall / outside) or when it got stuck on something
-    const sameW = f.boss || heroOut();
-    if (f.stk > 0) f.stk -= dt;
-    if (f.boss && !INF && bhGoal(f, d)) {
-      // a person near it, or the way to the next place with houses (25zf)
-      const gx = f.bx - p.x,
-        gz = f.bz - p.z,
-        gl = Math.hypot(gx, gz) || 1;
-      CH = 1;
-      if (!(f.wd > 0)) {
-        wx = (gx / gl) * f.spd;
-        wz = (gz / gl) * f.spd;
-      }
-    } else if (sameW && !(f.stk > 0) && d < (cloakOn() ? 0 : f.boss ? 100 : f.ch1 ? 65 : 50)) {
-      // (noticed from 50 m, given up at 65 m: at one and the same distance it started and stopped all the time)
-      CH = f.ch1 = 1;
-      if (f.boss && T - (f.rt || -99) > 25) {
-        f.rt = T; // a boss roars when it goes for you (at most every 25 s)
-        sfx("roar");
-      }
-      if (!f.seen && !f.boss) {
-        // message when an alien notices the hero (at most one every 4 s)
-        f.seen = 1;
-        if (T - (window.SEENT || -9) > 4) {
-          window.SEENT = T;
-          sfx("growl");
-          const nm = { crawler: "A crawler", phantom: "A phantom", brute: "A brute", spitter: "A spitter", burster: "A burster" }[f.type] || "An alien";
-          say(nm + " has spotted you and is coming! (" + Math.round(d) + " m)");
-        }
-      }
-      const sp = f.wd > 0 ? 0 : f.hold && !f.boss ? (d < f.hold - 1 ? -1.2 : d < f.hold + 1 ? 0 : f.spd) : f.spd || 3.2;
-      wx = (dx / d) * sp;
-      wz = (dz / d) * sp;
+    return;
+  }
+  const p = f.m.position,
+    fx0 = p.x,
+    fz0 = p.z,
+    dx = pl.position.x - p.x,
+    dz = pl.position.z - p.z,
+    d = Math.hypot(dx, dz);
+  foeHurt(f, dt);
+  if (f.boss) bossTick(f, dt);
+  if (!f.gn && !f.ship && !f.boss && !f.ns && SWZ && inCleared(p.x, p.z)) {
+    f.kzr = 1;
+    f.dead = 30;
+    f.m.visible = false;
+    return;
+  }
+  if (d > 95 && !f.boss) {
+    if (f.gn || f.ship || f.ns) {
+      if (d > 110) return;
     } else {
-      f.ch1 = 0;
-      if (d > 45) f.seen = 0; // lost the hero: it may "spot" him again later
-      f.wt -= dt;
-      if (f.wt <= 0) {
-        f.wt = 2 + R() * 2;
-        const a = R() * 6.3;
-        f.wx = Math.cos(a) * 1.2;
-        f.wz = Math.sin(a) * 1.2;
+      const q = far(f);
+      if (FARBAD) {
+        // nowhere to stand outside the kill zones: wait hidden
+        f.kzr = 1;
+        f.dead = 2;
+        f.m.visible = false;
+        return;
       }
-      wx = f.wx || 0;
-      wz = f.wz || 0;
-      if (f.hT === T) {
-        // a person nearby (24-lisne-village.js): not faster than it chases the hero (a brute ran at 3 m/s)
-        const hs = Math.min(3, f.spd || 3);
-        wx = f.hx * hs;
-        wz = f.hz * hs;
-      }
+      p.x = q[0];
+      p.z = q[1];
+      return;
     }
-    wx *= FOEK;
-    wz *= FOEK;
-    if (Q.s >= 7) {
-      // after the vaccine is sprayed the aliens are 50% faster
-      wx *= 1.5;
-      wz *= 1.5;
+  }
+  if (
+    !f.m.visible &&
+    !(f.bs > 0) &&
+    !FLYING &&
+    !f._h &&
+    d < 70 &&
+    !(f.ship && !SHIPACT) &&
+    !(f.gn && !f.gn.act) &&
+    heroOut()
+  )
+    f.m.visible = true;
+  if (f.type == "crawler") {
+    f.pc = (f.pc || 0) - dt;
+    if (f.pc <= 0 && !(f.hr > 0) && d > 3 && d < 7.5 && !INF && !DRIVE && !cloakOn()) {
+      f.pc = 3.2 + R();
+      const lp = f.boss ? 34 : 22; // ~5.5 m; an ordinary one flies it in 0.7 s instead of jerking forward
+      f.vx = (dx / d) * lp;
+      f.vz = (dz / d) * lp;
+      if (!f.boss && bossPlay(f, "jump", 1, 1)) f.jp = 0.7;
     }
-    if (CH && !f.boss && !f.hold && d < (f.reach || 1.4) - 0.05) wx = wz = 0; // got there: it stands and bites
-    if (f.hr > 0) wx = wz = 0; // stands for a moment after the first hit
-    if (CH && (wx || wz) && !f.boss && typeof FPR != "undefined" && d > 2) {
-      // a building between the alien and the hero: run to the corner of the building that leads round it
-      f.wpT = (f.wpT || 0) - dt;
-      if (f.wpT <= 0) {
-        f.wpT = 0.5;
-        f.wp = fprWay(p.x, p.z, pl.position.x, pl.position.z);
-      }
-      if (f.wp) {
-        const qx = f.wp[0] - p.x,
-          qz = f.wp[1] - p.z,
-          L = Math.hypot(qx, qz);
-        if (L < 1.2) f.wpT = 0;
-        else {
-          const sp = Math.hypot(wx, wz);
-          wx = (qx / L) * sp;
-          wz = (qz / L) * sp;
+  } else if (f.type == "phantom") {
+    f.bk = (f.bk == null ? 3 + R() * 3 : f.bk) - dt;
+    if (f.bs > 0) {
+      f.bs -= dt;
+      if (f.bs <= 0) {
+        const a = R() * 6.283,
+          rr = 3 + R() * 1.5,
+          nx = pl.position.x + Math.cos(a) * rr,
+          nz = pl.position.z + Math.sin(a) * rr;
+        if (!inWater(nx, nz) && heroOut()) {
+          p.x = nx;
+          p.z = nz;
         }
+        f.m.visible = !FLYING;
+        phA(f, 1);
+        sparks(p.x, 1, p.z, 0xa0f0ff, 12);
       }
-    }
-    if (CH && (wx || wz)) {
-      const L = Math.hypot(wx, wz),
-        ux = wx / L,
-        uz = wz / L;
-      const bo = foeAhead(f, p, ux, uz),
-        bl = FAH.l;
-      if (bo) {
-        if (!f.sd) f.sd = bl > 0 ? -1 : 1;
-        f.sdT = 0.8;
-        const k = 1.7,
-          nx = ux - uz * f.sd * k,
-          nz = uz + ux * f.sd * k,
-          nl = Math.hypot(nx, nz) || 1;
-        wx = (nx / nl) * L;
-        wz = (nz / nl) * L;
-      } else if (f.sdT > 0) {
-        f.sdT -= dt;
-        if (f.sdT <= 0) f.sd = 0;
-      }
-    }
-    if (!f.boss) {
-      // it speeds up, slows down and turns over ~0.2 s instead of at once (stops for a wind-up or a hit: quicker)
-      const k = 1 - Math.exp(-dt * (wx || wz ? 5 : 12));
-      f.sx = (f.sx || 0) + (wx - (f.sx || 0)) * k;
-      f.sz = (f.sz || 0) + (wz - (f.sz || 0)) * k;
-      wx = f.sx;
-      wz = f.sz;
-      // the gait follows the way it really makes: held up by the hero or a wall it stands (it ran on the spot)
-      foeAnim(f, Math.min(Math.hypot(wx, wz), Math.hypot(f.mvx || 0, f.mvz || 0) * 1.15), dt);
-    }
-    {
-      const ox = p.x,
-        oz = p.z;
-      if (f.kx || f.kz) {
-        // pushed back by a hit (foePush): what is left of the way, fast at first. It does not walk meanwhile (a boss does)
-        const q = Math.hypot(f.kx, f.kz) < 0.05 ? 1 : 1 - Math.exp(-dt * 12),
-          mx = f.kx * q,
-          mz = f.kz * q;
-        p.x += mx;
-        p.z += mz;
-        f.kx -= mx;
-        f.kz -= mz;
-        if (!f.boss) wx = wz = f.sx = f.sz = 0;
-      }
-      p.x += (wx + f.vx) * dt;
-      p.z += (wz + f.vz) * dt;
-      if (inWater(p.x, p.z) && !f.boss) {
-        p.x = ox;
-        p.z = oz;
-      } else {
-        if (!(f.gh > T)) foeWalls(f, p);
-      }
-    }
-    if (!f.boss && typeof FPR != "undefined") foeInB(f, p);
-    const lv = Math.pow(f.boss ? 0.9 : 0.935, dt * 60); // the leap dies away (the same at any frame rate)
-    f.vx *= lv;
-    f.vz *= lv;
-    p.y = H(p.x, p.z) + (f.ch ? 0 : 0.8 + Math.abs(Math.sin(T * 6 + f.x)) * 0.3);
-    if (CH && d > 3 && !f.boss && !(f.wd > 0) && !f.hold) {
-      // chasing but hardly moving for 1.5 s (blocked by a wall or a house): wander off for 3 s, then try again
-      const mv2 = Math.hypot(p.x - fx0, p.z - fz0);
-      f.stc = mv2 < (f.spd || 3) * dt * 0.25 ? (f.stc || 0) + dt : 0;
-      if (f.stc > 1.5) {
-        f.stc = 0;
-        f.stk = 3;
-        f.wt = 3;
-        const a = Math.atan2(-dx, -dz) + (R() - 0.5) * 2.4;
-        f.wx = Math.sin(a) * 1.6;
-        f.wz = Math.cos(a) * 1.6;
-      }
-    }
-    {
-      // face where it is going; close to the hero (attacking) or standing still: face the hero. Turning is smooth
-      // the movement direction is smoothed over ~0.4 s so steering jitter does not flip the body, and the turn speed is capped
-      const ik = Math.min(1, dt * 2.5),
-        idt = dt > 0 ? 1 / dt : 0;
-      f.mvx = (f.mvx || 0) + ((p.x - fx0) * idt - (f.mvx || 0)) * ik;
-      f.mvz = (f.mvz || 0) + ((p.z - fz0) * idt - (f.mvz || 0)) * ik;
-      // it faces the way it wants to go, not the way a shot pushes it: hit, it used to turn its back on the hero, always
-      // round the same side. One that keeps its distance looks at the hero while it backs off
-      f.fcx = (f.fcx || 0) + (wx - (f.fcx || 0)) * ik;
-      f.fcz = (f.fcz || 0) + (wz - (f.fcz || 0)) * ik;
-      const mv = f.fcx * f.fcx + f.fcz * f.fcz > 0.25 && d > 4 && !(f.hr > 0) && !(CH && f.hold && d < f.hold + 2),
-        ty = mv ? Math.atan2(f.fcx, f.fcz) : Math.atan2(dx, dz);
-      if (f.tw) {
-        // a hit jerks it round to the left or to the right (foePush), then it turns back
-        f.m.rotation.y += f.tw * dt;
-        f.tw *= Math.exp(-dt * 9);
-        if (Math.abs(f.tw) < 0.05) f.tw = 0;
-      }
-      let da = ty - f.m.rotation.y;
-      da = Math.atan2(Math.sin(da), Math.cos(da));
-      const st = Math.min(Math.abs(da) * Math.min(1, dt * 4), (f.boss ? 2 : 3.5) * dt);
-      f.m.rotation.y += Math.sign(da) * st;
-    }
-    // not closer than FOEMIN to the hero: closer, a helmet filled the whole screen (or the camera was inside it)
-    const fmin = FOEMIN * Math.max(1, f.m.scale.x / 1.5 || 1);
-    if (!f.boss && !DRIVE && d < fmin && d > 0.01) {
-      const k = (fmin - d) / d;
-      p.x -= dx * k;
-      p.z -= dz * k;
+      return;
     }
     if (
+      f.bk <= 0 &&
+      d > 6 &&
+      d < 18 &&
       !INF &&
       !DRIVE &&
-      d < (f.reach || 1.4) &&
-      inv_t <= 0 &&
+      !cloakOn() &&
       heroOut()
     ) {
-      DIEBY = f.type;
-      DIET = T;
-      inv_t = 1;
-      if (!f.boss && !(f.hr > 0) && bossPlay(f, "attack-melee-right", 1, 1)) f.jp = 0.45;
-      if (!shBlock()) {
-        hp -= f.dmg || 1;
-        if (!bleed) {
-          bleed = true;
-          BN = 1;
+      f.bk = 5 + R() * 3;
+      f.bs = 0.6;
+      sparks(p.x, 1, p.z, 0xa0f0ff, 12);
+      phA(f, 0.35);
+      return;
+    }
+  } else if (f.type == "burster") {
+    if (f.fz > 0) {
+      f.fz -= dt;
+      const k = 1 - Math.max(0, f.fz) / 1.4;
+      f.m.scale.setScalar(f.bsc * (1 + 0.45 * k));
+      const g = (Math.sin(T * 28) > 0 ? 1 : 0.3) * k;
+      if (f.mt) for (const m of f.mt) m.emissive.setRGB(g, g * 0.62, 0);
+      if (f.fz <= 0) {
+        f.fz = 0;
+        f.wd = 0;
+        f.m.scale.setScalar(f.bsc);
+        if (f.mt) for (const m of f.mt) m.emissive.setHex(0);
+        boom(p.x, p.z, f.boss ? BCOL.m : undefined, f.boss ? 5 : 2);
+        slam(f, f.boss ? 100 : 50); // the visible blast wave
+        for (let i = 0; i < 24; i++) {
+          const a = (i / 24) * 6.283;
+          sparks(p.x + Math.cos(a) * (f.boss ? 15 : 10), 1, p.z + Math.sin(a) * (f.boss ? 15 : 10), f.boss ? (i % 2 ? BCOL.m : BCOL.l) : i % 2 ? 0xff9a1a : 0xffe04a, 2);
         }
-        ui();
-        dmgMsg(f.dmg || 1);
-        if (hp <= 0) die();
+        // blast wave: 50 m and 10 damage (boss: 100 m and 40 damage)
+        if (d < (f.boss ? 100 : 50) && heroOut()) {
+          DIEBY = "burster";
+          DIET = T;
+          hurt(f.boss ? 40 : 10);
+        }
+        if (f.boss) {
+          f.m.scale.setScalar(f.bsc);
+          f.fz = 0;
+          f.wd = 0;
+          f.hp = Math.max(1, f.hp - 40); // the boss's own explosion costs it 40 HP but never kills it
+        } else {
+          f.dead = 10;
+          swCount(f);
+          warKill(f);
+          f.m.visible = false;
+          return;
+        }
+      }
+    } else if (d < (f.boss ? 50 : 20) && !INF && !DRIVE && (f.boss || T - BURSTT > 1.6)) {
+      // the fuse starts 20 m from the hero (boss 50 m); bursters take turns like the brutes: after one lights its
+      // fuse the others wait 1.6 s, so the blasts come one after another (the boss keeps its own rhythm)
+      f.fz = 1.4;
+      f.wd = 1.4;
+      if (!f.boss) BURSTT = T;
+    }
+  } else if (f.type == "brute") {
+    f.sl = (f.sl || 0) - dt;
+    if (f.wd > 0) {
+      f.wd -= dt;
+      if (f.wd <= 0) {
+        f.sl = 4.5;
+        slam(f);
+      }
+    } else if (f.sl <= 0 && d < (f.boss ? 50 : 25) && !INF && !DRIVE && (f.boss || T - BRUTET > 1.6)) {
+      f.wd = 0.9; // slam starts from 25 m (boss 50 m)
+      // brutes near the hero take turns: after one starts, the others within 50 m wait 1.6 s (its wind-up and
+      // most of its wave); the boss keeps its own rhythm
+      if (!f.boss) BRUTET = T;
+    }
+    f.m.scale.y = (f.bsc || 2.4) * (f.wd > 0 ? 0.75 + 0.25 * Math.abs(Math.sin(T * 30)) : 1);
+  }
+  let wx = 0,
+    wz = 0,
+    CH = 0;
+  // they notice the hero from 50 m (all kinds), bosses from 100 m
+  // no chase when the hero is in another world (inside a building hall / outside) or when it got stuck on something
+  const sameW = f.boss || heroOut();
+  if (f.stk > 0) f.stk -= dt;
+  if (f.boss && !INF && bhGoal(f, d)) {
+    // a person near it, or the way to the next place with houses (25zf)
+    const gx = f.bx - p.x,
+      gz = f.bz - p.z,
+      gl = Math.hypot(gx, gz) || 1;
+    CH = 1;
+    if (!(f.wd > 0)) {
+      wx = (gx / gl) * f.spd;
+      wz = (gz / gl) * f.spd;
+    }
+  } else if (sameW && !(f.stk > 0) && d < (cloakOn() ? 0 : f.boss ? 100 : f.ch1 ? 65 : 50)) {
+    // (noticed from 50 m, given up at 65 m: at one and the same distance it started and stopped all the time)
+    CH = f.ch1 = 1;
+    if (f.boss && T - (f.rt || -99) > 25) {
+      f.rt = T; // a boss roars when it goes for you (at most every 25 s)
+      sfx("roar");
+    }
+    if (!f.seen && !f.boss) {
+      // message when an alien notices the hero (at most one every 4 s)
+      f.seen = 1;
+      if (T - (window.SEENT || -9) > 4) {
+        window.SEENT = T;
+        sfx("growl");
+        const nm = { crawler: "A crawler", phantom: "A phantom", brute: "A brute", spitter: "A spitter", burster: "A burster" }[f.type] || "An alien";
+        say(nm + " has spotted you and is coming! (" + Math.round(d) + " m)");
+      }
+    }
+    const sp = f.wd > 0 ? 0 : f.hold && !f.boss ? (d < f.hold - 1 ? -1.2 : d < f.hold + 1 ? 0 : f.spd) : f.spd || 3.2;
+    wx = (dx / d) * sp;
+    wz = (dz / d) * sp;
+  } else {
+    f.ch1 = 0;
+    if (d > 45) f.seen = 0; // lost the hero: it may "spot" him again later
+    f.wt -= dt;
+    if (f.wt <= 0) {
+      f.wt = 2 + R() * 2;
+      const a = R() * 6.3;
+      f.wx = Math.cos(a) * 1.2;
+      f.wz = Math.sin(a) * 1.2;
+    }
+    wx = f.wx || 0;
+    wz = f.wz || 0;
+    if (f.hT === T) {
+      // a person nearby (24-lisne-village.js): not faster than it chases the hero (a brute ran at 3 m/s)
+      const hs = Math.min(3, f.spd || 3);
+      wx = f.hx * hs;
+      wz = f.hz * hs;
+    }
+  }
+  wx *= FOEK;
+  wz *= FOEK;
+  if (Q.s >= 7) {
+    // after the vaccine is sprayed the aliens are 50% faster
+    wx *= 1.5;
+    wz *= 1.5;
+  }
+  if (CH && !f.boss && !f.hold && d < (f.reach || 1.4) - 0.05) wx = wz = 0; // got there: it stands and bites
+  if (f.hr > 0) wx = wz = 0; // stands for a moment after the first hit
+  if (CH && (wx || wz) && !f.boss && typeof FPR != "undefined" && d > 2) {
+    // a building between the alien and the hero: run to the corner of the building that leads round it
+    f.wpT = (f.wpT || 0) - dt;
+    if (f.wpT <= 0) {
+      f.wpT = 0.5;
+      f.wp = fprWay(p.x, p.z, pl.position.x, pl.position.z);
+    }
+    if (f.wp) {
+      const qx = f.wp[0] - p.x,
+        qz = f.wp[1] - p.z,
+        L = Math.hypot(qx, qz);
+      if (L < 1.2) f.wpT = 0;
+      else {
+        const sp = Math.hypot(wx, wz);
+        wx = (qx / L) * sp;
+        wz = (qz / L) * sp;
       }
     }
   }
-  crowdUpd();
-  thrUpd();
+  if (CH && (wx || wz)) {
+    const L = Math.hypot(wx, wz),
+      ux = wx / L,
+      uz = wz / L;
+    const bo = foeAhead(f, p, ux, uz),
+      bl = FAH.l;
+    if (bo) {
+      if (!f.sd) f.sd = bl > 0 ? -1 : 1;
+      f.sdT = 0.8;
+      const k = 1.7,
+        nx = ux - uz * f.sd * k,
+        nz = uz + ux * f.sd * k,
+        nl = Math.hypot(nx, nz) || 1;
+      wx = (nx / nl) * L;
+      wz = (nz / nl) * L;
+    } else if (f.sdT > 0) {
+      f.sdT -= dt;
+      if (f.sdT <= 0) f.sd = 0;
+    }
+  }
+  if (!f.boss) {
+    // it speeds up, slows down and turns over ~0.2 s instead of at once (stops for a wind-up or a hit: quicker)
+    const k = 1 - Math.exp(-dt * (wx || wz ? 5 : 12));
+    f.sx = (f.sx || 0) + (wx - (f.sx || 0)) * k;
+    f.sz = (f.sz || 0) + (wz - (f.sz || 0)) * k;
+    wx = f.sx;
+    wz = f.sz;
+    // the gait follows the way it really makes: held up by the hero or a wall it stands (it ran on the spot)
+    foeAnim(f, Math.min(Math.hypot(wx, wz), Math.hypot(f.mvx || 0, f.mvz || 0) * 1.15), dt);
+  }
+  {
+    const ox = p.x,
+      oz = p.z;
+    if (f.kx || f.kz) {
+      // pushed back by a hit (foePush): what is left of the way, fast at first. It does not walk meanwhile (a boss does)
+      const q = Math.hypot(f.kx, f.kz) < 0.05 ? 1 : 1 - Math.exp(-dt * 12),
+        mx = f.kx * q,
+        mz = f.kz * q;
+      p.x += mx;
+      p.z += mz;
+      f.kx -= mx;
+      f.kz -= mz;
+      if (!f.boss) wx = wz = f.sx = f.sz = 0;
+    }
+    p.x += (wx + f.vx) * dt;
+    p.z += (wz + f.vz) * dt;
+    if (inWater(p.x, p.z) && !f.boss) {
+      p.x = ox;
+      p.z = oz;
+    } else {
+      if (!(f.gh > T)) foeWalls(f, p);
+    }
+  }
+  if (!f.boss && typeof FPR != "undefined") foeInB(f, p);
+  const lv = Math.pow(f.boss ? 0.9 : 0.935, dt * 60); // the leap dies away (the same at any frame rate)
+  f.vx *= lv;
+  f.vz *= lv;
+  p.y = H(p.x, p.z) + (f.ch ? 0 : 0.8 + Math.abs(Math.sin(T * 6 + f.x)) * 0.3);
+  if (CH && d > 3 && !f.boss && !(f.wd > 0) && !f.hold) {
+    // chasing but hardly moving for 1.5 s (blocked by a wall or a house): wander off for 3 s, then try again
+    const mv2 = Math.hypot(p.x - fx0, p.z - fz0);
+    f.stc = mv2 < (f.spd || 3) * dt * 0.25 ? (f.stc || 0) + dt : 0;
+    if (f.stc > 1.5) {
+      f.stc = 0;
+      f.stk = 3;
+      f.wt = 3;
+      const a = Math.atan2(-dx, -dz) + (R() - 0.5) * 2.4;
+      f.wx = Math.sin(a) * 1.6;
+      f.wz = Math.cos(a) * 1.6;
+    }
+  }
+  {
+    // face where it is going; close to the hero (attacking) or standing still: face the hero. Turning is smooth
+    // the movement direction is smoothed over ~0.4 s so steering jitter does not flip the body, and the turn speed is capped
+    const ik = Math.min(1, dt * 2.5),
+      idt = dt > 0 ? 1 / dt : 0;
+    f.mvx = (f.mvx || 0) + ((p.x - fx0) * idt - (f.mvx || 0)) * ik;
+    f.mvz = (f.mvz || 0) + ((p.z - fz0) * idt - (f.mvz || 0)) * ik;
+    // it faces the way it wants to go, not the way a shot pushes it: hit, it used to turn its back on the hero, always
+    // round the same side. One that keeps its distance looks at the hero while it backs off
+    f.fcx = (f.fcx || 0) + (wx - (f.fcx || 0)) * ik;
+    f.fcz = (f.fcz || 0) + (wz - (f.fcz || 0)) * ik;
+    const mv = f.fcx * f.fcx + f.fcz * f.fcz > 0.25 && d > 4 && !(f.hr > 0) && !(CH && f.hold && d < f.hold + 2),
+      ty = mv ? Math.atan2(f.fcx, f.fcz) : Math.atan2(dx, dz);
+    if (f.tw) {
+      // a hit jerks it round to the left or to the right (foePush), then it turns back
+      f.m.rotation.y += f.tw * dt;
+      f.tw *= Math.exp(-dt * 9);
+      if (Math.abs(f.tw) < 0.05) f.tw = 0;
+    }
+    let da = ty - f.m.rotation.y;
+    da = Math.atan2(Math.sin(da), Math.cos(da));
+    const st = Math.min(Math.abs(da) * Math.min(1, dt * 4), (f.boss ? 2 : 3.5) * dt);
+    f.m.rotation.y += Math.sign(da) * st;
+  }
+  // not closer than FOEMIN to the hero: closer, a helmet filled the whole screen (or the camera was inside it)
+  const fmin = FOEMIN * Math.max(1, f.m.scale.x / 1.5 || 1);
+  if (!f.boss && !DRIVE && d < fmin && d > 0.01) {
+    const k = (fmin - d) / d;
+    p.x -= dx * k;
+    p.z -= dz * k;
+  }
+  if (
+    !INF &&
+    !DRIVE &&
+    d < (f.reach || 1.4) &&
+    inv_t <= 0 &&
+    heroOut()
+  ) {
+    DIEBY = f.type;
+    DIET = T;
+    inv_t = 1;
+    if (!f.boss && !(f.hr > 0) && bossPlay(f, "attack-melee-right", 1, 1)) f.jp = 0.45;
+    if (!shBlock()) {
+      hp -= f.dmg || 1;
+      if (!bleed) {
+        bleed = true;
+        BN = 1;
+      }
+      ui();
+      dmgMsg(f.dmg || 1);
+      if (hp <= 0) die();
+    }
+  }
+}
+function hudUpd(dt) {
   if (msgT > 0) {
     msgT -= dt;
     if (msgT <= 0) $("msg").style.opacity = 0;
@@ -3402,6 +3458,8 @@ function loop(ts) {
   hpBar();
   setCl($("bar"), "low", hp > 0 && hp / MAXHP < 0.25);
   lowEdge(hp > 0 && hp < MAXHP * 0.3 && !DYING && !MENUON); // (25s)
+}
+function camUpd(dt, dtRaw) {
   if (FLYING) flyCam();
   else flyFxOff();
   if (FLYING);
@@ -3416,20 +3474,23 @@ function loop(ts) {
     wakeUpd(dtRaw); // the beginning of a new game (25t)
     wakeLog();
   }
-  if (FLYING) {
-    for (const v of VEH) if (v.g && v.g.visible) v.g.visible = false;
-    for (const q of SURV)
-      if (q.m && q.m.visible) {
-        q.m.visible = false;
-        PHID.push([q.m, 1]);
-      }
-    for (const q of NPCS)
-      if (q.m && q.m.visible) {
-        q.m.visible = false;
-        PHID.push([q.m, 0]);
-      }
-    for (const f of foes) if (f.m && f.m.visible) f.m.visible = false;
-  }
+}
+// what is not drawn in flight
+function flyHide() {
+  for (const v of VEH) if (v.g && v.g.visible) v.g.visible = false;
+  for (const q of SURV)
+    if (q.m && q.m.visible) {
+      q.m.visible = false;
+      PHID.push([q.m, 1]);
+    }
+  for (const q of NPCS)
+    if (q.m && q.m.visible) {
+      q.m.visible = false;
+      PHID.push([q.m, 0]);
+    }
+  for (const f of foes) if (f.m && f.m.visible) f.m.visible = false;
+}
+function wsNums(dt, dtRaw) {
   jerkUpd(dt, dtRaw); // jerks of the view: car, plane, on foot (25e-profile.js)
   WS.u = performance.now() - WS.t0;
   WS.ua = (WS.ua || 0) * 0.95 + WS.u * 0.05;
@@ -3444,33 +3505,34 @@ function loop(ts) {
   for (const k of ["gs", "gn", "gp", "gd"]) WS[k] = (WS[k] || 0) * 0.95 + (WS[k + "A"] || 0) * 0.05;
   WS.stA = WS.fxA = WS.gcA = WS.gcN = WS.dcA = WS.gtA = WS.gsA = WS.gnA = WS.gpA = WS.gdA = 0;
   profFrame();
-  const _r = performance.now();
+}
+function drawAll(dt, l) {
   ren.info.reset();
   if (FLYING) {
     // camera ray and light for the flight ground shader (25j-flight-ground.js)
     cam.updateMatrixWorld();
-    fgUpd();
+    safe(fgUpd);
   }
-  fldUpd(); // the fields around the hero (17b-fields.js)
+  safe(fldUpd); // the fields around the hero (17b-fields.js)
   if (JT.on && JT.freeze) {
-    WS.r = 0;
-    pageProbe();
-    return; // jerk test: the picture is not drawn
+    return true; // jerk test: the picture is not drawn
   }
-  dzUpd(dt); // a killed alien squashes into the ground instead of vanishing (25a)
+  safe(dzUpd, dt); // a killed alien squashes into the ground instead of vanishing (25a)
   UMWS = !UMWOFF;
   try {
     scene.updateMatrixWorld();
   } finally {
     UMWS = false;
   }
-  pbUpd(dt); // the people's pieces into their batches (25u)
-  bitDraw(); // the sparks and chips (09)
-  roomWarm(); // (25g)
-  chunkWarm(); // (25g)
-  cabUpd(); // the cabin of the car: nothing of the world is drawn under its panel (25zb)
+  safe(pbUpd, dt); // the people's pieces into their batches (25u)
+  safe(bitDraw); // the sparks and chips (09)
+  safe(roomWarm); // (25g)
+  safe(chunkWarm); // (25g)
+  safe(cabUpd); // the cabin of the car: nothing of the world is drawn under its panel (25zb)
   gpuBegin(); // (25e)
-  if (farPass()) {
+  const fp = safe(farPass);
+  if (fp === undefined) drawReset();
+  if (fp) {
     // the far places are drawn already (25x): the near world goes over them without clearing the picture
     // (a colour background makes three clear the picture even then: it is taken away for this pass)
     const bg = scene.background;
@@ -3486,12 +3548,20 @@ function loop(ts) {
   if (CAB.on) ren.setScissorTest(false);
   if (ROOMW.l.length) roomWarmEnd();
   if (JT.on && JT.step) ren.getContext().readPixels(0, 0, 1, 1, 6408, 5121, JTPX); // jerk test: wait until the GPU is done
-  heldDraw(dt, l > 0.1 && !DRIVE && !FLYING, EN > 0); // the thing in the hands (25za) or the cabin of the car (25zb)
-  stickDraw(); // (25q)
+  safe(heldDraw, dt, l > 0.1 && !DRIVE && !FLYING, EN > 0); // the thing in the hands (25za) or the cabin of the car (25zb)
+  safe(stickDraw); // (25q)
   gpuEnd();
-  WS.r = performance.now() - _r;
-  pageProbe();
-  if (WS.on && WS.box && WS.box.style.display !== "none") wsShow(); // (the report is hidden: built only on copy)
+  return true;
+}
+// an error in the middle of the drawing: what a pass sets for itself is put back, so the next frame is drawn as usual
+function drawReset() {
+  ren.autoClear = true;
+  ren.setScissorTest(false);
+  ren.setRenderTarget(null);
+  cam.layers.set(0);
+  if (!scene.background) scene.background = SKYBG;
+  if (FAR.fz) farEnd();
+  UMWS = false;
 }
 
 // ---- endless open world: streamed chunks ----
@@ -18078,7 +18148,7 @@ function poiIdle(p, px, pz) {
 }
 const NPCV = new THREE.Vector3();
 function storyUpd(dt) {
-  planeObs();
+  safe(planeObs);
   if (PLANE.g && PLANE.g.userData.fb && kmodels["ap-plane"]) {
     PLANE.g.remove(PLANE.g.userData.fb);
     const p = mkPlane();
@@ -18101,49 +18171,49 @@ function storyUpd(dt) {
   if (Q.s >= 12 && !window.UNL.cloak) window.UNL.cloak = 1;
   const px = pl.position.x,
     pz = pl.position.z;
-  villageEnsure(px, pz);
-  cryoUpd(dt, px, pz);
-  houseUpd(dt);
-  hcelUpd(dt);
-  if (FLYING) flightUpd(dt);
-  droneUpd(dt);
-  lzUpd(dt);
-  pFlyUpd(dt);
-  poiFreeUpd();
-  sgtSweep();
-  zoneUpd(dt);
-  cloakUpd(dt);
-  shipUpd(dt);
-  nestUpd(dt);
-  endgameUpd(dt);
-  rvUpd(dt);
-  magUpd(dt);
-  gateUpd(dt);
-  harvUpd(dt);
-  sawUpd(dt);
-  cloakTableUpd(dt);
-  rhUpd(dt);
+  safe(villageEnsure, px, pz);
+  safe(cryoUpd, dt, px, pz);
+  safe(houseUpd, dt);
+  safe(hcelUpd, dt);
+  if (FLYING) safe(flightUpd, dt);
+  safe(droneUpd, dt);
+  safe(lzUpd, dt);
+  safe(pFlyUpd, dt);
+  safe(poiFreeUpd);
+  safe(sgtSweep);
+  safe(zoneUpd, dt);
+  safe(cloakUpd, dt);
+  safe(shipUpd, dt);
+  safe(nestUpd, dt);
+  safe(endgameUpd, dt);
+  safe(rvUpd, dt);
+  safe(magUpd, dt);
+  safe(gateUpd, dt);
+  safe(harvUpd, dt);
+  safe(sawUpd, dt);
+  safe(cloakTableUpd, dt);
+  safe(rhUpd, dt);
   const _fx0 = performance.now(); // the new effects below are timed for the Debug dump
-  gshUpd();
-  fadeWatch();
-  audUpd();
-  musUpd(dt); // music and birds (25w)
-  resWatch();
-  deathFxUpd(dt);
-  stageWatch();
-  faceUpd(dt); // the aliens' faces (25v)
-  pfaceUpd(dt); // and the people's
-  farUpd(); // the far trees on foot (25x)
-  nodeWobUpd(dt);
-  sporeUpd(dt);
-  envUpd(dt);
-  deathFxReset();
-  questMarkUpd();
+  safe(gshUpd);
+  safe(fadeWatch);
+  safe(audUpd);
+  safe(musUpd, dt); // music and birds (25w)
+  safe(resWatch);
+  safe(deathFxUpd, dt);
+  safe(stageWatch);
+  safe(faceUpd, dt); // the aliens' faces (25v)
+  safe(pfaceUpd, dt); // and the people's
+  safe(farUpd); // the far trees on foot (25x)
+  safe(nodeWobUpd, dt);
+  safe(sporeUpd, dt);
+  safe(envUpd, dt);
+  safe(deathFxReset);
+  safe(questMarkUpd);
   WS.fxA = (WS.fxA || 0) + performance.now() - _fx0;
-  autoTool();
-  aimUpd(dt); // the weapon for the enemy under the crosshair (25r)
-  autoFire(dt);
-  dispUpd();
+  safe(autoTool);
+  safe(aimUpd, dt); // the weapon for the enemy under the crosshair (25r)
+  safe(autoFire, dt);
+  safe(dispUpd);
   let pb1 = 0;
   for (const p of POIS) {
     if (poiIdle(p, px, pz)) continue;
@@ -18269,8 +18339,8 @@ function storyUpd(dt) {
   }
   nearNpcV = near;
   NEARV = null;
-  carSmokeUpd(dt);
-  carFx();
+  safe(carSmokeUpd, dt);
+  safe(carFx);
   if (!DRIVE) {
     let bd = 1e9;
     for (const v of VEH) {
@@ -18302,7 +18372,7 @@ function storyUpd(dt) {
           ? "block"
           : "none";
   }
-  runBtn();
+  safe(runBtn);
   {
     let L = FLYING
         ? sprayEmpty()
@@ -18500,7 +18570,7 @@ function storyUpd(dt) {
       (LASTHIT.I ? " interior" : "") +
       "</span>";
   setTx($("cmp"), "");
-  tdirUpd();
+  safe(tdirUpd);
   if (nestCore) nestCore.scale.setScalar(1 + Math.sin(T * 3) * 0.08);
 }
 
@@ -21586,7 +21656,7 @@ function whereTxt() {
   try {
     h = location.host || location.protocol;
   } catch (e) {}
-  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build e3fe94";
+  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build d7373a";
 }
 function steerTxt() {
   const st = Math.min(1, Math.hypot(jx, jz));
@@ -24448,6 +24518,9 @@ function farPass() {
   ren.autoClear = false;
   if (typeof impUpd == "function") impUpd(); // the house pictures turn to the camera (25i)
   const rk = 1 - 0.45 * (ENV.fogK || 0); // rain brings the far haze closer too (25d)
+  FAR.n0 = n0;
+  FAR.f0 = f0;
+  FAR.fz = 1; // the fog is the far one until farEnd
   fg.near = FAR.F0 * rk;
   fg.far = FAR.F1 * rk;
   if (FARG && FARG.visible) fgUpd(); // the ground's camera ray, light and haze (25j: it takes the far fog set just now)
@@ -24457,8 +24530,6 @@ function farPass() {
   ren.clearDepth();
   // the near world gets the same light haze (the user, 24.12.2026: "why haze when there are pictures?"): no pale band at
   // 90-100 m any more; the ordinary fog comes back after the near pass (farEnd)
-  FAR.n0 = n0;
-  FAR.f0 = f0;
   return true;
 }
 
@@ -24702,6 +24773,7 @@ function farUpd() {
   for (const m of [PKF.t, PKF.o]) if (m && !m.parent) scene.add(m);
 }
 function farEnd() {
+  FAR.fz = 0;
   scene.fog.near = FAR.n0;
   scene.fog.far = FAR.f0;
 }
@@ -26460,8 +26532,19 @@ function bossCar(f, V, kb) {
 const SAVEK = "stranded_save_v1";
 let SAVEOK = true;
 var SAVEHOLD = false;
+// saves are tried again every 3 s after an error; the player is told after the 3rd one in a row, then every 2 minutes
+// (before, one error switched saving off for good without a word; user, 31.12.2026)
+const SVF = { n: 0, t: -1e9 };
+function saveFail(e) {
+  SVF.n++;
+  if (e && SVF.n == 1) (window.ERRL = window.ERRL || []).push("save: " + (e.message || e));
+  if (SVF.n < 3 || performance.now() - SVF.t < 120000) return;
+  SVF.t = performance.now();
+  say(SAVEOK ? "The game could not be saved. Free some space on your device" : "This browser does not keep saved games");
+}
 function saveGame(dead) {
-  if (!SAVEOK || SAVEHOLD || (DYING && !dead)) return;
+  if (SAVEHOLD || (DYING && !dead)) return;
+  if (!SAVEOK) return saveFail();
   try {
     const fl = DYING ? [PLANE.x + 8, PLANE.z + 6] : [pl.position.x, pl.position.z],
       us = VEH.filter((v) => v.used && v.key);
@@ -26540,8 +26623,9 @@ function saveGame(dead) {
     };
     localStorage.setItem(SAVEK, JSON.stringify(s));
     WS.tg.push("autosave");
+    SVF.n = 0;
   } catch (e) {
-    SAVEOK = false;
+    saveFail(e);
   }
 }
 function applySave(s) {
@@ -26585,7 +26669,7 @@ function applySave(s) {
     if (gear.shield > SHMAX) gear.shield = SHMAX;
     Object.assign(GUN, s.GUN);
     MED = Math.min(3, +s.MED || 0);
-    hp = s.dead ? MAXHP : Math.max(1, s.hp);
+    hp = s.dead ? MAXHP : Math.max(1, +s.hp || MAXHP);
     PV = s.PV;
     REC = s.REC;
     REX = s.REX;
@@ -26677,7 +26761,9 @@ function applySave(s) {
         ),
       400,
     );
-  } catch (e) {}
+  } catch (e) {
+    (window.ERRL = window.ERRL || []).push("load: " + (e.message || e));
+  }
 }
 function loadGame() {
   try {

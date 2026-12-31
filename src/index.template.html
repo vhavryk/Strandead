@@ -165,7 +165,15 @@ End of the story.<button id="endb" style="margin-top:20px">Keep playing</button>
 <div class="row">Auto fire<div class="seg"><button id="af-on">On</button><button id="af-off">Off</button></div></div>
 <div class="row"><span>Look sensitivity <b id="sensv"></b></span><input type="range" id="sens" min="0.4" max="2" step="0.1"></div>
 <div class="row"><button id="st-del" class="mb">Delete saved game</button></div><div class="mo">Credits: "Weapon racks (Low-poly)" by Saucy (sketchfab.com/saucy), CC BY 4.0, changed</div></div></div></div>
+<script>
+// the libraries come from the net: without them the loading screen says so instead of standing at 0 %
+function netMsg(){if(window.THREE&&THREE.GLTFLoader&&THREE.SkeletonUtils)return;var t=document.getElementById("ld-tip");if(!t)return;
+t.innerHTML='No internet connection. The game could not load<br><button class="mb pri" style="width:auto;margin:14px auto 0;padding:12px 28px;pointer-events:auto" onclick="location.reload()">Try again</button>';t.style.opacity=1;document.getElementById("ld-pc").textContent=""}
+var netT=setTimeout(netMsg,20000);
+</script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>window.THREE||document.write('<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"><\/script>')</script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/utils/SkeletonUtils.js"></script>
+<script>clearTimeout(netT);netMsg()</script>
 <script>/*@GAME@*/</script></body></html>

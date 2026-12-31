@@ -2,8 +2,19 @@
 const SAVEK = "stranded_save_v1";
 let SAVEOK = true;
 var SAVEHOLD = false;
+// saves are tried again every 3 s after an error; the player is told after the 3rd one in a row, then every 2 minutes
+// (before, one error switched saving off for good without a word; user, 31.12.2026)
+const SVF = { n: 0, t: -1e9 };
+function saveFail(e) {
+  SVF.n++;
+  if (e && SVF.n == 1) (window.ERRL = window.ERRL || []).push("save: " + (e.message || e));
+  if (SVF.n < 3 || performance.now() - SVF.t < 120000) return;
+  SVF.t = performance.now();
+  say(SAVEOK ? "The game could not be saved. Free some space on your device" : "This browser does not keep saved games");
+}
 function saveGame(dead) {
-  if (!SAVEOK || SAVEHOLD || (DYING && !dead)) return;
+  if (SAVEHOLD || (DYING && !dead)) return;
+  if (!SAVEOK) return saveFail();
   try {
     const fl = DYING ? [PLANE.x + 8, PLANE.z + 6] : [pl.position.x, pl.position.z],
       us = VEH.filter((v) => v.used && v.key);
@@ -82,8 +93,9 @@ function saveGame(dead) {
     };
     localStorage.setItem(SAVEK, JSON.stringify(s));
     WS.tg.push("autosave");
+    SVF.n = 0;
   } catch (e) {
-    SAVEOK = false;
+    saveFail(e);
   }
 }
 function applySave(s) {
@@ -127,7 +139,7 @@ function applySave(s) {
     if (gear.shield > SHMAX) gear.shield = SHMAX;
     Object.assign(GUN, s.GUN);
     MED = Math.min(3, +s.MED || 0);
-    hp = s.dead ? MAXHP : Math.max(1, s.hp);
+    hp = s.dead ? MAXHP : Math.max(1, +s.hp || MAXHP);
     PV = s.PV;
     REC = s.REC;
     REX = s.REX;
@@ -219,7 +231,9 @@ function applySave(s) {
         ),
       400,
     );
-  } catch (e) {}
+  } catch (e) {
+    (window.ERRL = window.ERRL || []).push("load: " + (e.message || e));
+  }
 }
 function loadGame() {
   try {

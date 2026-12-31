@@ -290,37 +290,13 @@ function farUpd() {
   if (FLYING || !farOk() || !IMT.n) return;
   // the plane's flat ground with the fields (25j) under the far trees and places: past the near view there was only the pale sky
   if (!FARG) {
-    const gg = new THREE.PlaneGeometry(6000, 6000);
-    gg.rotateX(-Math.PI / 2);
-    FARG = new THREE.Mesh(gg, fgMat());
-    FARG.frustumCulled = false;
-    FARG.renderOrder = GORD;
-    scene.add(FARG);
+    fgMake();
     farLay(FARG);
   }
   FARG.visible = true;
   // a hole round the hero, where the ground underfoot covers it anyway: without it the plane's heavy ground was worked out for the whole
   // lower half of the screen and then drawn over (the user's dumps on foot, 31.12.2026: 50 frames a second)
-  if (!FAR.hole) {
-    // (45 m: over the river the look goes on down to the water, 3 m lower, 2.4 times as far, and that must be nearer than the 120 m
-    // of the near world: with 85 m there was a white gap on the other bank)
-    const H = 45,
-      R = 2600,
-      v = [];
-    for (const [x0, z0, x1, z1] of [
-      [-R, -R, R, -H],
-      [-R, H, R, R],
-      [-R, -H, -H, H],
-      [H, -H, R, H],
-    ])
-      v.push(x0, 0, z0, x0, 0, z1, x1, 0, z1, x0, 0, z0, x1, 0, z1, x1, 0, z0);
-    FAR.hole = new THREE.BufferGeometry();
-    FAR.hole.setAttribute("position", new THREE.Float32BufferAttribute(v, 3));
-    FAR.full = FARG.geometry;
-  }
-  if (FARG.geometry !== FAR.hole) FAR.full = FARG.geometry;
-  FARG.geometry = FAR.hole;
-  FARG.position.set(cam.position.x, -0.3, cam.position.z);
+  fgPlace(1);
   ftUpd();
   for (const o of FTR.m.values()) if (o.m && !o.m.visible) o.m.visible = true;
   if (!PKF.t || Math.hypot(pl.position.x - PKF.x, pl.position.z - PKF.z) > 600) {

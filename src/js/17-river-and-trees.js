@@ -191,7 +191,7 @@ function pickTree(x, z) {
   else l = [...NG, ...NG, NC[0], NC[1]];
   return l[Math.floor(R() * l.length)];
 }
-// the zone's tint (d, y in quarters) as colour; treeTint: of a tree at x, z (the trees seen from the plane get it too)
+// the zone's tint (d, y in quarters) as colour (now only for the tufts of grass, 02: the trees have their own colours, 17c)
 function zoneTint(d, y) {
   const dd = d / 4,
     yy = y / 4,
@@ -199,19 +199,6 @@ function zoneTint(d, y) {
     g = 1 - dd * 0.2,
     b = 1 - dd * 0.4;
   return [r + (1 - r) * yy, g + (0.92 - g) * yy, b + (0.45 - b) * yy];
-}
-const TTC = new THREE.Color(); // (treeTint: reused)
-function treeTint(x, z) {
-  const q = zoneOf(x, z);
-  return TTC.setRGB(...zoneTint(Math.round(q.d * 4), Math.round(q.y * 4))).getHex();
-}
-// the yellow glow the real tree gets there (tintObj: emissive 0.22 / 0.2 / 0 times this), for its picture (25i: added to
-// the picture's number as a fraction / 2)
-function treeGlow(x, z) {
-  const q = zoneOf(x, z),
-    d = Math.round(q.d * 4),
-    y = Math.round(q.y * 4);
-  return !d && !y ? 0 : y / 4;
 }
 const TINTC = new Map();
 function tintObj(o, x, z) {

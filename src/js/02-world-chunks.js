@@ -26,24 +26,6 @@ function sizeNode(n) {
   n.m.scale.setScalar(k);
   for (const o of obstacles) if (o.n === n) o.r *= k;
 }
-// the round crowns are closed: their inside is never seen and need not be drawn (near big trees a third of the picture's
-// cost). The firs and the two kinds with a skirt of leaves stay two-sided
-const ONESM = new Map();
-function oneSide(o) {
-  const f = (m) => {
-    if (m.side != THREE.DoubleSide) return m;
-    let t = ONESM.get(m.uuid);
-    if (!t) {
-      t = m.clone();
-      t.side = THREE.FrontSide;
-      ONESM.set(m.uuid, t);
-    }
-    return t;
-  };
-  o.traverse((m) => {
-    if (m.isMesh) m.material = Array.isArray(m.material) ? m.material.map(f) : f(m.material);
-  });
-}
 function kskin(n) {
   let nm;
   if (n.type == "wood") {
@@ -52,10 +34,6 @@ function kskin(n) {
   if (!kmodels[nm]) return;
   while (n.m.children.length) n.m.remove(n.m.children[0]);
   const mo = kc(nm, n.type == "wood" ? (n.kd ? treeW(nm) : TW(nm)) : n.type == "stone" ? 2.2 : 1.6);
-  if (n.type == "wood") {
-    if (n.kd && !FIRS.includes(nm) && nm != "nat-t42" && nm != "nat-t60") oneSide(mo);
-    tintObj(mo, n.x, n.z);
-  }
   n.m.add(mo);
 }
 const WT = [],
@@ -86,7 +64,7 @@ function mkTurbine(s, nm) {
     if (bl) {
       turbTurn(g, bl, "x");
     }
-    return g;
+    return hillKind(g, "HRIG"); // (17d: it stands upright on a slope)
   }
   s *= WTS;
   const g = G(),
@@ -107,7 +85,7 @@ function mkTurbine(s, nm) {
     rot.add(b);
   }
   turbTurn(g, rot, "z");
-  return g;
+  return hillKind(g, "HRIG");
 }
 const WTWS = 10; // its scale
 // the water tower of Kenney's City Kit Industrial, 22 m high; null while the models are loading
@@ -225,7 +203,8 @@ function genChunk(cx, cz, defer) {
       FLYING &&
       Math.max(Math.abs(cx - Math.floor(pl.position.x / CS)), Math.abs(cz - Math.floor(pl.position.z / CS))) >
         2,
-    SG = LT ? 3 : 20;
+    // 2 m squares only at the river, whose bed is carved into them; elsewhere the hills need no more than 10 m ones (17d)
+    SG = LT ? 3 : riverDist(x0 + CS / 2, z0 + CS / 2) < RHW + RBK + 32 ? 20 : 4;
   let g = new THREE.PlaneGeometry(CS, CS, SG, SG);
   const _chC = CHC;
   g.rotateX(-Math.PI / 2);
@@ -270,6 +249,7 @@ function genChunk(cx, cz, defer) {
         cl[i * 3 + q] = cl[i * 3 + 3 + q] = cl[i * 3 + 6 + q] = av;
       }
   }
+  if (SG == 4) for (let i = 32; i < 800; i++) rnd(); // (as many numbers as with 2 m squares: the stones and crystals stay where they were)
   g.setAttribute("color", new THREE.BufferAttribute(cl, 3));
   g.computeVertexNormals();
   const m = new THREE.Mesh(g, GMAT);
@@ -304,7 +284,7 @@ function genChunk(cx, cz, defer) {
       const nd = nodes[nodes.length - 1];
       nd.c = key;
       obstacles[obstacles.length - 1].c = key;
-      if (kmodels["nat-g0"]) kskin(nd);
+      if (kmodels["pf-oak"]) kskin(nd);
       if (t == "wood" || t == "stone") sizeNode(nd);
     }
   };
@@ -343,7 +323,7 @@ function genChunk(cx, cz, defer) {
             nd.kd = nm;
             nd.bs = s;
             o.r = 0.42 * s;
-            if (kmodels["nat-g0"]) kskin(nd);
+            if (kmodels["pf-oak"]) kskin(nd);
             nd.m.scale.setScalar(s);
             nd.m.rotation.y = 0; // (unturned, as its picture far away was photographed: 25k; a random turn showed another side)
             if (FLYING) nd.m.visible = false;
@@ -782,8 +762,7 @@ function streamIn() {
   }
   WTU.value = performance.now() / 1000;
   WHU.value = RHW + 2.5;
-  if (FARG && FLYING && FAR.hole && FARG.geometry === FAR.hole) FARG.geometry = FAR.full; // (on foot: with a hole, 25x)
-  if (FARG && FLYING) FARG.position.set(Math.round(pl.position.x / 100) * 100, -0.3, Math.round(pl.position.z / 100) * 100);
+  if (FARG && FLYING) fgPlace(0);
   if (FLYING && SIGNFLY && FRN % 10 == 3) signLod();
   if (FLYING && SIGNFLY && FRN % 2 == 1) fscUpd();
   // rebuilt every chunk (40 m), so the mockup always ends where the real road tiles begin
@@ -863,14 +842,7 @@ function streamIn() {
             }
     if (fv && !FARR) for (let i = 0; i < FARN; i++) farRoads(i);
     if (FARR) FARR.visible = !!fv;
-    if (fv && !FARG) {
-      const gg = new THREE.PlaneGeometry(6000, 6000);
-      gg.rotateX(-Math.PI / 2);
-      FARG = new THREE.Mesh(gg, fgMat());
-      FARG.frustumCulled = false;
-      FARG.renderOrder = GORD;
-      scene.add(FARG);
-    }
+    if (fv && !FARG) fgMake();
     if (FARG) FARG.visible = !!fv;
     for (const ch of chunks.values()) if (ch.tm) ch.tm.visible = !fv; // (see genChunk)
     hideSmall(fv);

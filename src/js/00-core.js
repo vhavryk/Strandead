@@ -158,8 +158,14 @@ GMAT.onBeforeCompile = (sh) => {
   sh.uniforms.uB = FLD.uB;
   sh.uniforms.uN = FLD.uN;
   sh.uniforms.uAt = FLDT.at;
+  hillU(sh);
   sh.vertexShader = sh.vertexShader
     .replace("#include <common>", "#include <common>\nvarying vec2 vGP;varying float vGD;")
+    // the light by the slope of the hill (17d-hills.js)
+    .replace(
+      "#include <beginnormal_vertex>",
+      "#include <beginnormal_vertex>\nvec2 hP=(modelMatrix*vec4(position,1.)).xz;objectNormal=normalize(objectNormal+vec3(hillAt(hP-vec2(12.,0.))-hillAt(hP+vec2(12.,0.)),0.,hillAt(hP-vec2(0.,12.))-hillAt(hP+vec2(0.,12.)))/24.);",
+    )
     .replace(
       "#include <project_vertex>",
       "#include <project_vertex>\nvGP=(modelMatrix*vec4(transformed,1.)).xz;vGD=length(mvPosition.xyz);",

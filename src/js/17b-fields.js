@@ -5,13 +5,12 @@
 // and other places stand in a round meadow cut out of the fields. FLD.tx holds it all for the ground's shader (fldC: in the plane 25j, underfoot GMAT), 64 x 64 blocks around the plane:
 // 5 pixels a block (cuts and flags, the strips' colours with alpha = how deep the furrows are, the meadow's middle and size). FLD.ln: the lines.
 const FLD = { TWO: 0, S: 248, N: 64, R: 2600, J: 45, RF: 560, tx: null, ln: null, uB: { value: null }, uN: { value: null }, id: [], fly: 0, m: new Map() };
-const FIRS = ["nat-y74", "nat-t85", "nat-y114", "nat-t88"],
-  LEAFY = ["nat-g2", "nat-t84", "nat-x1", "nat-y18", "nat-t69", "nat-t48"],
-  ORANGE = ["nat-a0", "nat-t51", "nat-y44"],
-  OTHERS = ["nat-t42", "nat-t60", "nat-y34"]; // (16 kinds in all: the sheet IMT is full)
-function treeW(nm) {
-  return NXW[nm] || (nm == "nat-x4" || nm == "nat-x6" ? 2.6 : /^nat-x/.test(nm) ? 5.5 : TW(nm));
-}
+// the trees between the fields, in the shares of polya-flight: conifers, leafy ones, the birches with a pine among them
+const FIRS = ["pf-spruce", "pf-pine", "pf-pine2", "pf-spruce2"],
+  LEAFY = ["pf-oak", "pf-birch"],
+  ORANGE = ["pf-birch", "pf-birch", "pf-pine"],
+  OTHERS = ["pf-oak", "pf-birch"];
+const treeW = (nm) => TW(nm);
 // crops: from the user's own game polya-flight (30.12.2026, "copy the ground and the river"): four kinds (young green, wheat, stubble,
 // green), each with its share and five tints; the pictures of the fields are in FLDT
 const CROPS = [
@@ -279,7 +278,7 @@ function fldRows(i, j) {
 function fldTrees(i, j, L) {
   for (const [x, z, nm, k] of fldRows(i, j)) {
     const e = IMT.e.get(nm + "0");
-    if (e) L.push([x, z, e.kx * treeW(nm) * k, e.first + treeGlow(x, z) * 0.49, treeTint(x, z)]);
+    if (e) L.push([x, z, e.kx * treeW(nm) * k, e.first, 0xffffff]);
   }
 }
 // the trees that stand in the square x0..x0 + w, z0..z0 + w

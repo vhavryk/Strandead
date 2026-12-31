@@ -117,7 +117,7 @@ const PKOB = {
     })(),
   },
   // the trees of the parks: the kinds that grow between the fields (17b-fields.js)
-  PKT = ["nat-g2", "nat-t84", "nat-y74", "nat-x1", "nat-y18", "nat-a0", "nat-t69", "nat-t48", "nat-t51", "nat-t85", "nat-y44", "nat-y34"];
+  PKT = ["pf-oak", "pf-birch", "pf-spruce", "pf-oak", "pf-pine", "pf-birch", "pf-oak", "pf-spruce2", "pf-birch", "pf-pine2", "pf-oak", "pf-birch"];
 function parkObs(n, x, z, ry, r) {
   const c = Math.cos(ry || 0),
     s = Math.sin(ry || 0);
@@ -348,7 +348,7 @@ function obViz() {
     m.position.set(o.x, 1.5, o.z);
     m.scale.set(o.r, 1, o.r);
     if (nl < 45 && dx * dx + dz * dz < 900) {
-      const q = new THREE.Vector3(o.x, 2, o.z).project(cam);
+      const q = hillProj(new THREE.Vector3(o.x, 2, o.z));
       if (q.z < 1 && Math.abs(q.x) < 1 && Math.abs(q.y) < 1) {
         if (nl >= OBLB.length) {
           const e = document.createElement("div");
@@ -3076,13 +3076,15 @@ function wsNums(dt, dtRaw) {
 }
 function drawAll(dt, l) {
   ren.info.reset();
+  hillCam(dt); // the hills and the camera on them (17d); back with hillEnd
   if (FLYING) {
-    // camera ray and light for the flight ground shader (25j-flight-ground.js)
+    // camera place and light for the flight ground shader (25j-flight-ground.js)
     cam.updateMatrixWorld();
     safe(fgUpd);
   }
   safe(fldUpd); // the fields around the hero (17b-fields.js)
   if (JT.on && JT.freeze) {
+    hillEnd();
     return true; // jerk test: the picture is not drawn
   }
   safe(dzUpd, dt); // a killed alien squashes into the ground instead of vanishing (25a)
@@ -3113,6 +3115,7 @@ function drawAll(dt, l) {
     scene.background = bg;
     farEnd();
   } else ren.render(scene, cam);
+  hillEnd();
   if (CAB.on) ren.setScissorTest(false);
   if (ROOMW.l.length) roomWarmEnd();
   if (JT.on && JT.step) ren.getContext().readPixels(0, 0, 1, 1, 6408, 5121, JTPX); // jerk test: wait until the GPU is done
@@ -3129,5 +3132,6 @@ function drawReset() {
   cam.layers.set(0);
   if (!scene.background) scene.background = SKYBG;
   if (FAR.fz) farEnd();
+  if (HILL.c || HUN.uHC.value.z) hillEnd();
   UMWS = false;
 }

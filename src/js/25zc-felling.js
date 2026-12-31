@@ -16,77 +16,42 @@ function treeFell(n, dx, dz, car) {
   const b = FELL.b || (FELL.b = new THREE.Box3());
   b.setFromObject(m);
   const f = { n, t: 0, ax: fellAxis(new THREE.Vector3(), dx, dz), dx, dz, p0: m.position.clone(), w: new THREE.Vector3(), y: m.position.y, T: car ? FELL.CAR : FELL.T, h: b.max.y - b.min.y, r: Math.min(b.max.x - b.min.x, b.max.z - b.min.z) / 2, a0: n.ln || 0, hit: false, s: null };
-  // it turns round the foot of its trunk, which is not always where the model has its zero
-  const L = treeLook(n);
-  if (L.c)
-    m.traverse((o) => {
-      if (o.isMesh && o.material.map) o.localToWorld(f.w.copy(L.c)).sub(m.position);
-    });
   FELL.l.push(f);
   n.ln = 0;
   if (car) return;
   f.s = stumpPut(f);
   sfx("timber");
 }
-// what a kind of tree looks like, worked out at the first one felled: the colours of its leaves and its bark (from the palette
-// picture) and how thick the trunk is at the ground, as a part of the height
+// what a kind of tree looks like (17c-trees.js), worked out at the first one felled: the mean colours of its leaves and its bark (from
+// the corners of the model) and how thick the trunk is a little over the ground, as a part of the height
 function treeLook(n) {
   let L = FELL.c.get(n.kd);
   if (!L) {
-    L = { lf: 0x5f8f3a, bk: 0x7a5434, r: 0.03, c: null };
-    try {
-      n.m.traverse((o) => {
-        const im = o.isMesh && o.material.map && o.material.map.image;
-        if (!im) return;
-        const p = o.geometry.attributes.position,
-          u = o.geometry.attributes.uv;
-        let hi = 0,
-          lo = 0,
-          r = 0;
-        for (let i = 1; i < p.count; i++) {
-          if (p.getY(i) > p.getY(hi)) hi = i;
-          if (p.getY(i) < p.getY(lo)) lo = i;
-        }
-        const y0 = p.getY(lo),
-          h = p.getY(hi) - y0;
-        // the foot of the trunk: its middle (not always where the model has its zero) and how wide it is
-        let cx = 0,
-          cz = 0,
-          c = 0;
-        const foot = (f) => {
-          for (let i = 0; i < p.count; i++) if (p.getY(i) < y0 + h * 0.02) f(p.getX(i), p.getZ(i));
-        };
-        foot((x, z) => ((cx += x), (cz += z), c++));
-        cx /= c || 1;
-        cz /= c || 1;
-        foot((x, z) => (r = Math.max(r, Math.hypot(x - cx, z - cz))));
-        L.c = new THREE.Vector3(cx, y0, cz);
-        const cv = document.createElement("canvas"),
-          x = cv.getContext("2d"),
-          at = (k) => {
-            x.drawImage(im, Math.floor(u.getX(k) * im.width), Math.floor(u.getY(k) * im.height), 1, 1, 0, 0, 1, 1);
-            const d = x.getImageData(0, 0, 1, 1).data;
-            return (d[0] << 16) | (d[1] << 8) | d[2];
-          };
-        cv.width = cv.height = 1;
-        L.lf = at(hi);
-        // the bark: the mean colour of the corners of the trunk a little over the ground (dark at the foot, lighter further up),
-        // without the green ones: on some trees the lowest leaves hang as low
-        const V = [];
-        for (let i = 0; i < p.count; i++) {
-          const y = (p.getY(i) - y0) / h;
-          if (y > 0.015 && y < 0.25 && Math.hypot(p.getX(i) - cx, p.getZ(i) - cz) <= r * 1.6) V.push(i);
-        }
-        const Q = [],
-          st = Math.max(1, Math.floor(V.length / 40)),
-          red = (q) => ((q >> 16) & 255) > ((q >> 8) & 255);
-        for (let i = 0; i < V.length; i += st) Q.push(at(V[i]));
-        const B = Q.some(red) ? Q.filter(red) : [at(lo)],
-          ch = (k) => Math.round(B.reduce((a, q) => a + ((q >> k) & 255), 0) / B.length);
-        L.bk = (ch(16) << 16) | (ch(8) << 8) | ch(0);
-        if (r > 0) L.r = Math.min(0.08, r / h);
-      });
-    } catch (e) {}
+    L = { lf: 0x5f8f3a, bk: 0x7a5434, r: 0.03 };
+    n.m.traverse((o) => {
+      const p = o.isMesh && o.geometry.attributes.position,
+        q = p && o.geometry.attributes.color;
+      if (!q) return;
+      const lf = [0, 0, 0, 0],
+        bk = [0, 0, 0, 0];
+      let r = 0;
+      for (let i = 0; i < p.count; i++) {
+        const y = p.getY(i),
+          a = Math.hypot(p.getX(i), p.getZ(i)),
+          t = y > 0.6 ? lf : y > 0.02 && y < 0.12 && a < 0.06 ? bk : null;
+        if (!t) continue;
+        t[0] += q.getX(i);
+        t[1] += q.getY(i);
+        t[2] += q.getZ(i);
+        t[3]++;
+        if (t === bk) r = Math.max(r, a);
+      }
+      const k = 1 / (q.normalized && q.array.BYTES_PER_ELEMENT == 1 ? 255 : 1), // (bytes come as 0 to 255)
+        hex = (t) => new THREE.Color((t[0] / t[3]) * k, (t[1] / t[3]) * k, (t[2] / t[3]) * k).getHex();
+      if (lf[3]) L.lf = hex(lf);
+      if (bk[3]) L.bk = hex(bk);
+      if (r) L.r = Math.min(0.05, r);
+    });
     FELL.c.set(n.kd, L);
   }
   return L;

@@ -76,6 +76,12 @@ function shWarm() {
       flyFxShow(false);
     }
     if (!CLM.m) cloudMerge();
+    // the plane, the drone and the wind turbines: lifted by the hills as a whole, programs of their own (17d)
+    {
+      const n = WT.length;
+      g.add(mkPlane(), mkDrone(), mkTurbine(1, "ind-windmill"), mkTurbine(1, "ind-windmill-low"));
+      WT.length = n;
+    }
     {
       const pg = new THREE.BufferGeometry();
       pg.setAttribute("position", new THREE.Float32BufferAttribute([0, 0, 0], 3));

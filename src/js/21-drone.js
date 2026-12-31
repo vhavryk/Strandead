@@ -20,7 +20,7 @@ function mkDrone() {
   o.userData.eye = A(o, Ic(0.3), 0xff2a2a, 0, -hh - 0.1, 0, 0xff0000);
   o.userData.rs = [];
   o.userData.sp = w;
-  return o;
+  return hillKind(o, "HRIG"); // (17d)
 }
 function mkDroneOld() {
   const o = G();

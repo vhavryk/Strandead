@@ -130,9 +130,7 @@ if (!kl) {
                   ? KTX.sub
                   : k.startsWith("com-")
                     ? KTX.com
-                    : k.startsWith("nat-")
-                      ? KTX.nat
-                      : k.startsWith("ind-")
+                    : k.startsWith("ind-")
                         ? KTX.ind
                         : k.startsWith("fa-")
                           ? KTX.fa
@@ -173,6 +171,7 @@ if (!kl) {
               if (m.isMeshStandardMaterial) o.material = stdToPhong(m);
             }
           });
+          if (isPf(k)) g.scene.traverse((o) => o.isMesh && (o.material = pfMat())); // the trees (17c)
           if (k.startsWith("lp-"))
             g.scene.traverse((o) => {
               // KHR_materials_unlit (Sketchfab exports) comes in as MeshBasicMaterial: light it like everything else
@@ -990,21 +989,24 @@ function kc(n, w) {
   c.updateMatrixWorld(true);
   const b = KCB.setFromObject(c), // (KCB, KCS, KCM: reused, kc runs for every model put in the world)
     s = b.getSize(KCS);
-  if (s.z > s.x * 1.2) {
+  if (s.z > s.x * 1.2 && !isPf(n)) {
     c.rotation.y = Math.PI / 2;
     c.updateMatrixWorld(true);
     b.setFromObject(c);
     b.getSize(s);
   }
   const m = b.getCenter(KCM);
-  c.position.x -= m.x;
-  c.position.z -= m.z;
+  if (!isPf(n)) {
+    // (a tree stands on its trunk, which is not always in the middle of its crown)
+    c.position.x -= m.x;
+    c.position.z -= m.z;
+  }
   c.position.y -= b.min.y;
   const g = new THREE.Group();
   g.add(c);
   const kk = w / Math.max(s.x, 0.01);
   g.scale.setScalar(kk);
-  if (ktri(n) > 700 && w >= 3) return lodMake(g, s.x * kk, s.y * kk, s.z * kk, 45 + w * 0.9, 112 + w * 0.7);
+  if (ktri(n) > 700 && w >= 3 && !isPf(n)) return lodMake(g, s.x * kk, s.y * kk, s.z * kk, 45 + w * 0.9, 112 + w * 0.7);
   return g;
 }
 const KP = [];
@@ -1101,7 +1103,7 @@ function kenney() {
       placeTrucks();
     }
 
-    for (const n of nodes) if (n.type == "wood" && kmodels["nat-g0"]) kskin(n);
+    for (const n of nodes) if (n.type == "wood" && kmodels["pf-oak"]) kskin(n);
     for (const n of nodes)
       if (n.type != "wood" && kmodels[n.type == "stone" ? "rocks" : "jewel"]) {
         const nm = n.type == "stone" ? (R() < 0.5 ? "rocks" : "rocks") : "jewel";

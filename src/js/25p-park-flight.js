@@ -44,7 +44,7 @@ function pkMake() {
     cut = nodes.filter((n) => n.type == "wood" && n.t > 0),
     tree = (x, z, nm, s) => {
       const e = IMT.e.get(nm + "0");
-      if (e && !cut.some((n) => Math.hypot(n.x - x, n.z - z) < 0.5)) T.push([x, z, e.kx * treeW(nm) * s, e.first + treeGlow(x, z) * 0.49, treeTint(x, z)]);
+      if (e && !cut.some((n) => Math.hypot(n.x - x, n.z - z) < 0.5)) T.push([x, z, e.kx * treeW(nm) * s, e.first, 0xffffff]);
     },
     big = (k, px, pz) => {
       for (const [n, x, z, ry] of parkBig(k)) {
@@ -106,6 +106,7 @@ function brFly() {
     mt.polygonOffsetFactor = -3;
     mt.polygonOffsetUnits = -6;
     mt.onBeforeCompile = (sh) => {
+      hillU(sh);
       sh.uniforms.uEnv = GENV;
       sh.uniforms.uHz = GHZ;
       sh.vertexShader = sh.vertexShader

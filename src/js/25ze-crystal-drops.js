@@ -14,7 +14,7 @@ function crdFree(x, z, a, b) {
 function crdPut(x, z) {
   addNode("crystal", x, z);
   const n = nodes[nodes.length - 1];
-  if (kmodels["nat-g0"]) kskin(n);
+  if (kmodels["pf-oak"]) kskin(n);
   if (FLYING) n.m.visible = false;
   if (CRD.L.length >= CRD.MAX) crdGone(CRD.L.shift());
   CRD.L.push(n);

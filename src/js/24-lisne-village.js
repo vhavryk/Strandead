@@ -328,7 +328,7 @@ function storyUpd(dt) {
       nd = d;
       near = n;
     }
-    const v = NPCV.set(n.x, n.m.position.y + 2.6, n.z).project(cam), // (one vector reused for every name tag)
+    const v = hillProj(NPCV.set(n.x, n.m.position.y + 2.6, n.z)), // (one vector reused for every name tag)
       s = n.tag.style;
     if (n.m.visible && v.z < 1 && d < 14) {
       s.display = "block";

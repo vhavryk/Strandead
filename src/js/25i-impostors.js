@@ -38,6 +38,12 @@ function impInit(K) {
   const m = (K.mat = new THREE.MeshBasicMaterial({ map: K.rt.texture, vertexColors: true, alphaTest: 0.4, side: THREE.DoubleSide }));
   m.customProgramCacheKey = () => "imp" + [K.N, K.T, K.W, K.H, K.hz, K.near, K.far, K.yaw, K === IMP].join("_");
   m.onBeforeCompile = (sh) => {
+    hillU(sh);
+    // the card goes up as a whole by the hill at its middle (17d)
+    sh.vertexShader = sh.vertexShader.replace(
+      "#include <project_vertex>",
+      "vec4 mvPosition=modelViewMatrix*vec4(transformed,1.);mvPosition.xyz+=hillAt((modelMatrix*vec4(position,1.)).xz)*viewMatrix[1].xyz;gl_Position=projectionMatrix*mvPosition;",
+    );
     sh.uniforms.uCam = IMPC;
     sh.uniforms.uEnv = GENV;
     sh.uniforms.uHz = GHZ;
@@ -102,8 +108,9 @@ function impShot(name, v, ry, K = IMP) {
   m.updateMatrixWorld(true);
   const b = new THREE.Box3().setFromObject(m),
     s = b.getSize(new THREE.Vector3()),
-    c = b.getCenter(new THREE.Vector3()),
-    S = Math.max(Math.hypot(s.x, s.z), s.y * 1.06) * 1.1,
+    pf = isPf(name), // (a tree is turned round its trunk, not round the middle of its crown)
+    c = pf ? new THREE.Vector3() : b.getCenter(new THREE.Vector3()),
+    S = Math.max(pf ? 2 * Math.max(b.max.x, -b.min.x, b.max.z, -b.min.z) : Math.hypot(s.x, s.z), s.y * 1.06) * 1.1,
     w = new THREE.Group();
   m.position.set(m.position.x - c.x, m.position.y - b.min.y, m.position.z - c.z);
   w.add(m);
@@ -117,7 +124,7 @@ function impShot(name, v, ry, K = IMP) {
   IMPS.sc.remove(w);
   K.n++;
   K.ms += performance.now() - t0;
-  e = { first: K.n * K.N - K.N, S, k: S / Math.max(s.x, s.z, 0.01), mn: Math.min(s.x, s.z) / Math.max(s.x, s.z, 0.01), kx: S / Math.max(s.z > s.x * 1.2 ? s.z : s.x, 0.01) }; // kx: for a width as kc() takes it
+  e = { first: K.n * K.N - K.N, S, k: S / Math.max(s.x, s.z, 0.01), mn: Math.min(s.x, s.z) / Math.max(s.x, s.z, 0.01), kx: S / Math.max(s.z > s.x * 1.2 && !pf ? s.z : s.x, 0.01) }; // kx: for a width as kc() takes it
   K.e.set(key, e);
   if (K === IMP) impEdges(w, S, K.n - 1);
   return e;
@@ -243,6 +250,7 @@ function impUpd() {
   IMPC.value.copy(cam.position);
   for (const K of [IMP, IMT, IMV, IMK]) {
     if (K.mat) K.mat.color.setRGB(GENV.value.x, GENV.value.y, GENV.value.z);
+    if (K === IMT && PFM.m) PFM.m.color.setRGB(GENV.value.x, GENV.value.y, GENV.value.z); // the real trees (17c)
     if (K === IMT && IMTF.mat) IMTF.mat.color.setRGB(GENV.value.x, GENV.value.y, GENV.value.z).multiplyScalar(IMTF.KB);
     // the pictures of the parks' things and of the cars give way to the real ones within 170 m in flight; on foot the
     // real ones fade out at 100-120 m and the far pass starts there, so no cut (it left a gap: things vanished, 25x)

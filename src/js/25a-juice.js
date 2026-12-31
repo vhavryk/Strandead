@@ -84,7 +84,7 @@ function dmgPop(f, d, kill) {
     p = f.m.position;
   let e = POPS.find((q) => q.t > 0 && q.f === f);
   if (!e) {
-    _pv.set(p.x, p.y + 1.1 * k, p.z).project(cam);
+    hillProj(_pv.set(p.x, p.y + 1.1 * k, p.z));
     if (_pv.z > 1 || Math.abs(_pv.x) > 1.1 || Math.abs(_pv.y) > 1.1) return;
     e = POPS.find((q) => q.t <= 0);
     if (!e) {
@@ -132,7 +132,7 @@ function popsUpd() {
       e.p = Math.min(1, e.p + dt / L);
       e.b += dt / L;
     }
-    _pv.set(e.w.x, e.w.y, e.w.z).project(cam); // (stays with the place of the hit when the view turns)
+    hillProj(_pv.set(e.w.x, e.w.y, e.w.z)); // (stays with the place of the hit when the view turns)
     e.m.visible = e.t > 0 && _pv.z < 1;
     if (!e.m.visible) continue;
     const u = e.p,

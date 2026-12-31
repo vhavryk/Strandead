@@ -111,6 +111,7 @@ function envUpd(dt) {
 // colour of the haze) and dark overhead (the user, 25.12.2026). In the corners of the dome, not in each pixel: the sky is half the screen
 const SKYG = { r: { value: 0 }, lo: { value: new THREE.Color() }, hi: { value: new THREE.Color() }, LO: [0.819, 0.868, 0.918], HI: [0.53, 0.58, 0.65] };
 function skyRain(m) {
+  m.defines = { HSKY: 1 };
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uSkR = SKYG.r;
     sh.uniforms.uSkLo = SKYG.lo;
@@ -306,7 +307,8 @@ function sunMesh() {
       blendSrc: THREE.OneFactor,
       blendDst: THREE.OneMinusSrcAlphaFactor,
     }),
-  );
+  );  SUN.m.material.defines = { HSKY: 1 }; // (17d)
+
   SUN.m.renderOrder = -999.5; // the dome is -1000, the clouds on foot -999
   SUN.m.visible = false;
   scene.add(SUN.m);

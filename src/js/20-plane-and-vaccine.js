@@ -20,7 +20,7 @@ function mkPlane() {
     if (!pr && q.name && q.name.indexOf("Propeller") == 0) pr = q;
   });
   o.userData.prop = pr || G();
-  return o;
+  return hillKind(o, "HUP"); // (17d: it flies over the hills, it does not bend with them)
 }
 function mkPlaneOld() {
   const o = G(),
@@ -1016,6 +1016,7 @@ function flyFxInit() {
   // clouds: 20 puffy low-poly clusters around the player, recycled ahead as you fly
   {
     const mt = new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x8a96a8, flatShading: true });
+    mt.defines = { HSKY: 1 }; // (17d)
     FCL = [];
     const r = rng(9157);
     const o = new THREE.Object3D();
@@ -1050,6 +1051,7 @@ function flyFxInit() {
     g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(N * 6), 3));
     FWS = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.45, fog: false }));
     FWS.frustumCulled = false;
+    FWS.material.defines = { HUP: 1 }; // (they fly with the plane, 17d)
     FWS.userData.p = [];
     for (let i = 0; i < N; i++) FWS.userData.p.push([0, 0, 0, 1e9]);
     scene.add(FWS);
@@ -1122,6 +1124,7 @@ function cloudMerge() {
     m = new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x8a96a8, fog: false, depthTest: false, depthWrite: false });
   g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(n), 3));
   g.setAttribute("normal", new THREE.Float32BufferAttribute(N, 3));
+  m.defines = { HSKY: 1 };
   m.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader.replace("#include <project_vertex>", "#include <project_vertex>\ngl_Position.z=min(gl_Position.z,gl_Position.w*.99999);");
   };

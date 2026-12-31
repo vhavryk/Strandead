@@ -322,7 +322,7 @@ function genChunk(cx, cz, defer) {
             nd.c = o.c = key;
             nd.kd = nm;
             nd.bs = s;
-            o.r = 0.42 * s;
+            o.r = treeR(s);
             if (kmodels["pf-oak"]) kskin(nd);
             nd.m.scale.setScalar(s);
             nd.m.rotation.y = 0; // (unturned, as its picture far away was photographed: 25k; a random turn showed another side)

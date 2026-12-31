@@ -28,7 +28,7 @@ function hcKind(name, v) {
   m.traverse((o) => {
     if (!o.isMesh || !o.geometry || Array.isArray(o.material)) return;
     tri += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3;
-    const q = o.material.clone();
+    const q = isPf(name) ? pfMat() : o.material.clone(); // (a tree behind the houses keeps its own light, 17c: a clone would lose it)
     // a piece without a texture gets a white one: then all copies share one shader program (built in the warm-up, 25g)
     if (q.isMeshPhongMaterial && !q.map) {
       if (!HCP.white) (HCP.white = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1, THREE.RGBAFormat)).needsUpdate = true;

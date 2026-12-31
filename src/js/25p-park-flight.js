@@ -27,7 +27,7 @@ function parkTrees(k, dz, rnd) {
       x = Math.cos(a) * r,
       z = Math.sin(a) * r;
     if (Math.abs(x) < 5 && Math.sign(z) == dz) continue;
-    const s = 2 * (0.85 + rnd() * 0.35);
+    const s = treeH(rnd(), 7, 13);
     L.push([x, z, rnd() * 6, s, PKT[(i * 5 + k) % 12], i]);
   }
   return L;

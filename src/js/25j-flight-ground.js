@@ -12,7 +12,7 @@ function fgMat() {
   FGM.mat = new THREE.ShaderMaterial({
     extensions: { derivatives: true, shaderTextureLOD: true },
     uniforms: {
-      uB: FLD.uB, uN: FLD.uN, uAt: FLDT.at, uEnv: GENV, uHz: GHZ,
+      uB: FLD.uB, uN: FLD.uN, uAt: FLDT.at, uNz: FLDT.nz, uT: WTU, uEnv: GENV, uHz: GHZ,
       uO: u(V()), uF: u(V()), // camera place, forward
       uHT: HUN.uHT, uHC: HUN.uHC, uS: u(V()), uSC: u(new THREE.Color()), // the hills; where the sun is and its colour
       uL: u(new THREE.Color()), uFC: u(new THREE.Color()), uFD: u(new THREE.Vector2(1, 2)),

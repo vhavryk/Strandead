@@ -158,9 +158,11 @@ GMAT.onBeforeCompile = (sh) => {
   sh.uniforms.uB = FLD.uB;
   sh.uniforms.uN = FLD.uN;
   sh.uniforms.uAt = FLDT.at;
+  sh.uniforms.uNz = FLDT.nz;
+  sh.uniforms.uT = WTU;
   hillU(sh);
   sh.vertexShader = sh.vertexShader
-    .replace("#include <common>", "#include <common>\nvarying vec2 vGP;varying float vGD;")
+    .replace("#include <common>", "#include <common>\nvarying vec2 vGP;varying float vGD,vNz;uniform sampler2D uNz;uniform float uT;")
     // the light by the slope of the hill (17d-hills.js)
     .replace(
       "#include <beginnormal_vertex>",
@@ -168,10 +170,10 @@ GMAT.onBeforeCompile = (sh) => {
     )
     .replace(
       "#include <project_vertex>",
-      "#include <project_vertex>\nvGP=(modelMatrix*vec4(transformed,1.)).xz;vGD=length(mvPosition.xyz);",
+      "#include <project_vertex>\nvGP=(modelMatrix*vec4(transformed,1.)).xz;vGD=length(mvPosition.xyz);vNz=smoothstep(.56,.9,texture2D(uNz,vGP*.00182+vec2(.41-.004*uT,.061)).r);", // (the shadows of clouds)
     );
   sh.fragmentShader = sh.fragmentShader
-    .replace("#include <common>", "#include <common>\nvarying vec2 vGP;varying float vGD;\n#define FURW 72.\n" + FLDGL)
+    .replace("#include <common>", "#include <common>\nvarying vec2 vGP;varying float vGD,vNz;\n#define FURW 72.\n" + FLDGL)
     .replace(
       "#include <color_fragment>",
       "vec2 gF=max(fwidth(vGP),.004);vec3 gC=.8*fldC(vGP,gF);if(abs(vGP.x-288.)<200.)gC=mix(gC,diffuseColor.rgb*vColor,in1(" +

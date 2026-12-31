@@ -239,7 +239,7 @@ function park() {
     addNode("wood", Math.cos(a) * r, Math.sin(a) * r);
     const nd = nodes[nodes.length - 1];
     nd.kd = PKT[(i * 5) % 12];
-    nd.bs = 2;
+    nd.bs = 2; // 10 m high (17c)
     nd.m.scale.setScalar(2);
     obstacles[obstacles.length - 1].r = 0.84;
   }

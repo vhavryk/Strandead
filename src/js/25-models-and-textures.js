@@ -740,7 +740,7 @@ function poiFar0(p, L) {
     for (const m of td.models) if (!kmodels[m]) return undefined;
     if (!kmodels["sub-fence"] || NG.slice(0, 3).some((m) => !kmodels[m])) return undefined;
     // the tall trees behind the houses: they were not in the picture and jumped out with the real place (24.12.2026)
-    for (const [nm, lx, lz] of townDecor(td, p.x, p.z)) impAdd(L, nm, lx, lz, 0, 4.5, 0, null);
+    for (const [nm, lx, lz] of townDecor(td, p.x, p.z)) impAdd(L, nm, lx, lz, 0, treeTW(nm, p.x + lx, p.z + lz), 0, null);
     for (const [nm, lx, lz, face, fp] of townPlan(td, p.x, p.z)) {
       const com = nm.startsWith("com-");
       if (

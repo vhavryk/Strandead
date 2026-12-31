@@ -137,7 +137,7 @@ function buildPark(g, id, dz, k) {
   pu("table", 14, -17, 0, 1.8);
   if (k % 3 == 0) pu("swing", 19, -9, 0, 2.6);
   const rnd = rng(k * 977 + 13);
-  for (const [x, z, ry, sz, nm, i] of parkTrees(k, dz, rnd)) pu(["pine", "oak", "birch"][i % 3], x, z, ry, 0.42 * sz, [nm, sz]);
+  for (const [x, z, ry, sz, nm, i] of parkTrees(k, dz, rnd)) pu(["pine", "oak", "birch"][i % 3], x, z, ry, treeR(sz), [nm, sz]);
   for (let i = 0; i < 10; i++) {
     const a = rnd() * 6.283,
       r = 9 + rnd() * 13,

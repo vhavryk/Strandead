@@ -259,10 +259,10 @@ function fldRows(i, j) {
       for (let z = B.z0 + r() * 9; z < B.z1; z += 9 + r() * 9) {
         const nm = pick(r() < 0.25 ? FIRS : r() < 0.25 ? OTHERS : LEAFY),
           x = RX(z) + s * (RHW + 8 + r() * 8) * Math.sqrt(1 + dRX(z) * dRX(z)),
-          k = 0.75 + r() * 0.4;
+          k = treeH(r(), 8.7, 17.3);
         if (x < B.x0 || x >= B.x1 || r() < 0.12) continue;
         if (Math.abs(z - Math.round(z / 992) * 992) < 26 || near.some((p) => Math.hypot(x - p.x, z - p.z) < (p.r || 0) + (/^park/.test(p.id) ? 30 : 12)) || onApproach(x, z) || onRoad(x, z)) continue;
-        L.push([x, z, nm, 2 * k]);
+        L.push([x, z, nm, k]);
       }
   for (const side of [0, 1]) {
     if (!(side ? B.n : B.w)) continue;
@@ -274,10 +274,10 @@ function fldRows(i, j) {
           d = 8.5 + row * 6 + (r() - 0.5) * 3,
           x = side ? B.x0 + t : B.x0 + d,
           z = side ? B.z0 + d : B.z0 + t,
-          k = row == 2 ? 0.55 + r() * 0.3 : 0.85 + r() * 0.35; // the row at the field is of small ones
+          k = row == 2 ? treeH(r(), 3, 6) : treeH(r(), 6, 15); // the row at the field is of small ones
         if ((row == 2 && r() < 0.35) || r() < 0.05) continue;
         if (Math.hypot(x, z) < 60 || riverDist(x, z) < RHW + 18 || near.some((p) => Math.hypot(x - p.x, z - p.z) < (p.r || 0) + (/^park/.test(p.id) ? 30 : 12)) || onApproach(x, z) || onRoad(x, z) || onRoad(x + 4, z) || onRoad(x - 4, z) || onRoad(x, z + 4) || onRoad(x, z - 4)) continue; // (4 m from the asphalt)
-        L.push([x, z, nm, 2 * k]);
+        L.push([x, z, nm, k]);
       }
   }
   return L;
@@ -357,7 +357,7 @@ function parkRoad(i, j) {
 }
 // the colour of the land at p (before the light); fw: metres a pixel along x and z. Six to eight texture reads
 const FLDGL = `
-uniform sampler2D uB,uN,uAt;
+uniform sampler2D uB,uN,uAt,uNz;uniform float uT;
 const float S=${FLD.S}.,N=${FLD.N}.;
 // the lines on both sides of coordinate v: (low, high, number of the low one)
 vec3 ln(float v,float row){float i=floor(v/S+.5);vec3 o=(floor(texture2D(uN,vec2((mod(i,N)+.5)/N,row)).rgb*255.+.5)/127.-1.)*${FLD.J}.+(i+vec3(-1.,0.,1.))*S;
@@ -444,4 +444,10 @@ vec3 fldC(vec2 p,vec2 fw){
  if(abs(p.x)<940.&&abs(p.y)<540.){float q=1e3;${PARKS.map((k) => `q=min(q,length(p-vec2(${k[1].toFixed(1)},${k[2].toFixed(1)})));`).join("")}col=mix(col,gs,1.-smoothstep(46.,58.,q));}
  // darker, as in polya-flight (the user, 31.12.2026; measured there from 123 m up: the greens were 13-16 % darker than here): the greens
  // by 16 %, the rest by 8 %
- return col*mix(vec3(.92),vec3(.83,.85,.9),smoothstep(0.,.1,col.g-col.r));}`;
+ // the shadows of clouds pass over the land (taken out and asked for again by the user, 31.12.2026: as weak as they were last, 12 % darker)
+#ifdef FLYG
+ float sh=smoothstep(.56,.9,texture2D(uNz,p*.00182+vec2(.41-.004*uT,.061)).r);
+#else
+ float sh=vNz;
+#endif
+ return col*mix(vec3(1.),vec3(.875,.91,.96),sh)*mix(vec3(.92),vec3(.83,.85,.9),smoothstep(0.,.1,col.g-col.r));}`;

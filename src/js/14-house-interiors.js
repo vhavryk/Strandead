@@ -547,7 +547,10 @@ function buildTown(g, d) {
   for (const side of [-1, 1])
     for (const t of d.decor || [-40, -8, 24, 56]) {
       if (rnd() < 0.4) continue;
-      bld(g, NG[Math.floor(rnd() * 3)], ax ? t : side * 34, ax ? side * 34 : t, [0, 1], 4.5, 0);
+      const nm = NG[Math.floor(rnd() * 3)],
+        lx = ax ? t : side * 34,
+        lz = ax ? side * 34 : t;
+      bld(g, nm, lx, lz, [0, 1], treeTW(nm, g.position.x + lx, g.position.z + lz), 0);
     }
   assignLoot(g, d);
   medMin(g);

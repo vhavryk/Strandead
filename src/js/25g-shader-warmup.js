@@ -48,6 +48,14 @@ function shWarm() {
       put(new THREE.MeshPhongMaterial({ flatShading: true, shininess: 0, side, fog: false }));
       put(new THREE.MeshBasicMaterial({ side, fog: false }));
     }
+    // a boss (bossSkin, 20): without haze and with bones, a program of its own, built at the first look at one, from the plane in a frame
+    // of 103 ms (the user's dump, 31.12.2026)
+    if (kmodels["character-ooli"] && THREE.SkeletonUtils) {
+      const c = THREE.SkeletonUtils.clone(kmodels["character-ooli"]);
+      bossSkin(c);
+      g.add(c);
+      c.traverse((o) => o.isMesh && tmp.push(o.material));
+    }
     tmp.push(fgMat()); // the flight ground
     put(sunMesh().material); // the sun
     put(FGM.mat);
@@ -62,7 +70,7 @@ function shWarm() {
         if (m) g.add(m), tmp.push(m.geometry);
       }
     // ... and the copies of the houses (25y: a model drawn many times at once, each with its tint)
-    for (const nm of ["sub-a", "market-far"]) {
+    for (const nm of ["sub-a", "market-far", "pf-oak"]) {
       const k = hcKind(nm, 0),
         o = k && hcSet(k, 1, HCP.CAP);
       if (o) for (const im of o.I) (im.visible = true), g.add(im), hcw.push(im);

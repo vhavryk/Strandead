@@ -336,9 +336,11 @@ GMAT.onBeforeCompile = (sh) => {
   sh.uniforms.uB = FLD.uB;
   sh.uniforms.uN = FLD.uN;
   sh.uniforms.uAt = FLDT.at;
+  sh.uniforms.uNz = FLDT.nz;
+  sh.uniforms.uT = WTU;
   hillU(sh);
   sh.vertexShader = sh.vertexShader
-    .replace("#include <common>", "#include <common>\nvarying vec2 vGP;varying float vGD;")
+    .replace("#include <common>", "#include <common>\nvarying vec2 vGP;varying float vGD,vNz;uniform sampler2D uNz;uniform float uT;")
     // the light by the slope of the hill (17d-hills.js)
     .replace(
       "#include <beginnormal_vertex>",
@@ -346,10 +348,10 @@ GMAT.onBeforeCompile = (sh) => {
     )
     .replace(
       "#include <project_vertex>",
-      "#include <project_vertex>\nvGP=(modelMatrix*vec4(transformed,1.)).xz;vGD=length(mvPosition.xyz);",
+      "#include <project_vertex>\nvGP=(modelMatrix*vec4(transformed,1.)).xz;vGD=length(mvPosition.xyz);vNz=smoothstep(.56,.9,texture2D(uNz,vGP*.00182+vec2(.41-.004*uT,.061)).r);", // (the shadows of clouds)
     );
   sh.fragmentShader = sh.fragmentShader
-    .replace("#include <common>", "#include <common>\nvarying vec2 vGP;varying float vGD;\n#define FURW 72.\n" + FLDGL)
+    .replace("#include <common>", "#include <common>\nvarying vec2 vGP;varying float vGD,vNz;\n#define FURW 72.\n" + FLDGL)
     .replace(
       "#include <color_fragment>",
       "vec2 gF=max(fwidth(vGP),.004);vec3 gC=.8*fldC(vGP,gF);if(abs(vGP.x-288.)<200.)gC=mix(gC,diffuseColor.rgb*vColor,in1(" +
@@ -676,7 +678,7 @@ function park() {
     addNode("wood", Math.cos(a) * r, Math.sin(a) * r);
     const nd = nodes[nodes.length - 1];
     nd.kd = PKT[(i * 5) % 12];
-    nd.bs = 2;
+    nd.bs = 2; // 10 m high (17c)
     nd.m.scale.setScalar(2);
     obstacles[obstacles.length - 1].r = 0.84;
   }
@@ -3897,7 +3899,7 @@ function genChunk(cx, cz, defer) {
             nd.c = o.c = key;
             nd.kd = nm;
             nd.bs = s;
-            o.r = 0.42 * s;
+            o.r = treeR(s);
             if (kmodels["pf-oak"]) kskin(nd);
             nd.m.scale.setScalar(s);
             nd.m.rotation.y = 0; // (unturned, as its picture far away was photographed: 25k; a random turn showed another side)
@@ -11359,7 +11361,10 @@ function buildTown(g, d) {
   for (const side of [-1, 1])
     for (const t of d.decor || [-40, -8, 24, 56]) {
       if (rnd() < 0.4) continue;
-      bld(g, NG[Math.floor(rnd() * 3)], ax ? t : side * 34, ax ? side * 34 : t, [0, 1], 4.5, 0);
+      const nm = NG[Math.floor(rnd() * 3)],
+        lx = ax ? t : side * 34,
+        lz = ax ? side * 34 : t;
+      bld(g, nm, lx, lz, [0, 1], treeTW(nm, g.position.x + lx, g.position.z + lz), 0);
     }
   assignLoot(g, d);
   medMin(g);
@@ -14165,10 +14170,10 @@ function fldRows(i, j) {
       for (let z = B.z0 + r() * 9; z < B.z1; z += 9 + r() * 9) {
         const nm = pick(r() < 0.25 ? FIRS : r() < 0.25 ? OTHERS : LEAFY),
           x = RX(z) + s * (RHW + 8 + r() * 8) * Math.sqrt(1 + dRX(z) * dRX(z)),
-          k = 0.75 + r() * 0.4;
+          k = treeH(r(), 8.7, 17.3);
         if (x < B.x0 || x >= B.x1 || r() < 0.12) continue;
         if (Math.abs(z - Math.round(z / 992) * 992) < 26 || near.some((p) => Math.hypot(x - p.x, z - p.z) < (p.r || 0) + (/^park/.test(p.id) ? 30 : 12)) || onApproach(x, z) || onRoad(x, z)) continue;
-        L.push([x, z, nm, 2 * k]);
+        L.push([x, z, nm, k]);
       }
   for (const side of [0, 1]) {
     if (!(side ? B.n : B.w)) continue;
@@ -14180,10 +14185,10 @@ function fldRows(i, j) {
           d = 8.5 + row * 6 + (r() - 0.5) * 3,
           x = side ? B.x0 + t : B.x0 + d,
           z = side ? B.z0 + d : B.z0 + t,
-          k = row == 2 ? 0.55 + r() * 0.3 : 0.85 + r() * 0.35; // the row at the field is of small ones
+          k = row == 2 ? treeH(r(), 3, 6) : treeH(r(), 6, 15); // the row at the field is of small ones
         if ((row == 2 && r() < 0.35) || r() < 0.05) continue;
         if (Math.hypot(x, z) < 60 || riverDist(x, z) < RHW + 18 || near.some((p) => Math.hypot(x - p.x, z - p.z) < (p.r || 0) + (/^park/.test(p.id) ? 30 : 12)) || onApproach(x, z) || onRoad(x, z) || onRoad(x + 4, z) || onRoad(x - 4, z) || onRoad(x, z + 4) || onRoad(x, z - 4)) continue; // (4 m from the asphalt)
-        L.push([x, z, nm, 2 * k]);
+        L.push([x, z, nm, k]);
       }
   }
   return L;
@@ -14263,7 +14268,7 @@ function parkRoad(i, j) {
 }
 // the colour of the land at p (before the light); fw: metres a pixel along x and z. Six to eight texture reads
 const FLDGL = `
-uniform sampler2D uB,uN,uAt;
+uniform sampler2D uB,uN,uAt,uNz;uniform float uT;
 const float S=${FLD.S}.,N=${FLD.N}.;
 // the lines on both sides of coordinate v: (low, high, number of the low one)
 vec3 ln(float v,float row){float i=floor(v/S+.5);vec3 o=(floor(texture2D(uN,vec2((mod(i,N)+.5)/N,row)).rgb*255.+.5)/127.-1.)*${FLD.J}.+(i+vec3(-1.,0.,1.))*S;
@@ -14350,14 +14355,26 @@ vec3 fldC(vec2 p,vec2 fw){
  if(abs(p.x)<940.&&abs(p.y)<540.){float q=1e3;${PARKS.map((k) => `q=min(q,length(p-vec2(${k[1].toFixed(1)},${k[2].toFixed(1)})));`).join("")}col=mix(col,gs,1.-smoothstep(46.,58.,q));}
  // darker, as in polya-flight (the user, 31.12.2026; measured there from 123 m up: the greens were 13-16 % darker than here): the greens
  // by 16 %, the rest by 8 %
- return col*mix(vec3(.92),vec3(.83,.85,.9),smoothstep(0.,.1,col.g-col.r));}`;
+ // the shadows of clouds pass over the land (taken out and asked for again by the user, 31.12.2026: as weak as they were last, 12 % darker)
+#ifdef FLYG
+ float sh=smoothstep(.56,.9,texture2D(uNz,p*.00182+vec2(.41-.004*uT,.061)).r);
+#else
+ float sh=vNz;
+#endif
+ return col*mix(vec3(1.),vec3(.875,.91,.96),sh)*mix(vec3(.92),vec3(.83,.85,.9),smoothstep(0.,.1,col.g-col.r));}`;
 
 // ---- the trees: six kinds from the user's own game polya-flight (31.12.2026, "take the trees from there"; tools/polya_trees.py) ----
 // pf-oak, pf-birch, pf-pine (Scots pine), pf-pine2 (a pine bent by the wind), pf-spruce, pf-spruce2 (a young spruce). A model is 1 m high with
 // its trunk at 0, 0, colours at the corners, 324 to 1777 triangles. All of them share one material with the light of that game
 // (litTree), a tenth darker with the land (17b): no lamp of the scene, but soft shades baked for one sun; GENV = the time of day (impUpd, 25i), as on their pictures.
-// PFW: how wide each kind is made (kc measures a model by its width), so that at size 1 it is 3.6 to 6.5 m high; the trees of the fields are 1.1 to 2.4 times that
-const PFW = { "pf-oak": 5.3, "pf-birch": 2.55, "pf-pine": 4.9, "pf-pine2": 4.7, "pf-spruce": 3.1, "pf-spruce2": 1.75 };
+// PFW: how wide each kind is made (kc measures a model by its width along x), so that at size 1 every kind is 5 m high.
+// The heights are those of polya-flight (the user, 31.12.2026), for all kinds the same: between the fields 6 to 15 m, small ones beside
+// them 3 to 6 m, along the river 8.7 to 17.3 m, by the houses and in the parks 7 to 13 m
+const PFW = { "pf-oak": 4.82, "pf-birch": 2.195, "pf-pine": 3.815, "pf-pine2": 4.045, "pf-spruce": 2.595, "pf-spruce2": 2.42 },
+  treeH = (r, a, b) => (a + (b - a) * r) / 5, // the size of a tree a to b metres high
+  treeR = (s) => Math.min(1, 0.42 * s), // the round of its trunk one bumps into
+  // a tree by the houses of a town: its wider side in metres (bld, impAdd); the height follows from the place
+  treeTW = (nm, x, z) => ({ "pf-oak": 0.964, "pf-birch": 0.46, "pf-spruce": 0.558 })[nm] * (7 + 6 * (szk(x, z) - 0.5));
 const isPf = (nm) => PFW[nm] !== undefined;
 const PFM = { m: null };
 function pfMat() {
@@ -14770,7 +14787,7 @@ function buildPark(g, id, dz, k) {
   pu("table", 14, -17, 0, 1.8);
   if (k % 3 == 0) pu("swing", 19, -9, 0, 2.6);
   const rnd = rng(k * 977 + 13);
-  for (const [x, z, ry, sz, nm, i] of parkTrees(k, dz, rnd)) pu(["pine", "oak", "birch"][i % 3], x, z, ry, 0.42 * sz, [nm, sz]);
+  for (const [x, z, ry, sz, nm, i] of parkTrees(k, dz, rnd)) pu(["pine", "oak", "birch"][i % 3], x, z, ry, treeR(sz), [nm, sz]);
   for (let i = 0; i < 10; i++) {
     const a = rnd() * 6.283,
       r = 9 + rnd() * 13,
@@ -19754,7 +19771,7 @@ function poiFar0(p, L) {
     for (const m of td.models) if (!kmodels[m]) return undefined;
     if (!kmodels["sub-fence"] || NG.slice(0, 3).some((m) => !kmodels[m])) return undefined;
     // the tall trees behind the houses: they were not in the picture and jumped out with the real place (24.12.2026)
-    for (const [nm, lx, lz] of townDecor(td, p.x, p.z)) impAdd(L, nm, lx, lz, 0, 4.5, 0, null);
+    for (const [nm, lx, lz] of townDecor(td, p.x, p.z)) impAdd(L, nm, lx, lz, 0, treeTW(nm, p.x + lx, p.z + lz), 0, null);
     for (const [nm, lx, lz, face, fp] of townPlan(td, p.x, p.z)) {
       const com = nm.startsWith("com-");
       if (
@@ -21893,7 +21910,7 @@ function whereTxt() {
   try {
     h = location.host || location.protocol;
   } catch (e) {}
-  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build 63b87f";
+  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build e084d6";
 }
 function steerTxt() {
   const st = Math.min(1, Math.hypot(jx, jz));
@@ -22279,6 +22296,14 @@ function shWarm() {
       put(new THREE.MeshPhongMaterial({ flatShading: true, shininess: 0, side, fog: false }));
       put(new THREE.MeshBasicMaterial({ side, fog: false }));
     }
+    // a boss (bossSkin, 20): without haze and with bones, a program of its own, built at the first look at one, from the plane in a frame
+    // of 103 ms (the user's dump, 31.12.2026)
+    if (kmodels["character-ooli"] && THREE.SkeletonUtils) {
+      const c = THREE.SkeletonUtils.clone(kmodels["character-ooli"]);
+      bossSkin(c);
+      g.add(c);
+      c.traverse((o) => o.isMesh && tmp.push(o.material));
+    }
     tmp.push(fgMat()); // the flight ground
     put(sunMesh().material); // the sun
     put(FGM.mat);
@@ -22293,7 +22318,7 @@ function shWarm() {
         if (m) g.add(m), tmp.push(m.geometry);
       }
     // ... and the copies of the houses (25y: a model drawn many times at once, each with its tint)
-    for (const nm of ["sub-a", "market-far"]) {
+    for (const nm of ["sub-a", "market-far", "pf-oak"]) {
       const k = hcKind(nm, 0),
         o = k && hcSet(k, 1, HCP.CAP);
       if (o) for (const im of o.I) (im.visible = true), g.add(im), hcw.push(im);
@@ -22913,7 +22938,7 @@ function fgMat() {
   FGM.mat = new THREE.ShaderMaterial({
     extensions: { derivatives: true, shaderTextureLOD: true },
     uniforms: {
-      uB: FLD.uB, uN: FLD.uN, uAt: FLDT.at, uEnv: GENV, uHz: GHZ,
+      uB: FLD.uB, uN: FLD.uN, uAt: FLDT.at, uNz: FLDT.nz, uT: WTU, uEnv: GENV, uHz: GHZ,
       uO: u(V()), uF: u(V()), // camera place, forward
       uHT: HUN.uHT, uHC: HUN.uHC, uS: u(V()), uSC: u(new THREE.Color()), // the hills; where the sun is and its colour
       uL: u(new THREE.Color()), uFC: u(new THREE.Color()), uFD: u(new THREE.Vector2(1, 2)),
@@ -23698,7 +23723,7 @@ function parkTrees(k, dz, rnd) {
       x = Math.cos(a) * r,
       z = Math.sin(a) * r;
     if (Math.abs(x) < 5 && Math.sign(z) == dz) continue;
-    const s = 2 * (0.85 + rnd() * 0.35);
+    const s = treeH(rnd(), 7, 13);
     L.push([x, z, rnd() * 6, s, PKT[(i * 5 + k) % 12], i]);
   }
   return L;
@@ -25088,7 +25113,7 @@ function hcKind(name, v) {
   m.traverse((o) => {
     if (!o.isMesh || !o.geometry || Array.isArray(o.material)) return;
     tri += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3;
-    const q = o.material.clone();
+    const q = isPf(name) ? pfMat() : o.material.clone(); // (a tree behind the houses keeps its own light, 17c: a clone would lose it)
     // a piece without a texture gets a white one: then all copies share one shader program (built in the warm-up, 25g)
     if (q.isMeshPhongMaterial && !q.map) {
       if (!HCP.white) (HCP.white = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1, THREE.RGBAFormat)).needsUpdate = true;

@@ -2,8 +2,14 @@
 // pf-oak, pf-birch, pf-pine (Scots pine), pf-pine2 (a pine bent by the wind), pf-spruce, pf-spruce2 (a young spruce). A model is 1 m high with
 // its trunk at 0, 0, colours at the corners, 324 to 1777 triangles. All of them share one material with the light of that game
 // (litTree), a tenth darker with the land (17b): no lamp of the scene, but soft shades baked for one sun; GENV = the time of day (impUpd, 25i), as on their pictures.
-// PFW: how wide each kind is made (kc measures a model by its width), so that at size 1 it is 3.6 to 6.5 m high; the trees of the fields are 1.1 to 2.4 times that
-const PFW = { "pf-oak": 5.3, "pf-birch": 2.55, "pf-pine": 4.9, "pf-pine2": 4.7, "pf-spruce": 3.1, "pf-spruce2": 1.75 };
+// PFW: how wide each kind is made (kc measures a model by its width along x), so that at size 1 every kind is 5 m high.
+// The heights are those of polya-flight (the user, 31.12.2026), for all kinds the same: between the fields 6 to 15 m, small ones beside
+// them 3 to 6 m, along the river 8.7 to 17.3 m, by the houses and in the parks 7 to 13 m
+const PFW = { "pf-oak": 4.82, "pf-birch": 2.195, "pf-pine": 3.815, "pf-pine2": 4.045, "pf-spruce": 2.595, "pf-spruce2": 2.42 },
+  treeH = (r, a, b) => (a + (b - a) * r) / 5, // the size of a tree a to b metres high
+  treeR = (s) => Math.min(1, 0.42 * s), // the round of its trunk one bumps into
+  // a tree by the houses of a town: its wider side in metres (bld, impAdd); the height follows from the place
+  treeTW = (nm, x, z) => ({ "pf-oak": 0.964, "pf-birch": 0.46, "pf-spruce": 0.558 })[nm] * (7 + 6 * (szk(x, z) - 0.5));
 const isPf = (nm) => PFW[nm] !== undefined;
 const PFM = { m: null };
 function pfMat() {

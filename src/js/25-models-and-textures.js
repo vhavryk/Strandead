@@ -116,8 +116,8 @@ if (!kl) {
                 }
               } else if (k.startsWith("ap-")) m.color.multiplyScalar(1.5);
               else if (k.startsWith("lp-")) m.color.multiplyScalar(1.6);
-              // the white of the plane is the golden cream of polya-flight (the user, 31.12.2026), then darker still (he, the same day): in the sun about 235 / 205 / 140
-              if (k == "ap-plane" && m.name == "White") m.color.setRGB(0.576, 0.547, 0.4);
+              // the white of the plane is the golden cream of polya-flight (the user, 31.12.2026), then darker (235 / 205 / 140), then much lighter again: in the sun about 255 / 238 / 165
+              if (k == "ap-plane" && m.name == "White") m.color.setRGB(0.64, 0.635, 0.472);
               if (
                 !k.startsWith("tile-") &&
                 !k.startsWith("rd-") &&

@@ -108,7 +108,23 @@ function droneAvoid(p) {
     }
   }
 }
-const _drt = { x: 0, z: 0 };
+const _drt = { x: 0, z: 0 },
+  _dra = { x: 0, z: 0 };
+// the drone has weight (the user, 31.12.2026: "it changes its way more softly"): the speed it wants comes in over DRV.A (a sixth of a
+// second for two thirds of it, at most DRV.M m/s more in a second), so it speeds up, brakes and turns in a curve. Before, it took the new way in one frame
+const DRV = { A: 6, M: 70 };
+function drMove(m, wx, wz, dt) {
+  const u = m.userData,
+    k = 1 - Math.exp(-dt * DRV.A);
+  let ax = (wx - (u.vx || 0)) * k,
+    az = (wz - (u.vz || 0)) * k;
+  const l = Math.hypot(ax, az),
+    q = l > DRV.M * dt ? (DRV.M * dt) / l : 1;
+  u.vx = (u.vx || 0) + ax * q;
+  u.vz = (u.vz || 0) + az * q;
+  m.position.x += u.vx * dt;
+  m.position.z += u.vz * dt;
+}
 // one step of at most st metres towards (tx, tz), round the buildings (by their corners) and the trees in the way
 function drGo(m, tx, tz, st, dt) {
   const p = m.position,
@@ -124,10 +140,9 @@ function drGo(m, tx, tz, st, dt) {
     if (u.over) {
       if (g < 2) u.over = 0;
       else if (p.y > 15) {
-        const s = Math.min(g, Math.max(st, 14 * dt));
-        p.x += (gx / g) * s;
-        p.z += (gz / g) * s;
-      }
+        const s = Math.min(g, Math.max(st, 14 * dt)) / (dt || 1);
+        drMove(m, (gx / g) * s, (gz / g) * s, dt);
+      } else drMove(m, 0, 0, dt);
       if (u.over) return;
     }
     u.pt = (u.pt || 0) + dt;
@@ -146,7 +161,7 @@ function drGo(m, tx, tz, st, dt) {
   let dx = (u.wp ? u.wp[0] : _drt.x) - p.x,
     dz = (u.wp ? u.wp[1] : _drt.z) - p.z,
     d = Math.hypot(dx, dz);
-  if (d < 0.01) return;
+  if (d < 0.01) return drMove(m, 0, 0, dt);
   if (u.wp) {
     st = Math.max(st, 16 * dt); // (round a house: no slowing down at its corner)
     if (d < 1.5) u.wt = 0;
@@ -178,10 +193,23 @@ function drGo(m, tx, tz, st, dt) {
     dx = nx / l;
     dz = nz / l;
   } else if ((u.sdT = (u.sdT || 0) - dt) <= 0) u.sd = 0;
-  const s = Math.min(d, st);
-  p.x += dx * s;
-  p.z += dz * s;
-  droneAvoid(p);
+  const s = Math.min(d, st) / (dt || 1);
+  drMove(m, dx * s, dz * s, dt);
+  // too near a wall or a trunk: gently out of there (12 m/s at most), and no longer towards it; it used to jump out in one frame
+  _dra.x = p.x;
+  _dra.z = p.z;
+  droneAvoid(_dra);
+  const ox = _dra.x - p.x,
+    oz = _dra.z - p.z,
+    ol = Math.hypot(ox, oz);
+  if (ol > 1e-4) {
+    const f = Math.min(ol, 12 * dt) / ol,
+      vn = Math.min(0, (u.vx * ox + u.vz * oz) / ol) * (1 - Math.exp(-dt * 14));
+    p.x += ox * f;
+    p.z += oz * f;
+    u.vx -= (vn * ox) / ol;
+    u.vz -= (vn * oz) / ol;
+  }
 }
 // near a shot (DRS seconds before and after it) the drone turns slowly on the spot, one turn in 9 s; else it faces the hero
 const DRS = 3;
@@ -328,11 +356,13 @@ function drView(m, t, dt, slow) {
     vz = m.position.z - cam.position.z,
     vl = Math.hypot(vx, vy, vz) || 1,
     off = (vx * _drv.x + vy * _drv.y + vz * _drv.z) / vl < 0.82, // cos 35 deg
-    k = Math.min(1, dt * (off ? 7 : 3)),
+    k = Math.min(1, dt * (off ? 4 : 2.2)), // (7 and 3 before it had weight: with that it would swing past its place)
     yy = m.userData.over ? Math.max(ty, 18) : ty,
     top = 40 + (DRIVE && VAN ? Math.abs(VAN.v) * 1.2 : 0); // m/s
   drGo(m, tx, tz, Math.min(top * dt, Math.hypot(tx - m.position.x, tz - m.position.z) * k), dt);
-  m.position.y += (yy - m.position.y) * k;
+  const u = m.userData;
+  u.vy = (u.vy || 0) + (((yy - m.position.y) * k) / (dt || 1) - (u.vy || 0)) * (1 - Math.exp(-dt * DRV.A));
+  m.position.y += u.vy * dt;
   drTurn(m, dt, slow);
 }
 // flies up and to the side; true once it is gone (~5 s)

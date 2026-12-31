@@ -349,7 +349,7 @@ GMAT.onBeforeCompile = (sh) => {
       "#include <project_vertex>\nvGP=(modelMatrix*vec4(transformed,1.)).xz;vGD=length(mvPosition.xyz);",
     );
   sh.fragmentShader = sh.fragmentShader
-    .replace("#include <common>", "#include <common>\nvarying vec2 vGP;varying float vGD;\n#define FURW 18.\n" + FLDGL)
+    .replace("#include <common>", "#include <common>\nvarying vec2 vGP;varying float vGD;\n#define FURW 72.\n" + FLDGL)
     .replace(
       "#include <color_fragment>",
       "vec2 gF=max(fwidth(vGP),.004);vec3 gC=.8*fldC(vGP,gF);if(abs(vGP.x-288.)<200.)gC=mix(gC,diffuseColor.rgb*vColor,in1(" +
@@ -13966,8 +13966,10 @@ function fldTex() {
       }
     c.putImageData(g, 0, 0);
   });
-  FLDT.at.value = FLDT.fly = tex(2048, (c, N) => {
-    const n = N / 4;
+  // the rows of the 16 fields; w: how many times wider (and fewer) they are
+  const rows = (c, N, w) => {
+    const n = N / 4,
+      z = 512 / n; // (the waves of the rows are counted in pixels of the big picture)
     for (let k = 0; k < 16; k++) {
       const r = rnd(k, 88),
         m = k % 4,
@@ -13975,17 +13977,17 @@ function fldTex() {
         g = c.createImageData(n, n),
         d = g.data,
         base = [0xb7c348, 0xfab53c, 0xd09951, 0x83aa38][group],
-        count = [14 + 2 * m, 34 + m * 6, 54 + m * 7, 22 + 4 * m][group];
+        count = [14 + 2 * m, 34 + m * 6, 54 + m * 7, 22 + 4 * m][group] / w;
       c.save();
       c.translate(m * n, group * n);
       c.beginPath();
       c.rect(0, 0, n, n);
       c.clip();
       for (let y = 0; y < n; y++) {
-        const sy = 3 * sin(y * 0.009 + 1.3 * k);
+        const sy = 3 * sin(y * z * 0.009 + 1.3 * k);
         for (let x = 0; x < n; x++) {
           const i = 4 * (x + y * n),
-            t = ((x + sy + sin(x * 0.03 + y * 0.013) * 0.86) / n) * count,
+            t = ((x * z + sy + sin((x * 0.03 + y * 0.013) * z) * 0.86) / 512) * count,
             ed = min(x, y, n - 1 - x, n - 1 - y);
           let a = 1;
           if (group === 0) a = (floor(t) % 2 ? 0.936 : 1.043) + (t % 1) * 0.025;
@@ -14006,9 +14008,13 @@ function fldTex() {
       c.putImageData(g, m * n, group * n);
       c.restore();
     }
-    // on foot and in the car the picture without the tractor's tracks, half the size: from close they were only blurred dark
-    // spots (user, 31.12.2026: no dark spots on the fields); fldUpd changes the two over
-    FLDT.foot = tex(1024, (q, w) => q.drawImage(c.canvas, 0, 0, w, w));
+  };
+  // on foot and in the car another picture: a quarter of the stripes (the user, 31.12.2026) and no tractor's tracks, half the size: from
+  // close the tracks were only blurred dark spots; fldUpd changes the two over
+  FLDT.foot = tex(1024, (c, N) => rows(c, N, 4));
+  FLDT.at.value = FLDT.fly = tex(2048, (c, N) => {
+    const n = N / 4;
+    rows(c, N, 1);
     for (let k = 0; k < 16; k++) {
       const m = k % 4,
         group = floor(k / 4);
@@ -14069,7 +14075,7 @@ function fldBlock(i, j) {
   const hit = POIS.filter((p) => FR(p) && !p.wt && // (wind turbines stand in the fields)
        !/in$/.test(p.id) && Math.hypot(Math.max(x0 - p.x, 0, p.x - x1), Math.max(z0 - p.z, 0, p.z - z1)) < FR(p) + 12),
     p0 = hit.reduce((a, p) => (!a || FR(p) > FR(a) ? p : a), null),
-    // two places far from each other (or one that is too big to note): all grass
+    // two places far from each other (or one that is too big to note): one green striped field, no meadow
     grass = hit.some((p) => FR(p) > 480 || Math.hypot(p.x - p0.x, p.z - p0.z) + FR(p) > FR(p0) + 40),
     w = r() < 0.72,
     n = r() < 0.72,
@@ -14086,6 +14092,8 @@ function fldBlock(i, j) {
       while (c < CROPS.length - 1 && u > CROPS[c][0]) u -= CROPS[c++][0];
     }
     last = c;
+    // blocks with several places: were plain grass, now one green striped field up to the houses, without round meadows (the user, 31.12.2026)
+    if (grass) c = q % 2 ? 3 : 0;
     const q0 = CROPS[c][1 + Math.floor(r() * 5)],
       l = 0.92 + r() * 0.08; // (never over 1: a byte over 255 starts again from 0, yellow fields came out emerald)
     // (the last byte: which of the 16 pictures)
@@ -14285,15 +14293,11 @@ vec3 fldC(vec2 p,vec2 fw){
  float gw=.5+.5*sin(p.x*.1257+1.5*sin(p.y*.083))*(1.-smoothstep(6.,25.,max(fw.x,fw.y)));
 #endif
  vec3 gs=mix(vec3(.315,.435,.18),vec3(.355,.48,.20),gw)*(1.+.03*nz),col=gs;
-#ifdef FLYG
- // from the plane a block that is all grass looks like a green field: pastel, as the green crops are (the user, 25.12.2026)
- {vec2 e=min(a,b)-3.2;col=mix(col,vec3(.38,.50,.20)*pt,gr*in1(e.x,fw.x)*in1(e.y,fw.y));}
-#endif
  // the fields: distance to the block's own edges
  // up to the dirt road itself, the trees stand on the field: no green strips between the fields (the user, 31.12.2026; before 11 m of grass,
  // 36 m on the sides with trees)
  vec2 lo=a-3.2,hi=b-3.2,sz=vec2(X.y-X.x,Z.y-Z.x)-6.4;
- float m=in1(lo.x,fw.x)*in1(hi.x,fw.x)*in1(lo.y,fw.y)*in1(hi.y,fw.y)*(1.-gr);
+ float m=in1(lo.x,fw.x)*in1(hi.x,fw.x)*in1(lo.y,fw.y)*in1(hi.y,fw.y);
  float pk=0.;
  if(A.w>9.&&(m>0.||A.w<200.)){vec4 M=floor(bk(c,4.)*255.+.5);float md=M.z*2.-length(p-c*S-(M.xy-127.)*6.);m*=1.-in1(md,max(fw.x,fw.y));if(A.w<200.)pk=smoothstep(8.,16.,md);}
 #ifndef FLYG
@@ -14319,7 +14323,7 @@ vec3 fldC(vec2 p,vec2 fw){
 #ifndef FLYG
  // from close, where the picture is only a blur (2.5 pixels a metre): furrows, grooves with a light rim, a grain
  if(f<.6){float u=fract(v/FURW*2.+.004*sin(w*1.9))*FURW*.5,fu=f+.05,q=1.-smoothstep(.05,.1,f);
- float fr=q*(.07*(in1(u-FURW*.5+.7,fu)-in1(u-FURW*.5+.35,fu))-.12*in1(u-FURW*.5+.35,fu))+.075*fur(v,1.6,f);
+ float fr=q*(.07*(in1(u-FURW*.5+.7,fu)-in1(u-FURW*.5+.35,fu))-.12*in1(u-FURW*.5+.35,fu))+.075*fur(v,6.4,f);
  fc*=(1.+fr)*(1.+.07*(hs(floor(mod(p,256.)*9.))-.5)*(1.-smoothstep(.03,.15,f)));}
 #endif
  // a grass strip between two crops
@@ -17507,7 +17511,23 @@ function droneAvoid(p) {
     }
   }
 }
-const _drt = { x: 0, z: 0 };
+const _drt = { x: 0, z: 0 },
+  _dra = { x: 0, z: 0 };
+// the drone has weight (the user, 31.12.2026: "it changes its way more softly"): the speed it wants comes in over DRV.A (a sixth of a
+// second for two thirds of it, at most DRV.M m/s more in a second), so it speeds up, brakes and turns in a curve. Before, it took the new way in one frame
+const DRV = { A: 6, M: 70 };
+function drMove(m, wx, wz, dt) {
+  const u = m.userData,
+    k = 1 - Math.exp(-dt * DRV.A);
+  let ax = (wx - (u.vx || 0)) * k,
+    az = (wz - (u.vz || 0)) * k;
+  const l = Math.hypot(ax, az),
+    q = l > DRV.M * dt ? (DRV.M * dt) / l : 1;
+  u.vx = (u.vx || 0) + ax * q;
+  u.vz = (u.vz || 0) + az * q;
+  m.position.x += u.vx * dt;
+  m.position.z += u.vz * dt;
+}
 // one step of at most st metres towards (tx, tz), round the buildings (by their corners) and the trees in the way
 function drGo(m, tx, tz, st, dt) {
   const p = m.position,
@@ -17523,10 +17543,9 @@ function drGo(m, tx, tz, st, dt) {
     if (u.over) {
       if (g < 2) u.over = 0;
       else if (p.y > 15) {
-        const s = Math.min(g, Math.max(st, 14 * dt));
-        p.x += (gx / g) * s;
-        p.z += (gz / g) * s;
-      }
+        const s = Math.min(g, Math.max(st, 14 * dt)) / (dt || 1);
+        drMove(m, (gx / g) * s, (gz / g) * s, dt);
+      } else drMove(m, 0, 0, dt);
       if (u.over) return;
     }
     u.pt = (u.pt || 0) + dt;
@@ -17545,7 +17564,7 @@ function drGo(m, tx, tz, st, dt) {
   let dx = (u.wp ? u.wp[0] : _drt.x) - p.x,
     dz = (u.wp ? u.wp[1] : _drt.z) - p.z,
     d = Math.hypot(dx, dz);
-  if (d < 0.01) return;
+  if (d < 0.01) return drMove(m, 0, 0, dt);
   if (u.wp) {
     st = Math.max(st, 16 * dt); // (round a house: no slowing down at its corner)
     if (d < 1.5) u.wt = 0;
@@ -17577,10 +17596,23 @@ function drGo(m, tx, tz, st, dt) {
     dx = nx / l;
     dz = nz / l;
   } else if ((u.sdT = (u.sdT || 0) - dt) <= 0) u.sd = 0;
-  const s = Math.min(d, st);
-  p.x += dx * s;
-  p.z += dz * s;
-  droneAvoid(p);
+  const s = Math.min(d, st) / (dt || 1);
+  drMove(m, dx * s, dz * s, dt);
+  // too near a wall or a trunk: gently out of there (12 m/s at most), and no longer towards it; it used to jump out in one frame
+  _dra.x = p.x;
+  _dra.z = p.z;
+  droneAvoid(_dra);
+  const ox = _dra.x - p.x,
+    oz = _dra.z - p.z,
+    ol = Math.hypot(ox, oz);
+  if (ol > 1e-4) {
+    const f = Math.min(ol, 12 * dt) / ol,
+      vn = Math.min(0, (u.vx * ox + u.vz * oz) / ol) * (1 - Math.exp(-dt * 14));
+    p.x += ox * f;
+    p.z += oz * f;
+    u.vx -= (vn * ox) / ol;
+    u.vz -= (vn * oz) / ol;
+  }
 }
 // near a shot (DRS seconds before and after it) the drone turns slowly on the spot, one turn in 9 s; else it faces the hero
 const DRS = 3;
@@ -17727,11 +17759,13 @@ function drView(m, t, dt, slow) {
     vz = m.position.z - cam.position.z,
     vl = Math.hypot(vx, vy, vz) || 1,
     off = (vx * _drv.x + vy * _drv.y + vz * _drv.z) / vl < 0.82, // cos 35 deg
-    k = Math.min(1, dt * (off ? 7 : 3)),
+    k = Math.min(1, dt * (off ? 4 : 2.2)), // (7 and 3 before it had weight: with that it would swing past its place)
     yy = m.userData.over ? Math.max(ty, 18) : ty,
     top = 40 + (DRIVE && VAN ? Math.abs(VAN.v) * 1.2 : 0); // m/s
   drGo(m, tx, tz, Math.min(top * dt, Math.hypot(tx - m.position.x, tz - m.position.z) * k), dt);
-  m.position.y += (yy - m.position.y) * k;
+  const u = m.userData;
+  u.vy = (u.vy || 0) + (((yy - m.position.y) * k) / (dt || 1) - (u.vy || 0)) * (1 - Math.exp(-dt * DRV.A));
+  m.position.y += u.vy * dt;
   drTurn(m, dt, slow);
 }
 // flies up and to the side; true once it is gone (~5 s)
@@ -19096,8 +19130,8 @@ if (!kl) {
                 }
               } else if (k.startsWith("ap-")) m.color.multiplyScalar(1.5);
               else if (k.startsWith("lp-")) m.color.multiplyScalar(1.6);
-              // the white of the plane is the golden cream of polya-flight (the user, 31.12.2026), then darker still (he, the same day): in the sun about 235 / 205 / 140
-              if (k == "ap-plane" && m.name == "White") m.color.setRGB(0.576, 0.547, 0.4);
+              // the white of the plane is the golden cream of polya-flight (the user, 31.12.2026), then darker (235 / 205 / 140), then much lighter again: in the sun about 255 / 238 / 165
+              if (k == "ap-plane" && m.name == "White") m.color.setRGB(0.64, 0.635, 0.472);
               if (
                 !k.startsWith("tile-") &&
                 !k.startsWith("rd-") &&
@@ -21859,7 +21893,7 @@ function whereTxt() {
   try {
     h = location.host || location.protocol;
   } catch (e) {}
-  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build 73877c";
+  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build 63b87f";
 }
 function steerTxt() {
   const st = Math.min(1, Math.hypot(jx, jz));

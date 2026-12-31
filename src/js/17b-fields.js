@@ -60,8 +60,10 @@ function fldTex() {
       }
     c.putImageData(g, 0, 0);
   });
-  FLDT.at.value = FLDT.fly = tex(2048, (c, N) => {
-    const n = N / 4;
+  // the rows of the 16 fields; w: how many times wider (and fewer) they are
+  const rows = (c, N, w) => {
+    const n = N / 4,
+      z = 512 / n; // (the waves of the rows are counted in pixels of the big picture)
     for (let k = 0; k < 16; k++) {
       const r = rnd(k, 88),
         m = k % 4,
@@ -69,17 +71,17 @@ function fldTex() {
         g = c.createImageData(n, n),
         d = g.data,
         base = [0xb7c348, 0xfab53c, 0xd09951, 0x83aa38][group],
-        count = [14 + 2 * m, 34 + m * 6, 54 + m * 7, 22 + 4 * m][group];
+        count = [14 + 2 * m, 34 + m * 6, 54 + m * 7, 22 + 4 * m][group] / w;
       c.save();
       c.translate(m * n, group * n);
       c.beginPath();
       c.rect(0, 0, n, n);
       c.clip();
       for (let y = 0; y < n; y++) {
-        const sy = 3 * sin(y * 0.009 + 1.3 * k);
+        const sy = 3 * sin(y * z * 0.009 + 1.3 * k);
         for (let x = 0; x < n; x++) {
           const i = 4 * (x + y * n),
-            t = ((x + sy + sin(x * 0.03 + y * 0.013) * 0.86) / n) * count,
+            t = ((x * z + sy + sin((x * 0.03 + y * 0.013) * z) * 0.86) / 512) * count,
             ed = min(x, y, n - 1 - x, n - 1 - y);
           let a = 1;
           if (group === 0) a = (floor(t) % 2 ? 0.936 : 1.043) + (t % 1) * 0.025;
@@ -100,9 +102,13 @@ function fldTex() {
       c.putImageData(g, m * n, group * n);
       c.restore();
     }
-    // on foot and in the car the picture without the tractor's tracks, half the size: from close they were only blurred dark
-    // spots (user, 31.12.2026: no dark spots on the fields); fldUpd changes the two over
-    FLDT.foot = tex(1024, (q, w) => q.drawImage(c.canvas, 0, 0, w, w));
+  };
+  // on foot and in the car another picture: a quarter of the stripes (the user, 31.12.2026) and no tractor's tracks, half the size: from
+  // close the tracks were only blurred dark spots; fldUpd changes the two over
+  FLDT.foot = tex(1024, (c, N) => rows(c, N, 4));
+  FLDT.at.value = FLDT.fly = tex(2048, (c, N) => {
+    const n = N / 4;
+    rows(c, N, 1);
     for (let k = 0; k < 16; k++) {
       const m = k % 4,
         group = floor(k / 4);
@@ -163,7 +169,7 @@ function fldBlock(i, j) {
   const hit = POIS.filter((p) => FR(p) && !p.wt && // (wind turbines stand in the fields)
        !/in$/.test(p.id) && Math.hypot(Math.max(x0 - p.x, 0, p.x - x1), Math.max(z0 - p.z, 0, p.z - z1)) < FR(p) + 12),
     p0 = hit.reduce((a, p) => (!a || FR(p) > FR(a) ? p : a), null),
-    // two places far from each other (or one that is too big to note): all grass
+    // two places far from each other (or one that is too big to note): one green striped field, no meadow
     grass = hit.some((p) => FR(p) > 480 || Math.hypot(p.x - p0.x, p.z - p0.z) + FR(p) > FR(p0) + 40),
     w = r() < 0.72,
     n = r() < 0.72,
@@ -180,6 +186,8 @@ function fldBlock(i, j) {
       while (c < CROPS.length - 1 && u > CROPS[c][0]) u -= CROPS[c++][0];
     }
     last = c;
+    // blocks with several places: were plain grass, now one green striped field up to the houses, without round meadows (the user, 31.12.2026)
+    if (grass) c = q % 2 ? 3 : 0;
     const q0 = CROPS[c][1 + Math.floor(r() * 5)],
       l = 0.92 + r() * 0.08; // (never over 1: a byte over 255 starts again from 0, yellow fields came out emerald)
     // (the last byte: which of the 16 pictures)
@@ -379,15 +387,11 @@ vec3 fldC(vec2 p,vec2 fw){
  float gw=.5+.5*sin(p.x*.1257+1.5*sin(p.y*.083))*(1.-smoothstep(6.,25.,max(fw.x,fw.y)));
 #endif
  vec3 gs=mix(vec3(.315,.435,.18),vec3(.355,.48,.20),gw)*(1.+.03*nz),col=gs;
-#ifdef FLYG
- // from the plane a block that is all grass looks like a green field: pastel, as the green crops are (the user, 25.12.2026)
- {vec2 e=min(a,b)-3.2;col=mix(col,vec3(.38,.50,.20)*pt,gr*in1(e.x,fw.x)*in1(e.y,fw.y));}
-#endif
  // the fields: distance to the block's own edges
  // up to the dirt road itself, the trees stand on the field: no green strips between the fields (the user, 31.12.2026; before 11 m of grass,
  // 36 m on the sides with trees)
  vec2 lo=a-3.2,hi=b-3.2,sz=vec2(X.y-X.x,Z.y-Z.x)-6.4;
- float m=in1(lo.x,fw.x)*in1(hi.x,fw.x)*in1(lo.y,fw.y)*in1(hi.y,fw.y)*(1.-gr);
+ float m=in1(lo.x,fw.x)*in1(hi.x,fw.x)*in1(lo.y,fw.y)*in1(hi.y,fw.y);
  float pk=0.;
  if(A.w>9.&&(m>0.||A.w<200.)){vec4 M=floor(bk(c,4.)*255.+.5);float md=M.z*2.-length(p-c*S-(M.xy-127.)*6.);m*=1.-in1(md,max(fw.x,fw.y));if(A.w<200.)pk=smoothstep(8.,16.,md);}
 #ifndef FLYG
@@ -413,7 +417,7 @@ vec3 fldC(vec2 p,vec2 fw){
 #ifndef FLYG
  // from close, where the picture is only a blur (2.5 pixels a metre): furrows, grooves with a light rim, a grain
  if(f<.6){float u=fract(v/FURW*2.+.004*sin(w*1.9))*FURW*.5,fu=f+.05,q=1.-smoothstep(.05,.1,f);
- float fr=q*(.07*(in1(u-FURW*.5+.7,fu)-in1(u-FURW*.5+.35,fu))-.12*in1(u-FURW*.5+.35,fu))+.075*fur(v,1.6,f);
+ float fr=q*(.07*(in1(u-FURW*.5+.7,fu)-in1(u-FURW*.5+.35,fu))-.12*in1(u-FURW*.5+.35,fu))+.075*fur(v,6.4,f);
  fc*=(1.+fr)*(1.+.07*(hs(floor(mod(p,256.)*9.))-.5)*(1.-smoothstep(.03,.15,f)));}
 #endif
  // a grass strip between two crops

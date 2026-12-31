@@ -3,7 +3,6 @@ const JUICE = {
   POP_MAX: 16, // damage words on screen at once
   POP_LIFE: 0.8, // s
   SHAKE_HURT: 0.035, // camera shake when you take damage (+0.008 per point, up to 0.07)
-  SHAKE_KILL: 0.018, // a short kick when an enemy dies
   VIB_HURT: 35, // ms
   VIB_KILL: 15, // ms
 };
@@ -154,26 +153,16 @@ function juiceHit(f, kill) {
   if (kill) {
     sfx("kill");
     deathFx(f);
-    SHK = Math.max(SHK, JUICE.SHAKE_KILL);
     vib(JUICE.VIB_KILL);
     if (f.type == "brute" || f.boss) {
-      // a big one: the world stops for a moment and the view shakes harder (the user, 23.12.2026)
+      // a big one: the world stops for a moment (the user, 23.12.2026)
       HSTOP.t = f.boss ? HSTOP.BOSS : HSTOP.BIG;
-      SHK = Math.max(SHK, f.boss ? 0.09 : 0.06);
       vib(60);
     }
     f._lh = undefined;
   }
 }
-// ---- the kick of a shot: the view jumps up a little and comes back (the user, 23.12.2026); the aim itself (pitch) stays ----
-const KICK = { p: 0, BACK: 14, pistol: 0.022, shotgun: 0.06, rifle: 0.011, MAX: 0.08 };
-function kickShot(t) {
-  KICK.p = Math.min(KICK.MAX, KICK.p + (KICK[t] || 0.02));
-  heldKick(t); // the gun itself: the muzzle up and back (25za)
-  // (no light on the world: a shot made the sky light 40 % stronger for 0.07 s, the whole real world to 120 m went 24 %
-  // brighter and the pictures and the sky did not; with the rifle the view flickered 9 times a second. The user,
-  // 24.12.2026: "when you shoot the picture changes". The flash at the barrel stays, muzzleFlash in 09)
-}
+// (the kick of a shot, the view jumping up, was taken out: the user, 31.12.2026: "do not jerk the screen when shooting"; the gun itself still kicks, 25za)
 // ---- running: thin white streaks fly past at the sides, as in the plane (the user, 26.12.2026: the view must not widen); walking: the camera goes up and down with the steps (the user, 24.12.2026) ----
 const RUNV = { fov: 70, BOB: 1.5, w: 0, p: [] };
 function runView(dt, running) {

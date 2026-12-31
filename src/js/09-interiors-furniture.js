@@ -726,7 +726,7 @@ function shoot() {
   const n = sh ? 5 : 1;
   const tw = TOOLX[t];
   muzzleFlash(t);
-  kickShot(t); // (25a)
+  heldKick(t); // the gun kicks, the screen does not (25za)
   tw.updateMatrixWorld(true);
   cam.updateMatrixWorld(true);
   const MZ = tw

@@ -972,7 +972,8 @@ function wsShow() {
       Math.max(0, ...(WS.uh || [0])).toFixed(1) +
       ")   render submit " +
       WS.r.toFixed(1) +
-      " ms",
+      " ms   graphics chip " +
+      gpuText(),
     "  of JS: world streaming " +
       (WS.st || 0).toFixed(1) +
       " ms (new chunks " +
@@ -2985,8 +2986,7 @@ function loop(ts) {
   else {
     cam.position.set(pl.position.x, pl.position.y + 1.7 - deathSink() + stepBob(), pl.position.z);
     runView(dt, EN > 0 && BOB.a > 0.01); // (25a)
-    KICK.p *= Math.exp(-dt * KICK.BACK); // the kick of a shot dies away (25a)
-    cam.rotation.set(pitch + KICK.p + (SHK > 0 ? (R() - 0.5) * SHK : 0), yaw + (SHK > 0 ? (R() - 0.5) * SHK : 0), deathRoll());
+    cam.rotation.set(pitch + (SHK > 0 ? (R() - 0.5) * SHK : 0), yaw + (SHK > 0 ? (R() - 0.5) * SHK : 0), deathRoll());
     wakeUpd(dtRaw); // the beginning of a new game (25t)
     wakeLog();
   }
@@ -3043,6 +3043,7 @@ function loop(ts) {
   roomWarm(); // (25g)
   chunkWarm(); // (25g)
   cabUpd(); // the cabin of the car: nothing of the world is drawn under its panel (25zb)
+  gpuBegin(); // (25e)
   if (farPass()) {
     // the far places are drawn already (25x): the near world goes over them without clearing the picture
     // (a colour background makes three clear the picture even then: it is taken away for this pass)
@@ -3061,6 +3062,7 @@ function loop(ts) {
   if (JT.on && JT.step) ren.getContext().readPixels(0, 0, 1, 1, 6408, 5121, JTPX); // jerk test: wait until the GPU is done
   heldDraw(dt, l > 0.1 && !DRIVE && !FLYING, EN > 0); // the thing in the hands (25za) or the cabin of the car (25zb)
   stickDraw(); // (25q)
+  gpuEnd();
   WS.r = performance.now() - _r;
   pageProbe();
   if (WS.on && WS.box && WS.box.style.display !== "none") wsShow(); // (the report is hidden: built only on copy)

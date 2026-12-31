@@ -782,6 +782,7 @@ function streamIn() {
   }
   WTU.value = performance.now() / 1000;
   WHU.value = RHW + 2.5;
+  if (FARG && FLYING && FAR.hole && FARG.geometry === FAR.hole) FARG.geometry = FAR.full; // (on foot: with a hole, 25x)
   if (FARG && FLYING) FARG.position.set(Math.round(pl.position.x / 100) * 100, -0.3, Math.round(pl.position.z / 100) * 100);
   if (FLYING && SIGNFLY && FRN % 10 == 3) signLod();
   if (FLYING && SIGNFLY && FRN % 2 == 1) fscUpd();

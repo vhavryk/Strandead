@@ -385,3 +385,40 @@ function jtGuard() {
   jtPart(JT.L.length);
   say("Debug: jerk test stopped (you changed plane / car / foot)");
 }
+
+// the graphics chip's own time for one frame in 15 (31.12.2026: "late" frames did not tell whether the chip or the browser is slow).
+// Not every phone gives it: then the dump says so
+const GPUT = { e: null, q: null, run: 0, n: 0, l: [] };
+function gpuBegin() {
+  try {
+    const g = ren.getContext();
+    if (GPUT.e === null) GPUT.e = (g.createQuery && g.getExtension("EXT_disjoint_timer_query_webgl2")) || 0;
+    if (!GPUT.e) return;
+    if (GPUT.q) {
+      if (!g.getQueryParameter(GPUT.q, g.QUERY_RESULT_AVAILABLE)) return;
+      if (!g.getParameter(GPUT.e.GPU_DISJOINT_EXT)) {
+        GPUT.l.push(g.getQueryParameter(GPUT.q, g.QUERY_RESULT) / 1e6);
+        if (GPUT.l.length > 40) GPUT.l.shift();
+      }
+      g.deleteQuery(GPUT.q);
+      GPUT.q = null;
+    }
+    if (++GPUT.n % 15) return;
+    GPUT.q = g.createQuery();
+    g.beginQuery(GPUT.e.TIME_ELAPSED_EXT, GPUT.q);
+    GPUT.run = 1;
+  } catch (e) {
+    GPUT.e = 0;
+  }
+}
+function gpuEnd() {
+  if (!GPUT.run) return;
+  GPUT.run = 0;
+  ren.getContext().endQuery(GPUT.e.TIME_ELAPSED_EXT);
+}
+function gpuText() {
+  if (!GPUT.e) return "not given by this browser";
+  if (!GPUT.l.length) return "no numbers yet";
+  const a = GPUT.l.slice().sort((x, y) => x - y);
+  return (a.reduce((x, y) => x + y, 0) / a.length).toFixed(1) + " ms (middle " + a[a.length >> 1].toFixed(1) + ", worst " + a[a.length - 1].toFixed(1) + " of the last " + a.length + ")";
+}

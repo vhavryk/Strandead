@@ -1393,7 +1393,8 @@ function wsShow() {
       Math.max(0, ...(WS.uh || [0])).toFixed(1) +
       ")   render submit " +
       WS.r.toFixed(1) +
-      " ms",
+      " ms   graphics chip " +
+      gpuText(),
     "  of JS: world streaming " +
       (WS.st || 0).toFixed(1) +
       " ms (new chunks " +
@@ -3406,8 +3407,7 @@ function loop(ts) {
   else {
     cam.position.set(pl.position.x, pl.position.y + 1.7 - deathSink() + stepBob(), pl.position.z);
     runView(dt, EN > 0 && BOB.a > 0.01); // (25a)
-    KICK.p *= Math.exp(-dt * KICK.BACK); // the kick of a shot dies away (25a)
-    cam.rotation.set(pitch + KICK.p + (SHK > 0 ? (R() - 0.5) * SHK : 0), yaw + (SHK > 0 ? (R() - 0.5) * SHK : 0), deathRoll());
+    cam.rotation.set(pitch + (SHK > 0 ? (R() - 0.5) * SHK : 0), yaw + (SHK > 0 ? (R() - 0.5) * SHK : 0), deathRoll());
     wakeUpd(dtRaw); // the beginning of a new game (25t)
     wakeLog();
   }
@@ -3464,6 +3464,7 @@ function loop(ts) {
   roomWarm(); // (25g)
   chunkWarm(); // (25g)
   cabUpd(); // the cabin of the car: nothing of the world is drawn under its panel (25zb)
+  gpuBegin(); // (25e)
   if (farPass()) {
     // the far places are drawn already (25x): the near world goes over them without clearing the picture
     // (a colour background makes three clear the picture even then: it is taken away for this pass)
@@ -3482,6 +3483,7 @@ function loop(ts) {
   if (JT.on && JT.step) ren.getContext().readPixels(0, 0, 1, 1, 6408, 5121, JTPX); // jerk test: wait until the GPU is done
   heldDraw(dt, l > 0.1 && !DRIVE && !FLYING, EN > 0); // the thing in the hands (25za) or the cabin of the car (25zb)
   stickDraw(); // (25q)
+  gpuEnd();
   WS.r = performance.now() - _r;
   pageProbe();
   if (WS.on && WS.box && WS.box.style.display !== "none") wsShow(); // (the report is hidden: built only on copy)
@@ -4271,6 +4273,7 @@ function streamIn() {
   }
   WTU.value = performance.now() / 1000;
   WHU.value = RHW + 2.5;
+  if (FARG && FLYING && FAR.hole && FARG.geometry === FAR.hole) FARG.geometry = FAR.full; // (on foot: with a hole, 25x)
   if (FARG && FLYING) FARG.position.set(Math.round(pl.position.x / 100) * 100, -0.3, Math.round(pl.position.z / 100) * 100);
   if (FLYING && SIGNFLY && FRN % 10 == 3) signLod();
   if (FLYING && SIGNFLY && FRN % 2 == 1) fscUpd();
@@ -8832,7 +8835,7 @@ function shoot() {
   const n = sh ? 5 : 1;
   const tw = TOOLX[t];
   muzzleFlash(t);
-  kickShot(t); // (25a)
+  heldKick(t); // the gun kicks, the screen does not (25za)
   tw.updateMatrixWorld(true);
   cam.updateMatrixWorld(true);
   const MZ = tw
@@ -19900,7 +19903,6 @@ const JUICE = {
   POP_MAX: 16, // damage words on screen at once
   POP_LIFE: 0.8, // s
   SHAKE_HURT: 0.035, // camera shake when you take damage (+0.008 per point, up to 0.07)
-  SHAKE_KILL: 0.018, // a short kick when an enemy dies
   VIB_HURT: 35, // ms
   VIB_KILL: 15, // ms
 };
@@ -20051,26 +20053,16 @@ function juiceHit(f, kill) {
   if (kill) {
     sfx("kill");
     deathFx(f);
-    SHK = Math.max(SHK, JUICE.SHAKE_KILL);
     vib(JUICE.VIB_KILL);
     if (f.type == "brute" || f.boss) {
-      // a big one: the world stops for a moment and the view shakes harder (the user, 23.12.2026)
+      // a big one: the world stops for a moment (the user, 23.12.2026)
       HSTOP.t = f.boss ? HSTOP.BOSS : HSTOP.BIG;
-      SHK = Math.max(SHK, f.boss ? 0.09 : 0.06);
       vib(60);
     }
     f._lh = undefined;
   }
 }
-// ---- the kick of a shot: the view jumps up a little and comes back (the user, 23.12.2026); the aim itself (pitch) stays ----
-const KICK = { p: 0, BACK: 14, pistol: 0.022, shotgun: 0.06, rifle: 0.011, MAX: 0.08 };
-function kickShot(t) {
-  KICK.p = Math.min(KICK.MAX, KICK.p + (KICK[t] || 0.02));
-  heldKick(t); // the gun itself: the muzzle up and back (25za)
-  // (no light on the world: a shot made the sky light 40 % stronger for 0.07 s, the whole real world to 120 m went 24 %
-  // brighter and the pictures and the sky did not; with the rifle the view flickered 9 times a second. The user,
-  // 24.12.2026: "when you shoot the picture changes". The flash at the barrel stays, muzzleFlash in 09)
-}
+// (the kick of a shot, the view jumping up, was taken out: the user, 31.12.2026: "do not jerk the screen when shooting"; the gun itself still kicks, 25za)
 // ---- running: thin white streaks fly past at the sides, as in the plane (the user, 26.12.2026: the view must not widen); walking: the camera goes up and down with the steps (the user, 24.12.2026) ----
 const RUNV = { fov: 70, BOB: 1.5, w: 0, p: [] };
 function runView(dt, running) {
@@ -21599,7 +21591,7 @@ function whereTxt() {
   try {
     h = location.host || location.protocol;
   } catch (e) {}
-  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build 43787f";
+  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build 66417b";
 }
 function steerTxt() {
   const st = Math.min(1, Math.hypot(jx, jz));
@@ -21747,6 +21739,43 @@ function jtGuard() {
   if (!JT.on || jtMode() == JT.mode) return;
   jtPart(JT.L.length);
   say("Debug: jerk test stopped (you changed plane / car / foot)");
+}
+
+// the graphics chip's own time for one frame in 15 (31.12.2026: "late" frames did not tell whether the chip or the browser is slow).
+// Not every phone gives it: then the dump says so
+const GPUT = { e: null, q: null, run: 0, n: 0, l: [] };
+function gpuBegin() {
+  try {
+    const g = ren.getContext();
+    if (GPUT.e === null) GPUT.e = (g.createQuery && g.getExtension("EXT_disjoint_timer_query_webgl2")) || 0;
+    if (!GPUT.e) return;
+    if (GPUT.q) {
+      if (!g.getQueryParameter(GPUT.q, g.QUERY_RESULT_AVAILABLE)) return;
+      if (!g.getParameter(GPUT.e.GPU_DISJOINT_EXT)) {
+        GPUT.l.push(g.getQueryParameter(GPUT.q, g.QUERY_RESULT) / 1e6);
+        if (GPUT.l.length > 40) GPUT.l.shift();
+      }
+      g.deleteQuery(GPUT.q);
+      GPUT.q = null;
+    }
+    if (++GPUT.n % 15) return;
+    GPUT.q = g.createQuery();
+    g.beginQuery(GPUT.e.TIME_ELAPSED_EXT, GPUT.q);
+    GPUT.run = 1;
+  } catch (e) {
+    GPUT.e = 0;
+  }
+}
+function gpuEnd() {
+  if (!GPUT.run) return;
+  GPUT.run = 0;
+  ren.getContext().endQuery(GPUT.e.TIME_ELAPSED_EXT);
+}
+function gpuText() {
+  if (!GPUT.e) return "not given by this browser";
+  if (!GPUT.l.length) return "no numbers yet";
+  const a = GPUT.l.slice().sort((x, y) => x - y);
+  return (a.reduce((x, y) => x + y, 0) / a.length).toFixed(1) + " ms (middle " + a[a.length >> 1].toFixed(1) + ", worst " + a[a.length - 1].toFixed(1) + " of the last " + a.length + ")";
 }
 
 // ---- drone laser: charge-up and shot, shared by the three drones (21-drone.js, RV and ZN in 19-villages-and-market.js) ----
@@ -24643,7 +24672,28 @@ function farUpd() {
     farLay(FARG);
   }
   FARG.visible = true;
-  FARG.position.set(Math.round(pl.position.x / 100) * 100, -0.3, Math.round(pl.position.z / 100) * 100);
+  // a hole round the hero, where the ground underfoot covers it anyway: without it the plane's heavy ground was worked out for the whole
+  // lower half of the screen and then drawn over (the user's dumps on foot, 31.12.2026: 50 frames a second)
+  if (!FAR.hole) {
+    // (45 m: over the river the look goes on down to the water, 3 m lower, 2.4 times as far, and that must be nearer than the 120 m
+    // of the near world: with 85 m there was a white gap on the other bank)
+    const H = 45,
+      R = 2600,
+      v = [];
+    for (const [x0, z0, x1, z1] of [
+      [-R, -R, R, -H],
+      [-R, H, R, R],
+      [-R, -H, -H, H],
+      [H, -H, R, H],
+    ])
+      v.push(x0, 0, z0, x0, 0, z1, x1, 0, z1, x0, 0, z0, x1, 0, z1, x1, 0, z0);
+    FAR.hole = new THREE.BufferGeometry();
+    FAR.hole.setAttribute("position", new THREE.Float32BufferAttribute(v, 3));
+    FAR.full = FARG.geometry;
+  }
+  if (FARG.geometry !== FAR.hole) FAR.full = FARG.geometry;
+  FARG.geometry = FAR.hole;
+  FARG.position.set(cam.position.x, -0.3, cam.position.z);
   ftUpd();
   for (const o of FTR.m.values()) if (o.m && !o.m.visible) o.m.visible = true;
   if (!PKF.t || Math.hypot(pl.position.x - PKF.x, pl.position.z - PKF.z) > 600) {

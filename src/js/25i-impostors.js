@@ -18,6 +18,8 @@ const IMT = { N: 8, T: 128, W: 2048, H: 3072, ELS: [0.035, 0.35, 0.785], bs: 0.1
 const IMV = { N: 16, T: 64, W: 1024, H: 1024, el: 0.35, hz: 300, far: 700, near: 170, yaw: 1, rt: null, e: new Map(), n: 0, mat: null, ms: 0 };
 const IMPC = { value: new THREE.Vector3() }, // the camera's place
   IMPS = { sc: null, oc: null }; // the studio
+// the pattern of a dissolve: a number 0 to 1 for each pixel (the same in the picture and in the real tree, 17c)
+const FDN = "fract(52.98*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))))";
 function impInit(K) {
   if (K.rt) return;
   K.rt = new THREE.WebGLRenderTarget(K.W, K.H, {
@@ -58,7 +60,7 @@ function impInit(K) {
         // imp: corner x (-0.5 / 0.5), corner y (0 / 1), size in metres, number of the first picture (+ the turn / 2 pi if K.yaw)
         `vec2 iD=uCam.xz-(modelMatrix*vec4(position,1.)).xz;
 float iB=floor(imp.w);float iA=atan(iD.x,iD.y)*${(K.N / (2 * Math.PI)).toFixed(6)}${K.yaw ? `-fract(imp.w)*${K.N}.` : ""},iF=floor(iA),iN=mod(iF,${K.N}.)+iB,iM=mod(iF+1.,${K.N}.)+iB;
-float iL=length(iD);iD/=max(iL,.01);vGl=${K.yaw || K === IMP ? "0." : "fract(imp.w)*2."};
+float iL=length(iD);iD/=max(iL,.01);vGl=${K.yaw || K === IMP ? "0." : K.ELS ? `uNr>0.?clamp((uNr+8.-iL)/16.,0.,1.):fract(imp.w)*1.0204` : "fract(imp.w)*2."};
 ${
           // houses: a photo is up to 11 degrees off, so its house was 8 % narrower to 20 % wider than the real one from that
           // side. IMPE holds how far each photo's house goes to the left and to the right; between two photos the real edge
@@ -83,13 +85,14 @@ vU2=(vec2(mod(iM,iP),floor(iM/iP))+vec2(iV+.5,imp.y))/vec2(iP,${(K.H / K.T).toFi
       .replace(
         "#include <map_fragment>",
         (K.far ? `if(vWL.y>${K.far - 400}.&&(vWL.y-${K.far - 400}.)/400.>fract(52.98*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584)))))discard;\n` : "") +
+          (K.ELS ? "if(vGl>0.&&" + FDN + "<vGl)discard;\n" : "") +
           (K.ELS ? "vec4 iT=elT();diffuseColor*=vec4(iT.rgb/max(iT.a,.02),iT.a);" : "vec4 iT;if(vWL.x<.01)iT=texture2D(map,vUv);else if(vWL.x>.99)iT=texture2D(map,vU2);else iT=mix(texture2D(map,vUv),texture2D(map,vU2),vWL.x);diffuseColor*=vec4(iT.rgb/max(iT.a,.02),iT.a);"),
       )
       // as pale with distance as the land around them (25j)
       .replace(
         "#include <fog_fragment>",
         // + the autumn glow of a tree (the real one: emissive in tintObj, 17): in the fraction of imp.w, treeGlow
-        "gl_FragColor.rgb=(gl_FragColor.rgb+vec3(.22,.2,0.)*vGl)*vHz.a+vHz.rgb;\n#include <fog_fragment>",
+        "gl_FragColor.rgb=(gl_FragColor.rgb" + (K.ELS ? "" : "+vec3(.22,.2,0.)*vGl") + ")*vHz.a+vHz.rgb;\n#include <fog_fragment>",
       );
   };
 }
@@ -103,7 +106,7 @@ function impEls(sh, K) {
       "#include <project_vertex>",
       `{vec3 tP=(modelMatrix*vec4(position,1.)).xyz,vc=-(transpose(mat3(viewMatrix))*viewMatrix[3].xyz);
 vec3 C=vec3(vc.x-tP.x,vc.y-hillAt(tP.xz),vc.z-tP.z); // the eye from the foot of the tree
-float sz=imp.z*step(iL,${K.far}.)*step(uNr,iL),eL=clamp(atan(C.y-.4*imp.z,max(iL,1.)),0.,1.2),sE=sin(eL),cE=cos(eL),Y=(imp.y-${K.bs})*1.02;
+float sz=imp.z*step(iL,${K.far}.)*step(vGl,.999),eL=clamp(atan(C.y-.4*imp.z,max(iL,1.)),0.,1.2),sE=sin(eL),cE=cos(eL),Y=(imp.y-${K.bs})*1.02;
 vec3 Q=(vec3(iD.y,0.,-iD.x)*imp.x+vec3(-iD.x*sE,cE,-iD.y*sE)*Y)*sz;
 Q=C+(Q-C)*(1.-min(.5,.5*imp.z*sE/max(length(C),1.))); // nearer to the eye, the same place on the screen: so the land does not cut the crown
 transformed=position+Q;

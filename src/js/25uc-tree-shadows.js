@@ -54,7 +54,7 @@ function treesRound(x, z, R, f) {
     J = FLD.J + 1;
   for (let i = Math.floor((x - R - J) / S); i <= Math.floor((x + R + J) / S); i++)
     for (let j = Math.floor((z - R - J) / S); j <= Math.floor((z + R + J) / S); j++) for (const t of fldRows(i, j)) if (Math.abs(t[0] - x) < R && Math.abs(t[1] - z) < R) f(t[0], t[1], t[2], t[3], t[4]);
-  if (PKF.l) for (const t of PKF.l) if (Math.abs(t[0] - x) < R && Math.abs(t[1] - z) < R) f(t[0], t[1], t[2], t[3], 0);
+  if (PKF.l) for (const t of PKF.l) if (Math.abs(t[0] - x) < R && Math.abs(t[1] - z) < R) f(t[0], t[1], t[2], t[3], t[4]);
 }
 // each frame before the drawing
 function tshUpd() {

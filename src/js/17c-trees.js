@@ -11,12 +11,13 @@ const PFW = { "pf-oak": 4.82, "pf-birch": 2.195, "pf-pine": 3.815, "pf-pine2": 4
   // a tree by the houses of a town: its wider side in metres (bld, impAdd); the height follows from the place
   treeTW = (nm, x, z) => ({ "pf-oak": 0.964, "pf-birch": 0.46, "pf-spruce": 0.558 })[nm] * (7 + 6 * (szk(x, z) - 0.5));
 const isPf = (nm) => PFW[nm] !== undefined;
-const PFM = { m: null };
-function pfMat() {
-  if (PFM.m) return PFM.m;
-  const m = (PFM.m = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+const PFM = { m: null, f: null };
+// fd: the material of a tree that is just taking the place of its picture: drawn in a share of the pixels, instanceColor.x (25ub, 25x)
+function pfMat(fd) {
+  if (fd ? PFM.f : PFM.m) return fd ? PFM.f : PFM.m;
+  const m = (PFM[fd ? "f" : "m"] = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }));
   m.defines = { HRIG: 1 }; // (17d: a tree stands upright on a slope)
-  m.customProgramCacheKey = () => "pftree";
+  m.customProgramCacheKey = () => (fd ? "pftreef" : "pftree");
   m.onBeforeCompile = (sh) => {
     hillU(sh);
     sh.vertexShader = sh.vertexShader.replace(
@@ -29,6 +30,9 @@ pn=mat3(instanceMatrix)*pn;
 pn=normalize(mat3(modelMatrix)*pn);
 vColor.xyz*=.9*(.84+.1*pn.y+.37*(clamp(.5+.5*dot(pn,vec3(.487,.811,.324)),0.,1.)-.38));}`,
     );
+    if (!fd) return;
+    sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying float vFd;").replace("#include <color_vertex>", "vColor.xyz=color.xyz;vFd=instanceColor.x;");
+    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vFd;").replace("void main() {", "void main() {\nif(" + FDN + ">=vFd)discard;");
   };
   return m;
 }

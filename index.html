@@ -683,6 +683,7 @@ function park() {
     const nd = nodes[nodes.length - 1];
     nd.kd = PKT[(i * 5) % 12];
     nd.bs = 2; // 10 m high (17c)
+    nd.m.rotation.y = 0; // (as its picture)
     nd.m.scale.setScalar(2);
     obstacles[obstacles.length - 1].r = 0.84;
   }
@@ -14415,12 +14416,13 @@ const PFW = { "pf-oak": 4.82, "pf-birch": 2.195, "pf-pine": 3.815, "pf-pine2": 4
   // a tree by the houses of a town: its wider side in metres (bld, impAdd); the height follows from the place
   treeTW = (nm, x, z) => ({ "pf-oak": 0.964, "pf-birch": 0.46, "pf-spruce": 0.558 })[nm] * (7 + 6 * (szk(x, z) - 0.5));
 const isPf = (nm) => PFW[nm] !== undefined;
-const PFM = { m: null };
-function pfMat() {
-  if (PFM.m) return PFM.m;
-  const m = (PFM.m = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+const PFM = { m: null, f: null };
+// fd: the material of a tree that is just taking the place of its picture: drawn in a share of the pixels, instanceColor.x (25ub, 25x)
+function pfMat(fd) {
+  if (fd ? PFM.f : PFM.m) return fd ? PFM.f : PFM.m;
+  const m = (PFM[fd ? "f" : "m"] = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }));
   m.defines = { HRIG: 1 }; // (17d: a tree stands upright on a slope)
-  m.customProgramCacheKey = () => "pftree";
+  m.customProgramCacheKey = () => (fd ? "pftreef" : "pftree");
   m.onBeforeCompile = (sh) => {
     hillU(sh);
     sh.vertexShader = sh.vertexShader.replace(
@@ -14433,6 +14435,9 @@ pn=mat3(instanceMatrix)*pn;
 pn=normalize(mat3(modelMatrix)*pn);
 vColor.xyz*=.9*(.84+.1*pn.y+.37*(clamp(.5+.5*dot(pn,vec3(.487,.811,.324)),0.,1.)-.38));}`,
     );
+    if (!fd) return;
+    sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying float vFd;").replace("#include <color_vertex>", "vColor.xyz=color.xyz;vFd=instanceColor.x;");
+    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vFd;").replace("void main() {", "void main() {\nif(" + FDN + ">=vFd)discard;");
   };
   return m;
 }
@@ -21957,7 +21962,7 @@ function whereTxt() {
   try {
     h = location.host || location.protocol;
   } catch (e) {}
-  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build 7f3446";
+  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build d24396";
 }
 function steerTxt() {
   const st = Math.min(1, Math.hypot(jx, jz));
@@ -22438,7 +22443,12 @@ function shWarm() {
         });
       }
     }
-    kmodels["pf-oak"] && kmodels["pf-oak"].traverse((o) => o.isMesh && g.add(new THREE.InstancedMesh(o.geometry, pfMat(), 1))); // the trees in their batches (25ub)
+    kmodels["pf-oak"] && kmodels["pf-oak"].traverse((o) => {
+      if (!o.isMesh) return;
+      const f = new THREE.InstancedMesh(o.geometry, pfMat(1), 1);
+      f.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(3), 3);
+      g.add(new THREE.InstancedMesh(o.geometry, pfMat(), 1), f);
+    }); // the trees in their batches (25ub)
     bitInit(); // the sparks (09), the pieces of stones (25zc)
     chkInit();
     rainInit(); // a shower and its drops on the ground (25d)
@@ -22682,6 +22692,8 @@ const IMT = { N: 8, T: 128, W: 2048, H: 3072, ELS: [0.035, 0.35, 0.785], bs: 0.1
 const IMV = { N: 16, T: 64, W: 1024, H: 1024, el: 0.35, hz: 300, far: 700, near: 170, yaw: 1, rt: null, e: new Map(), n: 0, mat: null, ms: 0 };
 const IMPC = { value: new THREE.Vector3() }, // the camera's place
   IMPS = { sc: null, oc: null }; // the studio
+// the pattern of a dissolve: a number 0 to 1 for each pixel (the same in the picture and in the real tree, 17c)
+const FDN = "fract(52.98*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))))";
 function impInit(K) {
   if (K.rt) return;
   K.rt = new THREE.WebGLRenderTarget(K.W, K.H, {
@@ -22722,7 +22734,7 @@ function impInit(K) {
         // imp: corner x (-0.5 / 0.5), corner y (0 / 1), size in metres, number of the first picture (+ the turn / 2 pi if K.yaw)
         `vec2 iD=uCam.xz-(modelMatrix*vec4(position,1.)).xz;
 float iB=floor(imp.w);float iA=atan(iD.x,iD.y)*${(K.N / (2 * Math.PI)).toFixed(6)}${K.yaw ? `-fract(imp.w)*${K.N}.` : ""},iF=floor(iA),iN=mod(iF,${K.N}.)+iB,iM=mod(iF+1.,${K.N}.)+iB;
-float iL=length(iD);iD/=max(iL,.01);vGl=${K.yaw || K === IMP ? "0." : "fract(imp.w)*2."};
+float iL=length(iD);iD/=max(iL,.01);vGl=${K.yaw || K === IMP ? "0." : K.ELS ? `uNr>0.?clamp((uNr+8.-iL)/16.,0.,1.):fract(imp.w)*1.0204` : "fract(imp.w)*2."};
 ${
           // houses: a photo is up to 11 degrees off, so its house was 8 % narrower to 20 % wider than the real one from that
           // side. IMPE holds how far each photo's house goes to the left and to the right; between two photos the real edge
@@ -22747,13 +22759,14 @@ vU2=(vec2(mod(iM,iP),floor(iM/iP))+vec2(iV+.5,imp.y))/vec2(iP,${(K.H / K.T).toFi
       .replace(
         "#include <map_fragment>",
         (K.far ? `if(vWL.y>${K.far - 400}.&&(vWL.y-${K.far - 400}.)/400.>fract(52.98*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584)))))discard;\n` : "") +
+          (K.ELS ? "if(vGl>0.&&" + FDN + "<vGl)discard;\n" : "") +
           (K.ELS ? "vec4 iT=elT();diffuseColor*=vec4(iT.rgb/max(iT.a,.02),iT.a);" : "vec4 iT;if(vWL.x<.01)iT=texture2D(map,vUv);else if(vWL.x>.99)iT=texture2D(map,vU2);else iT=mix(texture2D(map,vUv),texture2D(map,vU2),vWL.x);diffuseColor*=vec4(iT.rgb/max(iT.a,.02),iT.a);"),
       )
       // as pale with distance as the land around them (25j)
       .replace(
         "#include <fog_fragment>",
         // + the autumn glow of a tree (the real one: emissive in tintObj, 17): in the fraction of imp.w, treeGlow
-        "gl_FragColor.rgb=(gl_FragColor.rgb+vec3(.22,.2,0.)*vGl)*vHz.a+vHz.rgb;\n#include <fog_fragment>",
+        "gl_FragColor.rgb=(gl_FragColor.rgb" + (K.ELS ? "" : "+vec3(.22,.2,0.)*vGl") + ")*vHz.a+vHz.rgb;\n#include <fog_fragment>",
       );
   };
 }
@@ -22767,7 +22780,7 @@ function impEls(sh, K) {
       "#include <project_vertex>",
       `{vec3 tP=(modelMatrix*vec4(position,1.)).xyz,vc=-(transpose(mat3(viewMatrix))*viewMatrix[3].xyz);
 vec3 C=vec3(vc.x-tP.x,vc.y-hillAt(tP.xz),vc.z-tP.z); // the eye from the foot of the tree
-float sz=imp.z*step(iL,${K.far}.)*step(uNr,iL),eL=clamp(atan(C.y-.4*imp.z,max(iL,1.)),0.,1.2),sE=sin(eL),cE=cos(eL),Y=(imp.y-${K.bs})*1.02;
+float sz=imp.z*step(iL,${K.far}.)*step(vGl,.999),eL=clamp(atan(C.y-.4*imp.z,max(iL,1.)),0.,1.2),sE=sin(eL),cE=cos(eL),Y=(imp.y-${K.bs})*1.02;
 vec3 Q=(vec3(iD.y,0.,-iD.x)*imp.x+vec3(-iD.x*sE,cE,-iD.y*sE)*Y)*sz;
 Q=C+(Q-C)*(1.-min(.5,.5*imp.z*sE/max(length(C),1.))); // nearer to the eye, the same place on the screen: so the land does not cut the crown
 transformed=position+Q;
@@ -23809,7 +23822,9 @@ function parkTrees(k, dz, rnd) {
       z = Math.sin(a) * r;
     if (Math.abs(x) < 5 && Math.sign(z) == dz) continue;
     const s = treeH(rnd(), 7, 13);
-    L.push([x, z, rnd() * 6, s, PKT[(i * 5 + k) % 12], i]);
+    const nm = PKT[(i * 5 + k) % 12],
+      q = Math.floor(rnd() * (nm == "pf-oak" || nm == "pf-birch" ? 4 : 2)); // (turned as its picture was photographed)
+    L.push([x, z, (q * Math.PI) / 2, s, nm, i, q]);
   }
   return L;
 }
@@ -23824,9 +23839,9 @@ function pkMake() {
   const T = [],
     O = [],
     cut = nodes.filter((n) => n.type == "wood" && n.t > 0),
-    tree = (x, z, nm, s) => {
-      const e = IMT.e.get(nm + "0");
-      if (e && !cut.some((n) => Math.hypot(n.x - x, n.z - z) < 0.5)) T.push([x, z, e.kx * treeW(nm) * s, e.first, 0xffffff]), PKF.l.push([x, z, nm, s]);
+    tree = (x, z, nm, s, q = 0) => {
+      const e = IMT.e.get(nm + q);
+      if (e && !cut.some((n) => Math.hypot(n.x - x, n.z - z) < 0.5)) T.push([x, z, e.kx * treeW(nm) * s, e.first, 0xffffff]), PKF.l.push([x, z, nm, s, q]);
     },
     big = (k, px, pz) => {
       for (const [n, x, z, ry] of parkBig(k)) {
@@ -23848,7 +23863,7 @@ function pkMake() {
   for (const P of parksNear(PKF.x, PKF.z, 2400)) {
     const [, px, pz, dz] = P,
       k = parkNo(P);
-    for (const [x, z, , s, nm] of parkTrees(k, dz, rng(k * 977 + 13))) tree(px + x, pz + z, nm, s);
+    for (const [x, z, , s, nm, , q] of parkTrees(k, dz, rng(k * 977 + 13))) tree(px + x, pz + z, nm, s, q);
     big(k, px, pz);
   }
   PKF.t = impMesh(T, IMT);
@@ -24695,7 +24710,9 @@ function tbAdd(n) {
   });
 }
 // one more tree into its batch: el = its place, 16 numbers
-function tbPut(geo, mat, el) {
+// fd < 1: it is just taking the place of its picture
+function tbPut(geo, mat, el, fd) {
+  if (fd < 1) mat = pfMat(1);
   const k = geo.id * 65536 + mat.id;
   let b = TB.M.get(k);
   if (!b || b.n >= b.cap) {
@@ -24704,7 +24721,9 @@ function tbPut(geo, mat, el) {
     m.frustumCulled = false;
     m.matrixAutoUpdate = false;
     m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    if (fd < 1) (m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3)).setUsage(THREE.DynamicDrawUsage);
     if (b) {
+      if (fd < 1) m.instanceColor.array.set(b.m.instanceColor.array.subarray(0, b.n * 3));
       m.instanceMatrix.array.set(b.m.instanceMatrix.array.subarray(0, b.n * 16));
       scene.remove(b.m);
       b.m.dispose();
@@ -24714,6 +24733,7 @@ function tbPut(geo, mat, el) {
     TB.M.set(k, b);
   }
   b.m.instanceMatrix.array.set(el, b.n * 16);
+  if (fd < 1) b.m.instanceColor.array[b.n * 3] = fd;
   b.n++;
 }
 function tbUpd() {
@@ -24736,6 +24756,7 @@ function tbUpd() {
       // on the ground: past it stands its picture (25x); no pictures: to the corners of the view. In flight: as near as the pictures
       // give way (IMT.near, 25i), 8 m overlap
       lim = FLYING ? IMT.near + 8 : farOk() ? cam.far : cam.far * 1.5,
+      fo = farOk() && !!IMT.n,
       cx = cam.position.x,
       cz = cam.position.z,
       out = (x, z, R) => {
@@ -24754,11 +24775,18 @@ function tbUpd() {
           TB.n++;
           // (where it takes the picture's place it is 2 % smaller, as the pictures come out, and grows to its size over 40 m)
           TB.o.compose(TB.p.set(x, 0, z), TB.q.setFromAxisAngle(YB.up, (q * Math.PI) / 2), TB.s.setScalar(s * (1 - 0.02 * Math.max(0, Math.min(1, (Math.hypot(x - cx, z - cz) - 80) / 40)))));
-          for (const [geo, mat, t] of ybParts(nm, treeW(nm))) tbPut(geo, mat, TB.w.multiplyMatrices(TB.o, t).elements);
+          for (const [geo, mat, t] of ybParts(nm, treeW(nm))) tbPut(geo, mat, TB.w.multiplyMatrices(TB.o, t).elements, Math.min(1, (IMT.near + 8 - Math.hypot(x - cx, z - cz)) / 16));
         });
     } else
       for (const n of nodes) {
         if (!n.tb || !n.m.visible || out(n.x, n.z, 3.2 * (n.bs || 1) + 1)) continue;
+        // its share against its picture (farHide, 25x). Not known: its picture still stands there; or there is none: shown after 2 s
+        let fd = 1;
+        if (fo && n.kd) {
+          if (n.fd === undefined && Math.hypot(n.x - cx, n.z - cz) < lim - 25) n.fc = (n.fc || 0) + 1;
+          fd = n.fd === undefined ? (n.fc > 120 ? 1 : 0) : n.fd;
+          if (!fd) continue;
+        }
         let q = n.m,
           vis = true;
         while (q.parent) {
@@ -24767,13 +24795,14 @@ function tbUpd() {
         }
         if (!vis || q !== scene) continue;
         TB.n++;
-        for (const o of n.tb) tbPut(o.geometry, o.material, o.matrixWorld.elements);
+        for (const o of n.tb) tbPut(o.geometry, o.material, o.matrixWorld.elements, fd);
       }
   }
   for (const b of M.values()) {
     b.m.count = b.n;
     b.m.visible = b.n > 0;
     if (b.n) b.m.instanceMatrix.needsUpdate = true;
+    if (b.n && b.m.instanceColor) b.m.instanceColor.needsUpdate = true;
   }
 }
 
@@ -24833,7 +24862,7 @@ function treesRound(x, z, R, f) {
     J = FLD.J + 1;
   for (let i = Math.floor((x - R - J) / S); i <= Math.floor((x + R + J) / S); i++)
     for (let j = Math.floor((z - R - J) / S); j <= Math.floor((z + R + J) / S); j++) for (const t of fldRows(i, j)) if (Math.abs(t[0] - x) < R && Math.abs(t[1] - z) < R) f(t[0], t[1], t[2], t[3], t[4]);
-  if (PKF.l) for (const t of PKF.l) if (Math.abs(t[0] - x) < R && Math.abs(t[1] - z) < R) f(t[0], t[1], t[2], t[3], 0);
+  if (PKF.l) for (const t of PKF.l) if (Math.abs(t[0] - x) < R && Math.abs(t[1] - z) < R) f(t[0], t[1], t[2], t[3], t[4]);
 }
 // each frame before the drawing
 function tshUpd() {
@@ -25256,6 +25285,23 @@ FAR.W = 10;
 // picture goes away FAR.HT seconds later, one by one. Walking away the picture comes back before the real one fades.
 // A picture is 4 corners with a size (25i: imp.z): a hidden one gets size 0 ----
 FAR.HT = 0.3;
+// a tree does it another way (the user, 1.1.2027: "in the car they jump too": for a moment the picture and the real tree stood in each other
+// and looked thicker, then the picture went at once): the picture dissolves into the real tree in FAR.TF seconds, pixel by pixel, never both in
+// one pixel (as in polya-flight). The real tree n is drawn by its share n.fd (25ub), the picture by the fraction of imp.w (25i)
+FAR.TF = 0.45;
+FAR.NK = null; // the trees by place, made when one is looked for
+function farNode(x, z) {
+  const k = (a, b) => Math.round(a * 10) * 4e6 + Math.round(b * 10);
+  if (!FAR.NK) {
+    FAR.NK = new Map();
+    for (const n of nodes) if (n.tb) FAR.NK.set(k(n.x, n.z), n);
+  }
+  for (const a of [0, 0.1, -0.1]) for (const b of [0, 0.1, -0.1]) {
+    const n = FAR.NK.get(k(x + a, z + b));
+    if (n) return n;
+  }
+  return null;
+}
 FAR.T = new Set();
 // what stands in for a picture's real thing: "chunk" = a tree of the field rows (in the chunk), "poi" = a house of
 // place p (its real group), "park" = a tree or a big thing of a park (the real group of the park around it)
@@ -25272,7 +25318,9 @@ function farTrack(m, kind, p) {
     xz[2 * i + 1] = q[i * 12 + 2];
     sz[i] = a[i * 16 + 2];
   }
-  m.userData.fx = { n, xz, sz, ht: new Float32Array(n), hid: new Uint8Array(n), nh: 0, kind, p };
+  const first = new Float32Array(n);
+  for (let i = 0; i < n; i++) first[i] = Math.floor(a[i * 16 + 3]);
+  m.userData.fx = { n, xz, sz, first, tr: m.material === IMT.mat, f: new Float32Array(n), nd: [], ht: new Float32Array(n), hid: new Uint8Array(n), nh: 0, kind, p };
   if (m.userData.hl) m.userData.fx.hc = m.userData.hl.map((h) => ({ h, o: null })); // the houses as copies (25y)
   FAR.T.add(m);
 }
@@ -25281,7 +25329,15 @@ function farShowAll(m) {
     a = m.geometry.attributes.imp;
   if (!F || !F.nh) return;
   for (let i = 0; i < F.n; i++)
-    if (F.hid[i]) for (let k = 0; k < 4; k++) a.array[(i * 4 + k) * 4 + 2] = F.sz[i];
+    if (F.hid[i]) {
+      for (let k = 0; k < 4; k++) {
+        a.array[(i * 4 + k) * 4 + 2] = F.sz[i];
+        if (F.tr) a.array[(i * 4 + k) * 4 + 3] = F.first[i];
+      }
+      if (F.nd[i]) F.nd[i].fd = undefined;
+    }
+  F.f.fill(0);
+  F.nd.length = 0;
   F.hid.fill(0);
   F.ht.fill(0);
   F.nh = 0;
@@ -25293,6 +25349,8 @@ function farHide() {
     pz = pl.position.z,
     D = cam.far - FAR.W,
     D2 = D * D,
+    DB = (D + 8) * (D + 8),
+    step = Math.min(0.1, now - (FAR.t0 || 0)) / FAR.TF,
     PEND = new Set(YPF.map((e) => e[0])), // (places with pieces still to be made: not there yet, 13-towns ypPump)
     V = POIS.filter((p) => {
       // the places whose real group is there. Once whole it stays so: getting out of the car puts its fences and benches
@@ -25308,6 +25366,8 @@ function farHide() {
     });
   HCP.L.length = 0;
   HCP.fresh = 0;
+  FAR.t0 = now;
+  FAR.NK = null;
   for (const m of FAR.T) {
     // (a place's picture sits in its mockup group: when the place is dropped only the group leaves the scene, and the old
     // picture stayed in the list: its houses would be copied twice. farTrack puts it back when the group comes back)
@@ -25356,7 +25416,7 @@ function farHide() {
         z = F.xz[2 * i + 1] + oz,
         dx = x - px,
         dz = z - pz;
-      let here = dx * dx + dz * dz < D2;
+      let here = dx * dx + dz * dz < (F.tr && F.f[i] > 0 ? DB : D2);
       if (here) {
         if (F.kind == "chunk") {
           const c = chunks.get(Math.floor(x / CS) + "," + Math.floor(z / CS));
@@ -25365,6 +25425,27 @@ function farHide() {
         // (the park in the middle of the city is no place of its own: its real trees and things are always there. Without this
         // their pictures stood over them, and a felled tree went on standing; 25.12.2026)
         else here = Math.hypot(x, z) < 45 || V.some((p) => Math.hypot(x - p.x, z - p.z) < (p.fr || p.r || 40) + 25);
+      }
+      if (F.tr) {
+        const f0 = F.f[i];
+        let n = F.nd[i];
+        if (n && !n.m.parent) n = F.nd[i] = null;
+        if (here && !n) n = F.nd[i] = farNode(x, z);
+        if (!here && !f0) continue;
+        // (its chunk is gone, or it is past the camera's reach, as after getting out of the car: the picture is back at once)
+        const f = here ? Math.min(1, f0 + step) : n && dx * dx + dz * dz < (cam.far - 2) * (cam.far - 2) && nodes.includes(n) ? Math.max(0, f0 - step) : 0;
+        if (n) n.fd = f;
+        if (f === f0) continue;
+        F.f[i] = f;
+        F.nh += (f > 0) - (f0 > 0);
+        F.hid[i] = f > 0 ? 1 : 0;
+        if (!f) F.nd[i] = null;
+        for (let k = 0; k < 4; k++) {
+          a.array[(i * 4 + k) * 4 + 2] = f < 1 ? F.sz[i] : 0;
+          a.array[(i * 4 + k) * 4 + 3] = F.first[i] + f * 0.98;
+        }
+        ch = true;
+        continue;
       }
       if (here) {
         if (!F.ht[i]) F.ht[i] = now;

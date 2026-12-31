@@ -143,7 +143,12 @@ function shWarm() {
         });
       }
     }
-    kmodels["pf-oak"] && kmodels["pf-oak"].traverse((o) => o.isMesh && g.add(new THREE.InstancedMesh(o.geometry, pfMat(), 1))); // the trees in their batches (25ub)
+    kmodels["pf-oak"] && kmodels["pf-oak"].traverse((o) => {
+      if (!o.isMesh) return;
+      const f = new THREE.InstancedMesh(o.geometry, pfMat(1), 1);
+      f.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(3), 3);
+      g.add(new THREE.InstancedMesh(o.geometry, pfMat(), 1), f);
+    }); // the trees in their batches (25ub)
     bitInit(); // the sparks (09), the pieces of stones (25zc)
     chkInit();
     rainInit(); // a shower and its drops on the ground (25d)

@@ -28,7 +28,9 @@ function parkTrees(k, dz, rnd) {
       z = Math.sin(a) * r;
     if (Math.abs(x) < 5 && Math.sign(z) == dz) continue;
     const s = treeH(rnd(), 7, 13);
-    L.push([x, z, rnd() * 6, s, PKT[(i * 5 + k) % 12], i]);
+    const nm = PKT[(i * 5 + k) % 12],
+      q = Math.floor(rnd() * (nm == "pf-oak" || nm == "pf-birch" ? 4 : 2)); // (turned as its picture was photographed)
+    L.push([x, z, (q * Math.PI) / 2, s, nm, i, q]);
   }
   return L;
 }
@@ -43,9 +45,9 @@ function pkMake() {
   const T = [],
     O = [],
     cut = nodes.filter((n) => n.type == "wood" && n.t > 0),
-    tree = (x, z, nm, s) => {
-      const e = IMT.e.get(nm + "0");
-      if (e && !cut.some((n) => Math.hypot(n.x - x, n.z - z) < 0.5)) T.push([x, z, e.kx * treeW(nm) * s, e.first, 0xffffff]), PKF.l.push([x, z, nm, s]);
+    tree = (x, z, nm, s, q = 0) => {
+      const e = IMT.e.get(nm + q);
+      if (e && !cut.some((n) => Math.hypot(n.x - x, n.z - z) < 0.5)) T.push([x, z, e.kx * treeW(nm) * s, e.first, 0xffffff]), PKF.l.push([x, z, nm, s, q]);
     },
     big = (k, px, pz) => {
       for (const [n, x, z, ry] of parkBig(k)) {
@@ -67,7 +69,7 @@ function pkMake() {
   for (const P of parksNear(PKF.x, PKF.z, 2400)) {
     const [, px, pz, dz] = P,
       k = parkNo(P);
-    for (const [x, z, , s, nm] of parkTrees(k, dz, rng(k * 977 + 13))) tree(px + x, pz + z, nm, s);
+    for (const [x, z, , s, nm, , q] of parkTrees(k, dz, rng(k * 977 + 13))) tree(px + x, pz + z, nm, s, q);
     big(k, px, pz);
   }
   PKF.t = impMesh(T, IMT);

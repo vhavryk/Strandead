@@ -12,7 +12,9 @@ function tbAdd(n) {
   });
 }
 // one more tree into its batch: el = its place, 16 numbers
-function tbPut(geo, mat, el) {
+// fd < 1: it is just taking the place of its picture
+function tbPut(geo, mat, el, fd) {
+  if (fd < 1) mat = pfMat(1);
   const k = geo.id * 65536 + mat.id;
   let b = TB.M.get(k);
   if (!b || b.n >= b.cap) {
@@ -21,7 +23,9 @@ function tbPut(geo, mat, el) {
     m.frustumCulled = false;
     m.matrixAutoUpdate = false;
     m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    if (fd < 1) (m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3)).setUsage(THREE.DynamicDrawUsage);
     if (b) {
+      if (fd < 1) m.instanceColor.array.set(b.m.instanceColor.array.subarray(0, b.n * 3));
       m.instanceMatrix.array.set(b.m.instanceMatrix.array.subarray(0, b.n * 16));
       scene.remove(b.m);
       b.m.dispose();
@@ -31,6 +35,7 @@ function tbPut(geo, mat, el) {
     TB.M.set(k, b);
   }
   b.m.instanceMatrix.array.set(el, b.n * 16);
+  if (fd < 1) b.m.instanceColor.array[b.n * 3] = fd;
   b.n++;
 }
 function tbUpd() {
@@ -53,6 +58,7 @@ function tbUpd() {
       // on the ground: past it stands its picture (25x); no pictures: to the corners of the view. In flight: as near as the pictures
       // give way (IMT.near, 25i), 8 m overlap
       lim = FLYING ? IMT.near + 8 : farOk() ? cam.far : cam.far * 1.5,
+      fo = farOk() && !!IMT.n,
       cx = cam.position.x,
       cz = cam.position.z,
       out = (x, z, R) => {
@@ -71,11 +77,18 @@ function tbUpd() {
           TB.n++;
           // (where it takes the picture's place it is 2 % smaller, as the pictures come out, and grows to its size over 40 m)
           TB.o.compose(TB.p.set(x, 0, z), TB.q.setFromAxisAngle(YB.up, (q * Math.PI) / 2), TB.s.setScalar(s * (1 - 0.02 * Math.max(0, Math.min(1, (Math.hypot(x - cx, z - cz) - 80) / 40)))));
-          for (const [geo, mat, t] of ybParts(nm, treeW(nm))) tbPut(geo, mat, TB.w.multiplyMatrices(TB.o, t).elements);
+          for (const [geo, mat, t] of ybParts(nm, treeW(nm))) tbPut(geo, mat, TB.w.multiplyMatrices(TB.o, t).elements, Math.min(1, (IMT.near + 8 - Math.hypot(x - cx, z - cz)) / 16));
         });
     } else
       for (const n of nodes) {
         if (!n.tb || !n.m.visible || out(n.x, n.z, 3.2 * (n.bs || 1) + 1)) continue;
+        // its share against its picture (farHide, 25x). Not known: its picture still stands there; or there is none: shown after 2 s
+        let fd = 1;
+        if (fo && n.kd) {
+          if (n.fd === undefined && Math.hypot(n.x - cx, n.z - cz) < lim - 25) n.fc = (n.fc || 0) + 1;
+          fd = n.fd === undefined ? (n.fc > 120 ? 1 : 0) : n.fd;
+          if (!fd) continue;
+        }
         let q = n.m,
           vis = true;
         while (q.parent) {
@@ -84,12 +97,13 @@ function tbUpd() {
         }
         if (!vis || q !== scene) continue;
         TB.n++;
-        for (const o of n.tb) tbPut(o.geometry, o.material, o.matrixWorld.elements);
+        for (const o of n.tb) tbPut(o.geometry, o.material, o.matrixWorld.elements, fd);
       }
   }
   for (const b of M.values()) {
     b.m.count = b.n;
     b.m.visible = b.n > 0;
     if (b.n) b.m.instanceMatrix.needsUpdate = true;
+    if (b.n && b.m.instanceColor) b.m.instanceColor.needsUpdate = true;
   }
 }

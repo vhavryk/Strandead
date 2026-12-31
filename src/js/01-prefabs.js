@@ -240,6 +240,7 @@ function park() {
     const nd = nodes[nodes.length - 1];
     nd.kd = PKT[(i * 5) % 12];
     nd.bs = 2; // 10 m high (17c)
+    nd.m.rotation.y = 0; // (as its picture)
     nd.m.scale.setScalar(2);
     obstacles[obstacles.length - 1].r = 0.84;
   }

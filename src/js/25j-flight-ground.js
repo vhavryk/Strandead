@@ -10,7 +10,7 @@ function fgMat() {
   FGM.mat = new THREE.ShaderMaterial({
     extensions: { derivatives: true, shaderTextureLOD: true },
     uniforms: {
-      uB: FLD.uB, uN: FLD.uN, uAt: FLDT.at, uNz: FLDT.nz, uT: WTU, uRes: GRES, uEnv: GENV, uHz: GHZ,
+      uB: FLD.uB, uN: FLD.uN, uAt: FLDT.at, uNz: FLDT.nz, uRes: GRES, uEnv: GENV, uHz: GHZ,
       uO: u(V()), uF: u(V()), uX: u(V()), uY: u(V()), // camera place, forward, and half the view sideways / up
       uL: u(new THREE.Color()), uFC: u(new THREE.Color()), uFD: u(new THREE.Vector2(1, 2)),
     },

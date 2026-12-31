@@ -21,7 +21,7 @@ const CROPS = [
   [0.3, 0xeef3bf, 0xbddaef, 0xcef3a5, 0xbecbb5, 0xfaf095],
 ];
 // the two textures of polya-flight. at: 16 pictures of a whole field (4 kinds x 4) with its rows, the edge, the tractor's
-// rounds and tracks; nz: soft waves (red: light and dark, the shadows of clouds; blue: finer) and a noise in green
+// rounds and tracks; nz: soft waves (red: light and dark; blue: finer) and a noise in green
 // (FLDT: 17-river-and-trees.js, the water needs it earlier)
 function fldTex() {
   if (FLDT.at.value) return;
@@ -349,7 +349,7 @@ function parkRoad(i, j) {
 }
 // the colour of the land at p (before the light); fw: metres a pixel along x and z. Six to eight texture reads
 const FLDGL = `
-uniform sampler2D uB,uN,uAt,uNz;uniform float uT;
+uniform sampler2D uB,uN,uAt,uNz;
 const float S=${FLD.S}.,N=${FLD.N}.;
 // the lines on both sides of coordinate v: (low, high, number of the low one)
 vec3 ln(float v,float row){float i=floor(v/S+.5);vec3 o=(floor(texture2D(uN,vec2((mod(i,N)+.5)/N,row)).rgb*255.+.5)/127.-1.)*${FLD.J}.+(i+vec3(-1.,0.,1.))*S;
@@ -369,7 +369,7 @@ vec3 fldC(vec2 p,vec2 fw){
  vec2 gX=dFdx(p),gY=dFdy(p);
  vec3 sd=texture2D(uNz,p/263.).rgb;float pt=.85+.206*sd.b+.142*sd.r;
 #else
- float pt=vNz.x;
+ float pt=vNz;
 #endif
  vec3 X=ln(p.x,.25),Z=ln(p.y,.75);vec2 c=vec2(X.z,Z.z),a=p-vec2(X.x,Z.x),b=vec2(X.y,Z.y)-p;
  vec4 A=floor(bk(c,0.)*255.+.5);float g=A.z,gr=step(7.5,g);g-=gr*8.;float no=step(3.5,g);g-=no*4.;float we=step(1.5,g);float al=g-we*2.;
@@ -436,10 +436,5 @@ vec3 fldC(vec2 p,vec2 fw){
  if(dot(p,p)<3600.)col=mix(col,gs,1.-smoothstep(45.,60.,length(p)));
  // the parks: grass only
  if(abs(p.x)<940.&&abs(p.y)<540.){float q=1e3;${PARKS.map((k) => `q=min(q,length(p-vec2(${k[1].toFixed(1)},${k[2].toFixed(1)})));`).join("")}col=mix(col,gs,1.-smoothstep(46.,58.,q));}
- // the shadows of clouds pass over the land (the user, 31.12.2026: half as big, a quarter as strong and fewer than in polya-flight)
-#ifdef FLYG
- float sh=smoothstep(.56,.9,texture2D(uNz,p*.00182+vec2(.41-.004*uT,.061)).r);
-#else
- float sh=vNz.y;
-#endif
- return col*mix(vec3(1.),vec3(.875,.91,.96),sh);}`;
+ // (no shadows of clouds: taken out by the user, 31.12.2026)
+ return col;}`;

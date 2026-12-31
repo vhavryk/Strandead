@@ -35,7 +35,7 @@ function destTex(line) {
   SGT.set(line, t);
   return t;
 }
-const SGSP = 100,
+const SGSP = 200, // metres between two large signs (user, 31.12.2026: 200; before 100)
   SGN = 6,
   SGL = 0,
   SEGC = new Map(),
@@ -324,10 +324,13 @@ var SIGNC = { large: 0, turn: 0 },
   SIGDBG = null,
   PINN = ["Hospital", "Supermarket", "Biolab", "Demolition shop", "Military base"];
 // Sign placement algorithm. Road graph = junction cells (>=3 neighbours) joined by straight segments (segInfo: length L, owner end).
-// TURN sign: on every approach to a junction, 30 m before it, over the road; two lines: nearest place to the left / to the right.
-// LARGE sign: on every segment (owner end only) with L>=260: c=floor((L-260)/100)+1 signs spaced exactly 100 m, centred on the segment,
-// so every large sign is >=130 m from both junction ends (turn signs sit 30 m from the ends => >=100 m apart). Front text is for traffic
-// heading to the owner junction (places ahead, nearest first from where they entered), back text for the opposite direction.
+// TURN sign: on every approach to a junction, 60 m before it, over the road; two lines: nearest place to the left / to the right.
+// LARGE sign: on every segment (owner end only) with L >= 320: sgCount(L) signs exactly SGSP = 200 m apart, centred on the segment, the
+// outer ones at least 100 m from the turn signs: 4 on a road of 992 m (at 196, 396, 596, 796: none falls on the village or park in the
+// middle, 62 m round 496; with 3 the middle one did and the others were 400 m apart), 1 on 448 m. Front text is for traffic heading to
+// the owner junction (places ahead, nearest first from where they entered), back text for the opposite direction; where fewer places than signs lie ahead
+// (the edge of the map) the last one comes again with its smaller distance.
+const sgCount = (L) => Math.floor((L - 320) / SGSP) + 1;
 const JBC = new Map();
 let RCBB = null;
 // junction cells of one block. A road cell lies on the 992 m lattice (latCell), in RCELL, or next to them (rcFill),
@@ -504,12 +507,8 @@ function signsForChunk0(ch) {
           );
       }
       if (!sg.owner || L < 320) continue;
-      const mp = [cx + (a[0] * L) / 2, cz + (a[1] * L) / 2],
-        nF = signList(mp, -a[0], -a[1], [cx + a[0] * L, cz + a[1] * L]).length,
-        nB = signList(mp, a[0], a[1], [cx, cz]).length,
-        c = Math.min(9, Math.floor((L - 320) / SGSP) + 1, nF, nB),
+      const c = sgCount(L),
         st = (L - (c - 1) * SGSP) / 2;
-      if (c < 1) continue;
       for (let n = 0; n < c; n++) {
         const d = st + n * SGSP,
           px = cx + a[0] * d,

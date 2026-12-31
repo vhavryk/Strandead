@@ -362,12 +362,8 @@ function farPlan(i, j) {
         put(60, sel, signLines([cx + a[0] * 60, cz + a[1] * 60], a[0], a[1], [cx, cz], sel.length), 16 * SGW);
     }
     if (!sg.owner || L < 320) continue;
-    const mp = [cx + (a[0] * L) / 2, cz + (a[1] * L) / 2],
-      nF = signList(mp, -a[0], -a[1], [cx + a[0] * L, cz + a[1] * L]).length,
-      nB = signList(mp, a[0], a[1], [cx, cz]).length,
-      c = Math.min(9, Math.floor((L - 320) / SGSP) + 1, nF, nB),
+    const c = sgCount(L),
       st = (L - (c - 1) * SGSP) / 2;
-    if (c < 1) continue;
     for (let n = 0; n < c; n++) {
       const d = st + n * SGSP,
         px = cx + a[0] * d,

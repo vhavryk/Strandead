@@ -177,7 +177,7 @@ function onRoad(x, z) {
 }
 function inPoi(x, z) {
   for (const p of POIS) if (Math.hypot(x - p.x, z - p.z) < p.r) return true;
-  return (Math.abs(x) < 34 && Math.abs(z) < 34) || riverDist(x, z) < RHW + 8;
+  return (Math.abs(x) < 34 && Math.abs(z) < 34) || waterD(x, z) < 8;
 }
 // road tiles: Kenney City Kit Roads (1 x 1 model, textured); masks = open sides [N, E, S, W] of the model as it is
 const TK = [

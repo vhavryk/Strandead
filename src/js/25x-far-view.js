@@ -16,7 +16,7 @@ function farLay(o) {
   // the pictures are also drawn in the near pass (layer 4, 01): there the near ground (to 120 / 165 m) is depth-tested
   // against them; drawn only in the far pass, a low house 120-165 m away was painted over by the near ground up to the
   // roof and jumped out when its real one came (24.12.2026). Not the flat far roads and ground: they lie under the real ones
-  const nr = L && o !== FARR && o !== FARG;
+  const nr = L && o !== FARR && o !== FARG && !o.userData.flat; // (flat: a lake, 17e)
   o.traverse((c) => {
     c.layers.set(L);
     if (nr) c.layers.enable(4);

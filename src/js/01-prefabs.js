@@ -1918,6 +1918,20 @@ rec.forEach((r) => {
       tl,
     ),
   );
+  // the lakes (17e) one after another: at the shore, looking at the water
+  mk(
+    "Next lake",
+    () => {
+      if (!tkGo()) return;
+      const L = LAKES[(LKR.n = ((LKR.n === undefined ? -1 : LKR.n) + 1) % LAKES.length)],
+        [x, z] = waterOut(L.x + 1, L.z);
+      pl.position.x = x;
+      pl.position.z = z;
+      yaw = Math.PI / 2;
+      say("Debug: lake " + (LKR.n + 1) + " of " + LAKES.length + ", " + (Math.hypot(L.x, L.z) / 1000).toFixed(1) + " km from the start");
+    },
+    tl,
+  );
   // the Debug button is there only on claude.ai (the user, 19.12.2026): the address of the page, of the pages around it or of the one before
   const at = [];
   try {
@@ -3130,6 +3144,7 @@ function drawAll(dt, l) {
   safe(bitDraw); // the sparks and chips (09)
   safe(roomWarm); // (25g)
   safe(chunkWarm); // (25g)
+  safe(lakeFar); // the lakes seen from afar (17e)
   safe(cabUpd); // the cabin of the car: nothing of the world is drawn under its panel (25zb)
   gpuBegin(); // (25e)
   const fp = safe(farPass);

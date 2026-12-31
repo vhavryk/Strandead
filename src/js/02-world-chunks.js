@@ -205,12 +205,16 @@ function genChunk(cx, cz, defer) {
       Math.max(Math.abs(cx - Math.floor(pl.position.x / CS)), Math.abs(cz - Math.floor(pl.position.z / CS))) >
         2,
     // 2 m squares only at the river, whose bed is carved into them; elsewhere the hills need no more than 10 m ones (17d)
-    SG = LT ? 3 : riverDist(x0 + CS / 2, z0 + CS / 2) < RHW + RBK + 32 ? 20 : 4;
+    ld = LT ? 1e4 : lakeD(x0 + CS / 2, z0 + CS / 2), // (a lake: 17e; far from its edge the bed is flat)
+    lk = ld < 90,
+    SG = LT ? 3 : riverDist(x0 + CS / 2, z0 + CS / 2) < RHW + RBK + 32 || Math.abs(ld) < RBK + 40 ? 20 : 4;
   let g = new THREE.PlaneGeometry(CS, CS, SG, SG);
   const _chC = CHC;
   g.rotateX(-Math.PI / 2);
   g = g.toNonIndexed();
   const p = g.attributes.position,
+    aL = lk ? new Float32Array(p.count) : null,
+    gL = lk ? [] : null,
     cl = new Float32Array(p.count * 3),
     // each grid point is shared by up to 6 triangle corners: its depth and colour are worked out once
     // (was ~2400 floorCol calls per chunk, now 441; the result is identical)
@@ -236,9 +240,11 @@ function genChunk(cx, cz, defer) {
           if (dp > 2.6) c.copy(SANDC).lerp(BEDC, Math.min(1, dp - 2.6));
         }
         c.toArray(gC, gi * 3);
+        if (lk) gL[gi] = lakeD(wx, wz);
         gD[gi] = dp > 0 && !LT ? dp : 0;
       }
       if (gD[gi] > 0) p.setY(i + k, -gD[gi]);
+      if (lk) aL[i + k] = gL[gi];
       const o = (i + k) * 3;
       cl[o] = gC[gi * 3];
       cl[o + 1] = gC[gi * 3 + 1];
@@ -252,8 +258,12 @@ function genChunk(cx, cz, defer) {
   }
   if (SG == 4) for (let i = 32; i < 800; i++) rnd(); // (as many numbers as with 2 m squares: the stones and crystals stay where they were)
   g.setAttribute("color", new THREE.BufferAttribute(cl, 3));
+  if (lk) {
+    g.setAttribute("aLD", new THREE.BufferAttribute(aL, 1));
+    if (Math.max(...gL) < -23) g.setDrawRange(0, 0); // (there the water is not see-through: the bed is not drawn)
+  }
   g.computeVertexNormals();
-  const m = new THREE.Mesh(g, GMAT);
+  const m = new THREE.Mesh(g, lk ? GMATL : GMAT);
   // in flight the big flat ground (FARG) shows the very same fields, so the chunks' own ground is not drawn: it was
   // the heavy field shader twice over for most of the screen (over half of the graphics chip's work)
   m.visible = !FLYING;
@@ -265,6 +275,7 @@ function genChunk(cx, cz, defer) {
   chunks.set(key, ch);
   buildRoads(ch, defer);
   buildRiver(ch);
+  if (lk) lakeWater(ch);
   const lite =
     FLYING &&
     Math.max(Math.abs(cx - Math.floor(pl.position.x / CS)), Math.abs(cz - Math.floor(pl.position.z / CS))) >
@@ -582,7 +593,7 @@ function restoreCars() {
     if (!v) {
       SPK = c.k;
       try {
-        v = spawnCar(c.n, inWater(c.x, c.z) ? riverOut(c.x, c.z) : c.x, c.z, c.th, c.len, null);
+        v = spawnCar(c.n, ...waterOut(c.x, c.z), c.th, c.len, null);
       } catch (e) {
         v = null;
       } finally {

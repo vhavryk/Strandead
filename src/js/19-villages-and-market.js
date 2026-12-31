@@ -300,6 +300,7 @@ function shopGeo(src, L) {
           c.getHSL(hsl);
           if (hsl.s > 0.3) c.setHSL((hsl.h + hue) % 1, hsl.s, hsl.l);
         }
+        c.setHex(softH(c.getHex())); // (bright colours darker, 03z)
         C.push(c.r, c.g, c.b);
       }
       for (const i of q.index.array) I.push(b + i);
@@ -555,6 +556,7 @@ var NESTS = [
     POIS.push({ id, x, z, r: 60, build: (g) => buildNest(g, id) });
   }
   PKR.on = 1; // all places are known: the parks can be laid out (parkNode, 17b)
+  lakesInit(); // and the lakes (17e)
 })();
 function buildNest(g, id) {
   const n = NESTS.find((q) => q.id == id);
@@ -1011,7 +1013,7 @@ function rvUpd(dt) {
 function nearPoi(x, z) {
   for (const p of POIS) if (Math.hypot(x - p.x, z - p.z) < p.r) return true;
   if (onStrip(x, z, 3)) return true;
-  if (onRoad(x, z) || riverDist(x, z) < RHW + 8) return true;
+  if (onRoad(x, z) || waterD(x, z) < 8) return true;
   return false;
 }
 function buildLab(g) {

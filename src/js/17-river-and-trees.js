@@ -28,10 +28,11 @@ function onBridge(x, z) {
 }
 // (from the top of the bank on: nobody goes down the slope)
 function inWater(x, z) {
-  return RIVOK && riverDist(x, z) < RHW + RBK - 0.4 && !onBridge(x, z);
+  return RIVOK && ((riverDist(x, z) < RHW + RBK - 0.4 && !onBridge(x, z)) || lakeD(x, z) < RBK - 0.4);
 }
+// (of a lake too: 17e)
 function riverDepth(x, z) {
-  const d = riverDist(x, z);
+  const d = Math.max(0, Math.min(riverDist(x, z), lakeD(x, z) + RHW));
   if (d >= RHW + RBK) return 0;
   if (d > RHW) return 3.8 * (1 - (d - RHW) / RBK);
   return 4.4 - 0.6 * (d / RHW) * (d / RHW);
@@ -56,7 +57,8 @@ const SANDC = new THREE.Color(0xc9b27e),
     return t;
   },
   RIVU = { sky: { value: null }, sun: { value: new THREE.Vector3(-0.28, 0.044, -0.959).normalize() } }, // (the sun of the picture)
-  waterMat = (fly) => (
+  // lake: the distance to the edge comes with each corner (aLD, 17e)
+  waterMat = (fly, lake) => (
     fldTex(),
     (RIVU.sky.value = RIVU.sky.value || rivSky()),
     new THREE.ShaderMaterial({
@@ -64,16 +66,16 @@ const SANDC = new THREE.Color(0xc9b27e),
       transparent: !fly,
       depthWrite: false,
       fog: true,
-      vertexShader: `varying vec3 vWP;
+      vertexShader: `varying vec3 vWP;${lake ? "attribute float aLD;varying float vLD;" : ""}
 #include <fog_pars_vertex>
-void main(){vec4 w=modelMatrix*vec4(position,1.);vWP=w.xyz;vec4 mvPosition=viewMatrix*w;gl_Position=projectionMatrix*mvPosition;
+void main(){${lake ? "vLD=aLD;" : ""}vec4 w=modelMatrix*vec4(position,1.);vWP=w.xyz;vec4 mvPosition=viewMatrix*w;gl_Position=projectionMatrix*mvPosition;
 #include <fog_vertex>
 }`,
       fragmentShader: `varying vec3 vWP;uniform float uT,uHW;uniform vec3 uEnv,uSun;uniform sampler2D uNz,uSky;
 #include <fog_pars_fragment>
-${RIVGL}void main(){
+${lake ? "varying float vLD;" : RIVGL}void main(){
 vec2 p=vWP.xz;
-float t=clamp(abs(p.x-rvX(p.y))/(uHW*rvL(p.y)),0.,1.);
+float t=clamp(${lake ? `(${RHW}.+vLD)/uHW` : "abs(p.x-rvX(p.y))/(uHW*rvL(p.y))"},0.,1.);
 vec3 V=vWP-cameraPosition;float ds=length(V);V/=ds;
 vec2 fl=vec2(p.x*.018,p.y*.106);
 float f=texture2D(uNz,fl+vec2(.012,.09)*uT).b,b=texture2D(uNz,fl*1.57-vec2(.027,.067)*uT).r;
@@ -87,7 +89,7 @@ float edge=smoothstep(.74,1.,t+wv*3.+cl*.092);
 wc=mix(wc,vec3(.064,.177,.204)+.055*f,edge*.95);
 wc+=.035*(f-.47)+smoothstep(1.34,1.56,f+b*.66)*(.19+1.35*gold)*(1.-smoothstep(240.,700.,ds));
 wc*=uEnv;
-gl_FragColor=vec4(wc,${fly ? "1." : "mix(.95,.8,smoothstep(.6,1.,t))*(1.-smoothstep(.985,1.,t))"});
+gl_FragColor=vec4(wc,${fly ? (lake ? "clamp((2.5-vLD)/max(fwidth(vLD),.05)+.5,0.,1.)" : "1.") : (lake ? "mix(1.,.8,smoothstep(.6,1.,t))" : "mix(.95,.8,smoothstep(.6,1.,t))") + "*(1.-smoothstep(.985,1.,t))"});
 #include <fog_fragment>
 }`,
     })
@@ -148,8 +150,7 @@ function riverGuard() {
     // no dry place near (an old save from before the river was so wide): out to the bank, not to the start of the game
     const p = DRIVE ? VAN : pl.position;
     if (inWater(p.x, p.z) && Math.hypot(RL.x - p.x, RL.z - p.z) > 40) {
-      RL.x = riverOut(p.x, p.z);
-      RL.z = p.z;
+      [RL.x, RL.z] = waterOut(p.x, p.z);
     }
   }
   if (DRIVE) {

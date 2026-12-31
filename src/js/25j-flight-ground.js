@@ -3,8 +3,23 @@
 // (40 m near by, 80 and 160 m further off) that the hills lift (17d-hills.js). Each corner hands over its place seen from the camera, not in the
 // world: big numbers are too coarse on phones (field edges were jagged while flying). It is pushed 1 % further off along the look, so roads,
 // shadows and the river lie on it without flicker.
-const FGM = { mat: null };
-function fgMat() {
+const FGM = { mat: null, lk: null };
+function fgMake2() {
+  const q = fgMat();
+  return new THREE.ShaderMaterial({
+    extensions: q.extensions,
+    uniforms: q.uniforms,
+    defines: { LAKE: 1 },
+    vertexShader: q.vertexShader.replace("void main(){", "attribute float aLD;varying float vLD;void main(){vLD=aLD;"),
+    fragmentShader: q.fragmentShader.replace("varying float vSl;", "varying float vSl,vLD;"),
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+  });
+}
+// lake: with the bank of a lake (17e), the same light and haze
+function fgMat(lake) {
+  if (lake) return FGM.lk || (FGM.lk = fgMake2());
   if (FGM.mat) return FGM.mat;
   fldInit();
   const u = (v) => ({ value: v }),

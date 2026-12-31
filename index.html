@@ -2361,6 +2361,20 @@ rec.forEach((r) => {
       tl,
     ),
   );
+  // the lakes (17e) one after another: at the shore, looking at the water
+  mk(
+    "Next lake",
+    () => {
+      if (!tkGo()) return;
+      const L = LAKES[(LKR.n = ((LKR.n === undefined ? -1 : LKR.n) + 1) % LAKES.length)],
+        [x, z] = waterOut(L.x + 1, L.z);
+      pl.position.x = x;
+      pl.position.z = z;
+      yaw = Math.PI / 2;
+      say("Debug: lake " + (LKR.n + 1) + " of " + LAKES.length + ", " + (Math.hypot(L.x, L.z) / 1000).toFixed(1) + " km from the start");
+    },
+    tl,
+  );
   // the Debug button is there only on claude.ai (the user, 19.12.2026): the address of the page, of the pages around it or of the one before
   const at = [];
   try {
@@ -3573,6 +3587,7 @@ function drawAll(dt, l) {
   safe(bitDraw); // the sparks and chips (09)
   safe(roomWarm); // (25g)
   safe(chunkWarm); // (25g)
+  safe(lakeFar); // the lakes seen from afar (17e)
   safe(cabUpd); // the cabin of the car: nothing of the world is drawn under its panel (25zb)
   gpuBegin(); // (25e)
   const fp = safe(farPass);
@@ -3818,12 +3833,16 @@ function genChunk(cx, cz, defer) {
       Math.max(Math.abs(cx - Math.floor(pl.position.x / CS)), Math.abs(cz - Math.floor(pl.position.z / CS))) >
         2,
     // 2 m squares only at the river, whose bed is carved into them; elsewhere the hills need no more than 10 m ones (17d)
-    SG = LT ? 3 : riverDist(x0 + CS / 2, z0 + CS / 2) < RHW + RBK + 32 ? 20 : 4;
+    ld = LT ? 1e4 : lakeD(x0 + CS / 2, z0 + CS / 2), // (a lake: 17e; far from its edge the bed is flat)
+    lk = ld < 90,
+    SG = LT ? 3 : riverDist(x0 + CS / 2, z0 + CS / 2) < RHW + RBK + 32 || Math.abs(ld) < RBK + 40 ? 20 : 4;
   let g = new THREE.PlaneGeometry(CS, CS, SG, SG);
   const _chC = CHC;
   g.rotateX(-Math.PI / 2);
   g = g.toNonIndexed();
   const p = g.attributes.position,
+    aL = lk ? new Float32Array(p.count) : null,
+    gL = lk ? [] : null,
     cl = new Float32Array(p.count * 3),
     // each grid point is shared by up to 6 triangle corners: its depth and colour are worked out once
     // (was ~2400 floorCol calls per chunk, now 441; the result is identical)
@@ -3849,9 +3868,11 @@ function genChunk(cx, cz, defer) {
           if (dp > 2.6) c.copy(SANDC).lerp(BEDC, Math.min(1, dp - 2.6));
         }
         c.toArray(gC, gi * 3);
+        if (lk) gL[gi] = lakeD(wx, wz);
         gD[gi] = dp > 0 && !LT ? dp : 0;
       }
       if (gD[gi] > 0) p.setY(i + k, -gD[gi]);
+      if (lk) aL[i + k] = gL[gi];
       const o = (i + k) * 3;
       cl[o] = gC[gi * 3];
       cl[o + 1] = gC[gi * 3 + 1];
@@ -3865,8 +3886,12 @@ function genChunk(cx, cz, defer) {
   }
   if (SG == 4) for (let i = 32; i < 800; i++) rnd(); // (as many numbers as with 2 m squares: the stones and crystals stay where they were)
   g.setAttribute("color", new THREE.BufferAttribute(cl, 3));
+  if (lk) {
+    g.setAttribute("aLD", new THREE.BufferAttribute(aL, 1));
+    if (Math.max(...gL) < -23) g.setDrawRange(0, 0); // (there the water is not see-through: the bed is not drawn)
+  }
   g.computeVertexNormals();
-  const m = new THREE.Mesh(g, GMAT);
+  const m = new THREE.Mesh(g, lk ? GMATL : GMAT);
   // in flight the big flat ground (FARG) shows the very same fields, so the chunks' own ground is not drawn: it was
   // the heavy field shader twice over for most of the screen (over half of the graphics chip's work)
   m.visible = !FLYING;
@@ -3878,6 +3903,7 @@ function genChunk(cx, cz, defer) {
   chunks.set(key, ch);
   buildRoads(ch, defer);
   buildRiver(ch);
+  if (lk) lakeWater(ch);
   const lite =
     FLYING &&
     Math.max(Math.abs(cx - Math.floor(pl.position.x / CS)), Math.abs(cz - Math.floor(pl.position.z / CS))) >
@@ -4195,7 +4221,7 @@ function restoreCars() {
     if (!v) {
       SPK = c.k;
       try {
-        v = spawnCar(c.n, inWater(c.x, c.z) ? riverOut(c.x, c.z) : c.x, c.z, c.th, c.len, null);
+        v = spawnCar(c.n, ...waterOut(c.x, c.z), c.th, c.len, null);
       } catch (e) {
         v = null;
       } finally {
@@ -5232,8 +5258,31 @@ const INTLOOK = {
   def: { f: 0xbcc0c8, w: 0xd6dae0, p: 0x6e7690, c: 0xe2e4e8 },
 };
 const INTH = 8; // m from the floor to the ceiling in every interior hall (was 4)
+// the bright colours of the rooms are darker (the user, 1.1.2027: they dazzled): what is lighter than SOFT.A of white is pressed together, so
+// white comes out at 72 % and a dark colour stays as it is. Used for the halls (intLook) and for the furniture and walls of the flats (stRGB, 25m)
+const SOFT = { A: 0.45, K: 0.5, m: new Map(), out: new Set(), c: new THREE.Color() };
+function softH(h) {
+  if (SOFT.out.has(h)) return h; // (darkened already)
+  let r = SOFT.m.get(h);
+  if (r !== undefined) return r;
+  const c = SOFT.c.setHex(h),
+    l = 0.3 * c.r + 0.59 * c.g + 0.11 * c.b;
+  if (l > SOFT.A) c.multiplyScalar((SOFT.A + (l - SOFT.A) * SOFT.K) / l);
+  r = c.getHex();
+  SOFT.m.set(h, r);
+  SOFT.out.add(r);
+  return r;
+}
+const INTSOFT = new Map();
 function intLook(id) {
-  return INTLOOK[id] || INTLOOK.def;
+  const L = INTLOOK[id] || INTLOOK.def;
+  let q = INTSOFT.get(L);
+  if (!q) {
+    q = {};
+    for (const k in L) q[k] = k == "wood" ? L[k] : softH(L[k]);
+    INTSOFT.set(L, q);
+  }
+  return q;
 }
 // textures, drawn once
 let INTT = null;
@@ -5323,7 +5372,7 @@ let INTWARM = null;
 function intWarm() {
   if (!INTWARM) {
     INTWARM = intGlowMat(0.12).clone();
-    INTWARM.opacity = 0.34;
+    INTWARM.opacity = 0.2;
     INTWARM.color.setHex(0xffd9a6);
   }
   return INTWARM;
@@ -5374,6 +5423,7 @@ function intWallTrim(g, id, L, a, cx, cz) {
     pn = A(g, Bx(L + 0.1, 1.1, 0.56), S.p, cx, 0.55, cz),
     sk = A(g, Bx(L + 0.22, 0.16, 0.68), 0x2c2a30, cx, 0.08, cz),
     ln = A(g, Bx(L + 0.16, 0.06, 0.64), 0xffffff, cx, 1.13, cz);
+  ln.material.color.setHex(0xa8a8a8);
   pn.rotation.y = sk.rotation.y = ln.rotation.y = -a;
 }
 // pickup beams (medkits, ammo boxes, the axe): a glow that fades out upwards instead of a solid see-through tube
@@ -5591,7 +5641,7 @@ function posterTex(id) {
   x.strokeStyle = "rgba(20,20,26,0.85)";
   x.lineWidth = 8;
   x.strokeRect(4, 4, W - 8, H - 8);
-  return (POSTT[id] = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), color: 0xe4e4e4 }));
+  return (POSTT[id] = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), color: 0xb4b4b4 }));
 }
 // three posters high on the walls without a door in the middle: two on the back wall, one on the front wall
 function intPosters(g, id, hx, hz) {
@@ -9213,7 +9263,7 @@ function onRoad(x, z) {
 }
 function inPoi(x, z) {
   for (const p of POIS) if (Math.hypot(x - p.x, z - p.z) < p.r) return true;
-  return (Math.abs(x) < 34 && Math.abs(z) < 34) || riverDist(x, z) < RHW + 8;
+  return (Math.abs(x) < 34 && Math.abs(z) < 34) || waterD(x, z) < 8;
 }
 // road tiles: Kenney City Kit Roads (1 x 1 model, textured); masks = open sides [N, E, S, W] of the model as it is
 const TK = [
@@ -13691,10 +13741,11 @@ function onBridge(x, z) {
 }
 // (from the top of the bank on: nobody goes down the slope)
 function inWater(x, z) {
-  return RIVOK && riverDist(x, z) < RHW + RBK - 0.4 && !onBridge(x, z);
+  return RIVOK && ((riverDist(x, z) < RHW + RBK - 0.4 && !onBridge(x, z)) || lakeD(x, z) < RBK - 0.4);
 }
+// (of a lake too: 17e)
 function riverDepth(x, z) {
-  const d = riverDist(x, z);
+  const d = Math.max(0, Math.min(riverDist(x, z), lakeD(x, z) + RHW));
   if (d >= RHW + RBK) return 0;
   if (d > RHW) return 3.8 * (1 - (d - RHW) / RBK);
   return 4.4 - 0.6 * (d / RHW) * (d / RHW);
@@ -13719,7 +13770,8 @@ const SANDC = new THREE.Color(0xc9b27e),
     return t;
   },
   RIVU = { sky: { value: null }, sun: { value: new THREE.Vector3(-0.28, 0.044, -0.959).normalize() } }, // (the sun of the picture)
-  waterMat = (fly) => (
+  // lake: the distance to the edge comes with each corner (aLD, 17e)
+  waterMat = (fly, lake) => (
     fldTex(),
     (RIVU.sky.value = RIVU.sky.value || rivSky()),
     new THREE.ShaderMaterial({
@@ -13727,16 +13779,16 @@ const SANDC = new THREE.Color(0xc9b27e),
       transparent: !fly,
       depthWrite: false,
       fog: true,
-      vertexShader: `varying vec3 vWP;
+      vertexShader: `varying vec3 vWP;${lake ? "attribute float aLD;varying float vLD;" : ""}
 #include <fog_pars_vertex>
-void main(){vec4 w=modelMatrix*vec4(position,1.);vWP=w.xyz;vec4 mvPosition=viewMatrix*w;gl_Position=projectionMatrix*mvPosition;
+void main(){${lake ? "vLD=aLD;" : ""}vec4 w=modelMatrix*vec4(position,1.);vWP=w.xyz;vec4 mvPosition=viewMatrix*w;gl_Position=projectionMatrix*mvPosition;
 #include <fog_vertex>
 }`,
       fragmentShader: `varying vec3 vWP;uniform float uT,uHW;uniform vec3 uEnv,uSun;uniform sampler2D uNz,uSky;
 #include <fog_pars_fragment>
-${RIVGL}void main(){
+${lake ? "varying float vLD;" : RIVGL}void main(){
 vec2 p=vWP.xz;
-float t=clamp(abs(p.x-rvX(p.y))/(uHW*rvL(p.y)),0.,1.);
+float t=clamp(${lake ? `(${RHW}.+vLD)/uHW` : "abs(p.x-rvX(p.y))/(uHW*rvL(p.y))"},0.,1.);
 vec3 V=vWP-cameraPosition;float ds=length(V);V/=ds;
 vec2 fl=vec2(p.x*.018,p.y*.106);
 float f=texture2D(uNz,fl+vec2(.012,.09)*uT).b,b=texture2D(uNz,fl*1.57-vec2(.027,.067)*uT).r;
@@ -13750,7 +13802,7 @@ float edge=smoothstep(.74,1.,t+wv*3.+cl*.092);
 wc=mix(wc,vec3(.064,.177,.204)+.055*f,edge*.95);
 wc+=.035*(f-.47)+smoothstep(1.34,1.56,f+b*.66)*(.19+1.35*gold)*(1.-smoothstep(240.,700.,ds));
 wc*=uEnv;
-gl_FragColor=vec4(wc,${fly ? "1." : "mix(.95,.8,smoothstep(.6,1.,t))*(1.-smoothstep(.985,1.,t))"});
+gl_FragColor=vec4(wc,${fly ? (lake ? "clamp((2.5-vLD)/max(fwidth(vLD),.05)+.5,0.,1.)" : "1.") : (lake ? "mix(1.,.8,smoothstep(.6,1.,t))" : "mix(.95,.8,smoothstep(.6,1.,t))") + "*(1.-smoothstep(.985,1.,t))"});
 #include <fog_fragment>
 }`,
     })
@@ -13811,8 +13863,7 @@ function riverGuard() {
     // no dry place near (an old save from before the river was so wide): out to the bank, not to the start of the game
     const p = DRIVE ? VAN : pl.position;
     if (inWater(p.x, p.z) && Math.hypot(RL.x - p.x, RL.z - p.z) > 40) {
-      RL.x = riverOut(p.x, p.z);
-      RL.z = p.z;
+      [RL.x, RL.z] = waterOut(p.x, p.z);
     }
   }
   if (DRIVE) {
@@ -14199,7 +14250,7 @@ function fldRows(i, j) {
       const nm = pick(SORT[sort]),
         q = Math.floor(r() * (nm == "pf-oak" || nm == "pf-birch" ? 4 : 2)); // (so many of its turns are photographed: impAll, 25i)
       if (x < B.x0 || x >= B.x1 || z < B.z0 || z >= B.z1) return;
-      if (Math.hypot(x, z) < 60 || riverDist(x, z) < RHW + rv || near.some((p) => Math.hypot(x - p.x, z - p.z) < (p.r || 0) + (/^park/.test(p.id) ? 30 : 12)) || onApproach(x, z)) return;
+      if (Math.hypot(x, z) < 60 || waterD(x, z) < rv || near.some((p) => Math.hypot(x - p.x, z - p.z) < (p.r || 0) + (/^park/.test(p.id) ? 30 : 12)) || onApproach(x, z)) return;
       if (onRoad(x, z) || onRoad(x + 4, z) || onRoad(x - 4, z) || onRoad(x, z + 4) || onRoad(x, z - 4)) return; // (4 m from the asphalt)
       if ((B.w && x - B.x0 < 4.5) || (B.n && z - B.z0 < 4.5)) return; // (the dirt road)
       L.push([x, z, nm, h / 5, q]);
@@ -14217,6 +14268,7 @@ function fldRows(i, j) {
           if (r() > 0.112 && Math.abs(z - Math.round(z / 992) * 992) > 26) tree(x, z, h, sort, 7.5);
         }
       }
+  lakeTrees(B, r, tree); // (17e)
   // the edges of the fields (with a dirt road: 8 m from it; without: now and then nothing, else right between the fields)
   for (const side of [0, 1]) {
     const len = side ? B.x1 - B.x0 : B.z1 - B.z0,
@@ -14403,6 +14455,16 @@ vec3 fldC(vec2 p,vec2 fw){
   in1(${(RHW + RBK + 1).toFixed(1)}-r,e)
 #endif
   );}
+#ifdef LAKE
+ {float r=vLD+${RHW}.,e=max(fw.x,.4);
+  col=mix(col,gs,in1(${(RHW + 22).toFixed(1)}-r,e));col=mix(col,vec3(.62,.55,.385),
+#ifdef FLYG
+  in1(${(RHW + 5).toFixed(1)}-r,e)
+#else
+  in1(${(RHW + RBK + 1).toFixed(1)}-r,e)
+#endif
+  );}
+#endif
  if(dot(p,p)<3600.)col=mix(col,gs,1.-smoothstep(45.,60.,length(p)));
  // the parks: grass only
  if(abs(p.x)<940.&&abs(p.y)<540.){float q=1e3;${PARKS.map((k) => `q=min(q,length(p-vec2(${k[1].toFixed(1)},${k[2].toFixed(1)})));`).join("")}col=mix(col,gs,1.-smoothstep(46.,58.,q));}
@@ -14550,7 +14612,7 @@ function hillGap(x, z) {
   // the roads of the lattice and the places on it (villages, parks: 992 m apart, two lattices)
   let d = Math.min(R, d992(z) - 30, d992(x - 496) - 30, Math.hypot(d992(x), d992(z)) - 108, Math.hypot(d992(x - 496), d992(z - 496)) - 108);
   if (d <= 0) return 0;
-  d = Math.min(d, riverDist(x, z) - RHW - 26);
+  d = Math.min(d, riverDist(x, z) - RHW - 26, lakeD(x, z) - 60); // (a lake: also under the corners of its far net, 17e)
   for (const q of HILL.st) {
     const a = Math.abs(x - q[0]) - q[2];
     if (a >= d) continue;
@@ -14705,6 +14767,281 @@ function hillEnd() {
   cam.position.y -= HILL.c;
   if (HILL.on && !FLYING) cam.rotation.x -= HILL.tilt;
   HILL.c = 0;
+}
+
+// ---- lakes (the user, 1.1.2027: "different lakes, 3 km from each other, from the buildings of the characters, the nests and the ship, with
+// the water of the river") ----
+// Each stands alone in a square of the road lattice (992 x 992 m, the villages and parks are on its edges), so no road, house or park had to
+// move. The middle of a lake is LKR.D = 3000 m or more from the middles of all others and from all places of the story (LKR.P: all but villages, parks
+// and wind turbines), up to 15 km from the city. Which squares: lakesInit, the nearest to the city first; always the same.
+// The outline of a lake is a distance: lakeD(x, z) = metres to the water's edge, above 0 on land (an island too), below 0 on the water. It is made of
+// round pieces and strips that flow together (LKK), a little wavy. The bank, the depth, the colours and the water are those of the river (17, fldC):
+// lakeD + RHW stands for "distance to the middle of the river". The shaders do not know the outline, each corner brings its lakeD (aLD).
+//   on foot: the chunk's ground is hollowed out (genChunk), GMATL = GMAT with the bank, WATERL = the water, each chunk its own part (lakeWater);
+//   from the plane and far away on foot: a flat net of 10 m squares for each lake over the far ground (lakeFar): FGL, WATERG
+const LAKES = [],
+  LKC = new Map(), // the square's number -> its lake
+  LKR = { D: 3000, R: 15000, P: null, K: 36, G: 10 };
+// the kinds: s = strips [x0, z0, x1, z1, r] or round pieces [x, z, r] (metres from the middle), i = islands [x, z, r], w = how wavy,
+// t = trees: rows round the lake, share of places taken, kind (0 leafy, 1 conifers, 2 birches), arcs without trees
+const LKK = [
+  { n: "round", s: [[0, 0, 185]], i: [], w: 1, t: [3, 0.6, 0, 1] },
+  { n: "long", s: [[-265, 45, -80, -35, 52], [-80, -35, 95, 25, 62], [95, 25, 270, -45, 48]], i: [], w: 0.7, t: [4, 0.8, 1, 0] },
+  { n: "island", s: [[0, 0, 205]], i: [[35, -25, 46]], w: 1.1, t: [2, 0.55, 1, 1] },
+  { n: "bean", s: [[-135, -75, -55, 65, 92], [-55, 65, 120, 75, 88]], i: [], w: 1, t: [3, 0.45, 2, 1] },
+  { n: "two", s: [[-165, 5, 118], [150, 30, 96], [-165, 5, 150, 30, 24]], i: [], w: 0.8, t: [3, 0.65, 0, 1] },
+  { n: "bays", s: [[0, 0, 105], [0, 0, 215, 55, 34], [0, 0, 40, 225, 30], [0, 0, -190, 105, 38], [0, 0, -150, -165, 30], [0, 0, 105, -200, 36]], i: [], w: 0.9, t: [4, 0.75, 1, 0] },
+  { n: "pond", s: [[0, 0, 72], [40, 25, 55]], i: [], w: 0.6, t: [2, 0.35, 2, 1] },
+  { n: "islands", s: [[-90, 10, 165], [95, -20, 160]], i: [[-120, 30, 30], [10, -45, 38], [120, 40, 27], [70, -95, 22]], w: 1.2, t: [2, 0.6, 0, 1] },
+];
+const lakeCell = (x, z) => Math.floor((x - 496) / 992) * 4096 + Math.floor(z / 992);
+function lakeAt(x, z) {
+  return LKC.get(lakeCell(x, z));
+}
+function lakeD(x, z) {
+  const L = LKC.get(lakeCell(x, z));
+  if (!L) return 1e4;
+  const X = x - L.x,
+    Z = z - L.z,
+    far = Math.max(Math.abs(X), Math.abs(Z)) - L.R;
+  if (far > 230) return far;
+  const a = (X * L.c + Z * L.s) / L.k,
+    b = ((Z * L.c - X * L.s) * L.m) / L.k,
+    K = LKR.K;
+  let d = 1e4;
+  for (const q of L.t.s) {
+    let e;
+    if (q.length == 3) e = Math.hypot(a - q[0], b - q[1]) - q[2];
+    else {
+      const ux = q[2] - q[0],
+        uz = q[3] - q[1],
+        t = Math.max(0, Math.min(1, ((a - q[0]) * ux + (b - q[1]) * uz) / (ux * ux + uz * uz)));
+      e = Math.hypot(a - q[0] - t * ux, b - q[1] - t * uz) - q[4];
+    }
+    const h = Math.max(K - Math.abs(d - e), 0) / K; // (the pieces flow together)
+    d = Math.min(d, e) - (h * h * K) / 4;
+  }
+  d = d * L.k + L.t.w * (9 * Math.sin(X / 43 + L.p) + 7 * Math.sin(Z / 33 + 2 * L.p) + 4 * Math.sin((X + Z) / 17 + 3 * L.p));
+  for (const q of L.t.i) d = Math.max(d, q[2] * L.k - Math.hypot(a - q[0], b - q[1]) * L.k + 3 * Math.sin(X / 9 + L.p) + 2 * Math.sin(Z / 7));
+  return d;
+}
+// on an island of the lake
+function lakeIsle(L, x, z) {
+  const X = x - L.x,
+    Z = z - L.z,
+    a = (X * L.c + Z * L.s) / L.k,
+    b = ((Z * L.c - X * L.s) * L.m) / L.k;
+  return L.t.i.some((q) => Math.hypot(a - q[0], b - q[1]) < q[2] + 6);
+}
+// (called when all places are known: 19)
+function lakesInit() {
+  if (LAKES.length) return;
+  LKR.P = POIS.filter((p) => !p.vg && !p.wt && !/^park|in$/.test(p.id)).map((p) => [p.x, p.z]);
+  const C = [],
+    n = Math.ceil(LKR.R / 992);
+  for (let i = -n; i < n; i++) for (let j = -n; j < n; j++) C.push([i, j, Math.hypot(992 * i + 992, 992 * j + 496)]);
+  C.sort((a, b) => a[2] - b[2] || a[0] - b[0] || a[1] - b[1]);
+  for (const [i, j, far] of C) {
+    if (far > LKR.R) break;
+    const r = rng((Math.imul(i, 88675123) ^ Math.imul(j, 362436069)) | 0),
+      t = LKK[LAKES.length % LKK.length],
+      an = r() * 2 * Math.PI,
+      k = 0.88 + r() * 0.24,
+      R = Math.max(...t.s.map((q) => (q.length == 3 ? Math.hypot(q[0], q[1]) + q[2] : Math.max(Math.hypot(q[0], q[1]), Math.hypot(q[2], q[3])) + q[4]))) * k + 20 * t.w + 5,
+      f = Math.max(0, 365 - R), // (131 m to the roads and 70 m to the villages stay free)
+      x = Math.round(992 * i + 992 + (r() * 2 - 1) * f),
+      z = Math.round(992 * j + 496 + (r() * 2 - 1) * f),
+      D = (a, b, d) => Math.hypot(a - x, b - z) < d;
+    if (LAKES.some((q) => D(q.x, q.z, LKR.D)) || LKR.P.some((q) => D(q[0], q[1], LKR.D)) || WFP.some((q) => D(q[1], q[2], R + 160)) || D(3000, 3000, 700) || D(288, z, 900)) continue;
+    const L = { x, z, R, t, k, c: Math.cos(an), s: Math.sin(an), m: r() < 0.5 ? 1 : -1, p: r() * 6, g: null };
+    LAKES.push(L);
+    LKC.set(i * 4096 + j, L);
+  }
+}
+// metres to the edge of any water (the river or a lake), below 0 on it
+function waterD(x, z) {
+  return Math.min(riverDist(x, z) - RHW, lakeD(x, z));
+}
+// the place on dry land beside a place in the water: the river's nearer bank, the outer shore of a lake
+function waterOut(x, z) {
+  const L = lakeAt(x, z);
+  if (!L || lakeD(x, z) > RBK + 3) return [inWater(x, z) ? riverOut(x, z) : x, z];
+  const l = Math.hypot(x - L.x, z - L.z) || 1,
+    a = l > 1 ? (x - L.x) / l : 1,
+    b = l > 1 ? (z - L.z) / l : 0;
+  let r = L.R + 40;
+  while (r > 0 && lakeD(L.x + a * (r - 2), L.z + b * (r - 2)) > RBK + 3) r -= 2;
+  return [L.x + a * r, L.z + b * r];
+}
+// the ground underfoot at a lake: GMAT with the bank and the bed of a lake
+const GMATL = new THREE.MeshLambertMaterial({ color: GMAT.color.getHex(), vertexColors: true, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+GMATL.defines = { LAKE: 1 };
+GMATL.onBeforeCompile = (sh) => {
+  GMAT.onBeforeCompile(sh);
+  sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute float aLD;varying float vLD;").replace("#include <project_vertex>", "#include <project_vertex>\nvLD=aLD;");
+  sh.fragmentShader = sh.fragmentShader
+    .replace("#include <common>", "#include <common>\nvarying float vLD;")
+    .replace("diffuseColor.rgb=gC;", `gC=mix(gC,diffuseColor.rgb*vColor,in1(${(RBK - 0.3).toFixed(1)}-vLD,max(gF.x,1.)));diffuseColor.rgb=gC;`);
+};
+const WATERL = waterMat(0, 1),
+  WATERG = waterMat(1, 1); // (over the far ground)
+WATERG.polygonOffset = true;
+WATERG.polygonOffsetFactor = WATERG.polygonOffsetUnits = -2;
+WATERG.alphaToCoverage = true; // (a soft edge)
+WATERG.depthWrite = true; // (drawn before the far ground, which is then not worked out under it)
+// the water of a chunk: 5 m squares where the edge is less than 4 m away or behind it
+function lakeWater(ch) {
+  const x0 = ch.cx * CS,
+    z0 = ch.cz * CS,
+    L = lakeAt(x0 + CS / 2, z0 + CS / 2);
+  if (!L || lakeD(x0 + CS / 2, z0 + CS / 2) > CS) return;
+  const n = 8,
+    s = CS / n,
+    D = [],
+    v = [],
+    a = [];
+  for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) D.push(lakeD(x0 + i * s, z0 + j * s));
+  for (let j = 0; j < n; j++)
+    for (let i = 0; i < n; i++) {
+      const o = j * (n + 1) + i;
+      if (Math.min(D[o], D[o + 1], D[o + n + 1], D[o + n + 2]) > 4) continue;
+      for (const [p, q] of [[0, 0], [0, 1], [1, 1], [0, 0], [1, 1], [1, 0]]) {
+        v.push(x0 + (i + p) * s, RWY, z0 + (j + q) * s);
+        a.push(D[o + q * (n + 1) + p]);
+      }
+    }
+  if (!v.length) return;
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(v), 3));
+  g.setAttribute("aLD", new THREE.BufferAttribute(new Float32Array(a), 1));
+  ch.wm = new THREE.Mesh(g, WATERL);
+  ch.wm.visible = !FLYING;
+  ch.grp.add(ch.wm);
+  ch.wg = g;
+}
+// a lake seen from the plane or from afar: its ground and its water, two meshes over the far ground
+function lakeMake(L) {
+  const G = LKR.G,
+    x0 = Math.floor((-L.R - 40) / G) * G,
+    n = -2 * (x0 / G),
+    P = new Float32Array((n + 1) * (n + 1) * 3),
+    A = new Float32Array((n + 1) * (n + 1)),
+    I = [],
+    W = [];
+  for (let j = 0, o = 0; j <= n; j++)
+    for (let i = 0; i <= n; i++, o++) {
+      P[o * 3] = x0 + i * G;
+      P[o * 3 + 2] = x0 + j * G;
+      A[o] = lakeD(L.x + P[o * 3], L.z + P[o * 3 + 2]);
+    }
+  for (let j = 0; j < n; j++)
+    for (let i = 0; i < n; i++) {
+      const a = j * (n + 1) + i,
+        b = a + n + 1,
+        m = Math.min(A[a], A[a + 1], A[b], A[b + 1]);
+      if (m < 24) I.push(a, b, a + 1, a + 1, b, b + 1);
+      if (m < 4) W.push(a, b, a + 1, a + 1, b, b + 1);
+    }
+  const mk = (ix, mat, ro) => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", L.pa);
+    g.setAttribute("aLD", L.da);
+    g.setIndex(new THREE.BufferAttribute(new Uint16Array(ix), 1));
+    const m = new THREE.Mesh(g, mat);
+    m.renderOrder = ro;
+    m.frustumCulled = true;
+    return m;
+  };
+  L.pa = new THREE.BufferAttribute(P, 3);
+  L.da = new THREE.BufferAttribute(A, 1);
+  L.g = new THREE.Group();
+  L.g.userData.flat = 1;
+  L.ix = [I, W];
+  L.hk = "";
+  L.g.add(mk(I, fgMat(1), GORD - 0.02), mk(W, WATERG, GORD - 0.04));
+  L.g.position.set(L.x, 0, L.z);
+  scene.add(L.g);
+}
+// on foot: without the squares that lie wholly within 64 m, as the far ground (fgPlace, 25j)
+function lakeHole(L) {
+  const p = cam.position,
+    foot = !FLYING && Math.hypot(p.x - L.x, p.z - L.z) < L.R + 110,
+    k = foot ? Math.round(p.x / 10) + "," + Math.round(p.z / 10) : "";
+  if (k === L.hk) return;
+  L.hk = k;
+  L.ix.forEach((I, q) => {
+    const X = L.g.children[q].geometry.index,
+      P = L.pa.array;
+    let n = 0;
+    for (let i = 0; i < I.length; i += 6) {
+      // (a square: its first corner is the low x, low z one)
+      const x = P[I[i] * 3] + LKR.G / 2 + L.x - p.x,
+        z = P[I[i] * 3 + 2] + LKR.G / 2 + L.z - p.z;
+      if (foot && x * x + z * z < 2500) continue;
+      for (let j = 0; j < 6; j++) X.array[n++] = I[i + j];
+    }
+    X.needsUpdate = true;
+    L.g.children[q].geometry.setDrawRange(0, n);
+  });
+}
+// each frame before the drawing: which lakes are in reach; one is built a frame
+function lakeFar() {
+  const on = FLYING || farOk(),
+    p = cam.position,
+    R = FLYING ? 2500 : 1500;
+  let made = 0;
+  for (const L of LAKES) {
+    const d = Math.hypot(p.x - L.x, p.z - L.z) - L.R;
+    if (L.g && d > R + 900) {
+      scene.remove(L.g);
+      for (const m of L.g.children) m.geometry.dispose();
+      L.g = L.pa = L.da = L.ix = null;
+    }
+    if (!L.g && on && d < R && !made) {
+      made = 1;
+      lakeMake(L);
+    }
+    if (!L.g) continue;
+    L.g.visible = on && d < R;
+    if (!L.g.visible) continue;
+    farLay(L.g);
+    lakeHole(L);
+    // (further off a little higher, as the river: the far ground's big squares are only roughly flat)
+    const y = Math.min(6, Math.max(0, d - 380) * 0.0025);
+    L.g.children[0].position.y = y - 0.2;
+    L.g.children[1].position.y = y + (FLYING ? 0.1 : -0.05);
+  }
+}
+// the trees round a lake and on its islands that stand in block B (fldRows, 17b); r = the block's own random numbers
+function lakeTrees(B, r, tree) {
+  const L = lakeAt((B.x0 + B.x1) / 2, (B.z0 + B.z1) / 2);
+  if (!L) return;
+  const [rows, share, kind, gaps] = L.t.t,
+    G = 7.2,
+    E = L.R + 45,
+    x0 = Math.max(B.x0, L.x - E),
+    x1 = Math.min(B.x1, L.x + E),
+    z0 = Math.max(B.z0, L.z - E),
+    z1 = Math.min(B.z1, L.z + E);
+  for (let z = z0; z < z1; z += G)
+    for (let x = x0; x < x1; x += G) {
+      const a = x + r() * 5,
+        b = z + r() * 5,
+        q = r(),
+        h = r(),
+        k = r(),
+        d = lakeD(a, b);
+      if (d < 7.8) continue;
+      if (lakeIsle(L, a, b)) {
+        if (q < 0.7) tree(a, b, 9 + 8 * h, k < 0.6 ? 1 : kind, 7.5);
+        continue;
+      }
+      if (d > 8 + rows * G) continue;
+      // open shores between the groups of trees
+      const w = Math.atan2(b - L.z, a - L.x);
+      if (gaps && Math.sin(w * 3 + L.p) + 0.7 * Math.sin(w * 5 + 2 * L.p) < -0.1) continue;
+      if (q < share) tree(a, b, 8 + 9 * h + d * 0.08, k < 0.7 ? kind : k < 0.85 ? 0 : 1, 7.5);
+    }
 }
 
 // ---- 6 extra parks connected to the road network ----
@@ -15202,6 +15539,7 @@ function shopGeo(src, L) {
           c.getHSL(hsl);
           if (hsl.s > 0.3) c.setHSL((hsl.h + hue) % 1, hsl.s, hsl.l);
         }
+        c.setHex(softH(c.getHex())); // (bright colours darker, 03z)
         C.push(c.r, c.g, c.b);
       }
       for (const i of q.index.array) I.push(b + i);
@@ -15457,6 +15795,7 @@ var NESTS = [
     POIS.push({ id, x, z, r: 60, build: (g) => buildNest(g, id) });
   }
   PKR.on = 1; // all places are known: the parks can be laid out (parkNode, 17b)
+  lakesInit(); // and the lakes (17e)
 })();
 function buildNest(g, id) {
   const n = NESTS.find((q) => q.id == id);
@@ -15913,7 +16252,7 @@ function rvUpd(dt) {
 function nearPoi(x, z) {
   for (const p of POIS) if (Math.hypot(x - p.x, z - p.z) < p.r) return true;
   if (onStrip(x, z, 3)) return true;
-  if (onRoad(x, z) || riverDist(x, z) < RHW + 8) return true;
+  if (onRoad(x, z) || waterD(x, z) < 8) return true;
   return false;
 }
 function buildLab(g) {
@@ -17871,7 +18210,7 @@ function nestPod() {
     if (!o.isMesh) return;
     const n = o.material.name,
       q = n == "Glass" ? Q.gl : n == "Accent" ? Q.lit : Q.sh,
-      c = stRGB(C[n] || 0xffffff),
+      c = stRGB(C[n] || 0xffffff, 1),
       e = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry,
       P = e.attributes.position,
       N = e.attributes.normal;
@@ -21977,7 +22316,7 @@ function whereTxt() {
   try {
     h = location.host || location.protocol;
   } catch (e) {}
-  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build 85f96f";
+  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build 7a7940";
 }
 function steerTxt() {
   const st = Math.min(1, Math.hypot(jx, jz));
@@ -22401,6 +22740,7 @@ function shWarm() {
     // the ground, the river, the clouds and the fireflies were also built only in the game
     put(GMAT, vc);
     if (typeof WATERM != "undefined" && WATERM) put(WATERM), put(WATERF);
+    put(GMATL, vc), put(WATERL), put(WATERG), put(fgMat(1)); // the lakes (17e)
     // the sky, the clouds (20)
     if (!FSH) {
       flyFxInit();
@@ -23041,8 +23381,23 @@ function impAll() {
 // (40 m near by, 80 and 160 m further off) that the hills lift (17d-hills.js). Each corner hands over its place seen from the camera, not in the
 // world: big numbers are too coarse on phones (field edges were jagged while flying). It is pushed 1 % further off along the look, so roads,
 // shadows and the river lie on it without flicker.
-const FGM = { mat: null };
-function fgMat() {
+const FGM = { mat: null, lk: null };
+function fgMake2() {
+  const q = fgMat();
+  return new THREE.ShaderMaterial({
+    extensions: q.extensions,
+    uniforms: q.uniforms,
+    defines: { LAKE: 1 },
+    vertexShader: q.vertexShader.replace("void main(){", "attribute float aLD;varying float vLD;void main(){vLD=aLD;"),
+    fragmentShader: q.fragmentShader.replace("varying float vSl;", "varying float vSl,vLD;"),
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+  });
+}
+// lake: with the bank of a lake (17e), the same light and haze
+function fgMat(lake) {
+  if (lake) return FGM.lk || (FGM.lk = fgMake2());
   if (FGM.mat) return FGM.mat;
   fldInit();
   const u = (v) => ({ value: v }),
@@ -23454,7 +23809,8 @@ function stTri(q, a, b, c, col) {
   z /= l;
   for (const p of [a, b, c]) q.P.push(p[0], p[1], p[2]), q.N.push(x, y, z), q.C.push(col[0], col[1], col[2]);
 }
-const stRGB = (h) => (_stc.setHex(h), [_stc.r, _stc.g, _stc.b]);
+const stRGB = (h, raw) => (_stc.setHex(raw ? h : softH(h)), // (softH: bright colours darker, 03z)
+  [_stc.r, _stc.g, _stc.b]);
 // a box, middle x y z, size w h d
 function stBx(q, w, h, d, x, y, z, hex) {
   const col = stRGB(hex),
@@ -23620,7 +23976,7 @@ function stSun(g, L) {
   o.setIndex(I);
   if (!STSUN.mat) {
     STSUN.mat = intGlowMat(0.3).clone();
-    STSUN.mat.opacity = 0.55;
+    STSUN.mat.opacity = 0.32;
     STSUN.mat.color.setHex(0xffc27a);
   }
   const m = new THREE.Mesh(o, STSUN.mat);
@@ -25210,7 +25566,7 @@ function farLay(o) {
   // the pictures are also drawn in the near pass (layer 4, 01): there the near ground (to 120 / 165 m) is depth-tested
   // against them; drawn only in the far pass, a low house 120-165 m away was painted over by the near ground up to the
   // roof and jumped out when its real one came (24.12.2026). Not the flat far roads and ground: they lie under the real ones
-  const nr = L && o !== FARR && o !== FARG;
+  const nr = L && o !== FARR && o !== FARG && !o.userData.flat; // (flat: a lake, 17e)
   o.traverse((c) => {
     c.layers.set(L);
     if (nr) c.layers.enable(4);

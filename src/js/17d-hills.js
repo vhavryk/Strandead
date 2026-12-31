@@ -91,7 +91,7 @@ function hillGap(x, z) {
   // the roads of the lattice and the places on it (villages, parks: 992 m apart, two lattices)
   let d = Math.min(R, d992(z) - 30, d992(x - 496) - 30, Math.hypot(d992(x), d992(z)) - 108, Math.hypot(d992(x - 496), d992(z - 496)) - 108);
   if (d <= 0) return 0;
-  d = Math.min(d, riverDist(x, z) - RHW - 26);
+  d = Math.min(d, riverDist(x, z) - RHW - 26, lakeD(x, z) - 60); // (a lake: also under the corners of its far net, 17e)
   for (const q of HILL.st) {
     const a = Math.abs(x - q[0]) - q[2];
     if (a >= d) continue;

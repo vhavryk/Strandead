@@ -262,7 +262,7 @@ function fldRows(i, j) {
       const nm = pick(SORT[sort]),
         q = Math.floor(r() * (nm == "pf-oak" || nm == "pf-birch" ? 4 : 2)); // (so many of its turns are photographed: impAll, 25i)
       if (x < B.x0 || x >= B.x1 || z < B.z0 || z >= B.z1) return;
-      if (Math.hypot(x, z) < 60 || riverDist(x, z) < RHW + rv || near.some((p) => Math.hypot(x - p.x, z - p.z) < (p.r || 0) + (/^park/.test(p.id) ? 30 : 12)) || onApproach(x, z)) return;
+      if (Math.hypot(x, z) < 60 || waterD(x, z) < rv || near.some((p) => Math.hypot(x - p.x, z - p.z) < (p.r || 0) + (/^park/.test(p.id) ? 30 : 12)) || onApproach(x, z)) return;
       if (onRoad(x, z) || onRoad(x + 4, z) || onRoad(x - 4, z) || onRoad(x, z + 4) || onRoad(x, z - 4)) return; // (4 m from the asphalt)
       if ((B.w && x - B.x0 < 4.5) || (B.n && z - B.z0 < 4.5)) return; // (the dirt road)
       L.push([x, z, nm, h / 5, q]);
@@ -280,6 +280,7 @@ function fldRows(i, j) {
           if (r() > 0.112 && Math.abs(z - Math.round(z / 992) * 992) > 26) tree(x, z, h, sort, 7.5);
         }
       }
+  lakeTrees(B, r, tree); // (17e)
   // the edges of the fields (with a dirt road: 8 m from it; without: now and then nothing, else right between the fields)
   for (const side of [0, 1]) {
     const len = side ? B.x1 - B.x0 : B.z1 - B.z0,
@@ -466,6 +467,16 @@ vec3 fldC(vec2 p,vec2 fw){
   in1(${(RHW + RBK + 1).toFixed(1)}-r,e)
 #endif
   );}
+#ifdef LAKE
+ {float r=vLD+${RHW}.,e=max(fw.x,.4);
+  col=mix(col,gs,in1(${(RHW + 22).toFixed(1)}-r,e));col=mix(col,vec3(.62,.55,.385),
+#ifdef FLYG
+  in1(${(RHW + 5).toFixed(1)}-r,e)
+#else
+  in1(${(RHW + RBK + 1).toFixed(1)}-r,e)
+#endif
+  );}
+#endif
  if(dot(p,p)<3600.)col=mix(col,gs,1.-smoothstep(45.,60.,length(p)));
  // the parks: grass only
  if(abs(p.x)<940.&&abs(p.y)<540.){float q=1e3;${PARKS.map((k) => `q=min(q,length(p-vec2(${k[1].toFixed(1)},${k[2].toFixed(1)})));`).join("")}col=mix(col,gs,1.-smoothstep(46.,58.,q));}

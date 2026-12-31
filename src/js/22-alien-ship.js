@@ -18,7 +18,7 @@ function nestPod() {
     if (!o.isMesh) return;
     const n = o.material.name,
       q = n == "Glass" ? Q.gl : n == "Accent" ? Q.lit : Q.sh,
-      c = stRGB(C[n] || 0xffffff),
+      c = stRGB(C[n] || 0xffffff, 1),
       e = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry,
       P = e.attributes.position,
       N = e.attributes.normal;

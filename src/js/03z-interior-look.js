@@ -16,8 +16,31 @@ const INTLOOK = {
   def: { f: 0xbcc0c8, w: 0xd6dae0, p: 0x6e7690, c: 0xe2e4e8 },
 };
 const INTH = 8; // m from the floor to the ceiling in every interior hall (was 4)
+// the bright colours of the rooms are darker (the user, 1.1.2027: they dazzled): what is lighter than SOFT.A of white is pressed together, so
+// white comes out at 72 % and a dark colour stays as it is. Used for the halls (intLook) and for the furniture and walls of the flats (stRGB, 25m)
+const SOFT = { A: 0.45, K: 0.5, m: new Map(), out: new Set(), c: new THREE.Color() };
+function softH(h) {
+  if (SOFT.out.has(h)) return h; // (darkened already)
+  let r = SOFT.m.get(h);
+  if (r !== undefined) return r;
+  const c = SOFT.c.setHex(h),
+    l = 0.3 * c.r + 0.59 * c.g + 0.11 * c.b;
+  if (l > SOFT.A) c.multiplyScalar((SOFT.A + (l - SOFT.A) * SOFT.K) / l);
+  r = c.getHex();
+  SOFT.m.set(h, r);
+  SOFT.out.add(r);
+  return r;
+}
+const INTSOFT = new Map();
 function intLook(id) {
-  return INTLOOK[id] || INTLOOK.def;
+  const L = INTLOOK[id] || INTLOOK.def;
+  let q = INTSOFT.get(L);
+  if (!q) {
+    q = {};
+    for (const k in L) q[k] = k == "wood" ? L[k] : softH(L[k]);
+    INTSOFT.set(L, q);
+  }
+  return q;
 }
 // textures, drawn once
 let INTT = null;
@@ -107,7 +130,7 @@ let INTWARM = null;
 function intWarm() {
   if (!INTWARM) {
     INTWARM = intGlowMat(0.12).clone();
-    INTWARM.opacity = 0.34;
+    INTWARM.opacity = 0.2;
     INTWARM.color.setHex(0xffd9a6);
   }
   return INTWARM;
@@ -158,6 +181,7 @@ function intWallTrim(g, id, L, a, cx, cz) {
     pn = A(g, Bx(L + 0.1, 1.1, 0.56), S.p, cx, 0.55, cz),
     sk = A(g, Bx(L + 0.22, 0.16, 0.68), 0x2c2a30, cx, 0.08, cz),
     ln = A(g, Bx(L + 0.16, 0.06, 0.64), 0xffffff, cx, 1.13, cz);
+  ln.material.color.setHex(0xa8a8a8);
   pn.rotation.y = sk.rotation.y = ln.rotation.y = -a;
 }
 // pickup beams (medkits, ammo boxes, the axe): a glow that fades out upwards instead of a solid see-through tube
@@ -375,7 +399,7 @@ function posterTex(id) {
   x.strokeStyle = "rgba(20,20,26,0.85)";
   x.lineWidth = 8;
   x.strokeRect(4, 4, W - 8, H - 8);
-  return (POSTT[id] = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), color: 0xe4e4e4 }));
+  return (POSTT[id] = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), color: 0xb4b4b4 }));
 }
 // three posters high on the walls without a door in the middle: two on the back wall, one on the front wall
 function intPosters(g, id, hx, hz) {

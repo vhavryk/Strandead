@@ -98,7 +98,8 @@ function stTri(q, a, b, c, col) {
   z /= l;
   for (const p of [a, b, c]) q.P.push(p[0], p[1], p[2]), q.N.push(x, y, z), q.C.push(col[0], col[1], col[2]);
 }
-const stRGB = (h) => (_stc.setHex(h), [_stc.r, _stc.g, _stc.b]);
+const stRGB = (h, raw) => (_stc.setHex(raw ? h : softH(h)), // (softH: bright colours darker, 03z)
+  [_stc.r, _stc.g, _stc.b]);
 // a box, middle x y z, size w h d
 function stBx(q, w, h, d, x, y, z, hex) {
   const col = stRGB(hex),
@@ -264,7 +265,7 @@ function stSun(g, L) {
   o.setIndex(I);
   if (!STSUN.mat) {
     STSUN.mat = intGlowMat(0.3).clone();
-    STSUN.mat.opacity = 0.55;
+    STSUN.mat.opacity = 0.32;
     STSUN.mat.color.setHex(0xffc27a);
   }
   const m = new THREE.Mesh(o, STSUN.mat);

@@ -9,11 +9,11 @@
 // dissolve over the last 400 m before this distance, so none pops up; hz: from how many metres on they get as pale as the land
 // there. Between two views the pictures are blended, so a thing does not jump as the plane passes it
 const IMP = { N: 16, T: 64, W: 2048, H: 3072, el: 0.04, hz: 600, rt: null, e: new Map(), n: 0, mat: null, ms: 0 };
-const IMT = { N: 8, T: 128, W: 2048, H: 1024, el: 0.35, hz: 300, far: 1500, near: 120 /* nearer than this the plane sees real trees, 25ub */, rt: null, e: new Map(), n: 0, mat: null, ms: 0 };
-// the same trees seen from the ground (on foot and in the car, 25x): the same sheet layout, the photo camera 2 degrees up
-// (the plane's 20 degrees showed the tops: the user saw them at another angle than the real trees); KB: brightness (
-// measured against the real trees by day: from the side the leaves match the real ones as they are)
-const IMTF = { N: 8, T: 128, W: 2048, H: 1024, el: 0.035, hz: 300, far: 1500, rt: null, e: IMT.e, n: 0, mat: null, ms: 0, KB: 1 };
+// the trees: photographed from 3 heights (ELS, radians: 2, 20 and 45 degrees up), one under the other on the sheet, 128 pictures each. The card
+// stands square to the look and each photo is stretched by its own angle, so a picture is as big as the real tree from any height (the
+// user, 31.12.2026: "the real trees are a little bigger than the pictures": with the one photo from 20 degrees they were 2 to 9 % taller from
+// 25 to 60 m up and 14 to 31 % from 130 m). bs: where the foot of the trunk is on a photo; near: nearer than this the plane sees real trees (25ub)
+const IMT = { N: 8, T: 128, W: 2048, H: 3072, ELS: [0.035, 0.35, 0.785], bs: 0.12, hz: 300, far: 1500, near: 120, rt: null, e: new Map(), n: 0, mat: null, ms: 0 };
 // the cars (25l-flight-cars.js): any way round (yaw), nearer than 170 m the real ones are drawn
 const IMV = { N: 16, T: 64, W: 1024, H: 1024, el: 0.35, hz: 300, far: 700, near: 170, yaw: 1, rt: null, e: new Map(), n: 0, mat: null, ms: 0 };
 const IMPC = { value: new THREE.Vector3() }, // the camera's place
@@ -39,6 +39,7 @@ function impInit(K) {
   m.customProgramCacheKey = () => "imp" + [K.N, K.T, K.W, K.H, K.hz, K.near, K.far, K.yaw, K === IMP].join("_");
   m.onBeforeCompile = (sh) => {
     hillU(sh);
+    if (K.ELS) impEls(sh, K); // (first: the next line takes the place of three's own text)
     // the card goes up as a whole by the hill at its middle (17d)
     sh.vertexShader = sh.vertexShader.replace(
       "#include <project_vertex>",
@@ -78,10 +79,11 @@ vU2=(vec2(mod(iM,iP),floor(iM/iP))+vec2(iV+.5,imp.y))/vec2(iP,${(K.H / K.T).toFi
     // (the empty part of a picture is black: divided out, so the edges do not darken)
     sh.fragmentShader = sh.fragmentShader
       .replace("#include <common>", "#include <common>\nvarying vec2 vU2;varying vec2 vWL;varying vec4 vHz;varying float vGl;")
+      .replace("#include <map_pars_fragment>", "#include <map_pars_fragment>\n" + (K.ELS ? impElsF(K) : ""))
       .replace(
         "#include <map_fragment>",
         (K.far ? `if(vWL.y>${K.far - 400}.&&(vWL.y-${K.far - 400}.)/400.>fract(52.98*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584)))))discard;\n` : "") +
-          "vec4 iT;if(vWL.x<.01)iT=texture2D(map,vUv);else if(vWL.x>.99)iT=texture2D(map,vU2);else iT=mix(texture2D(map,vUv),texture2D(map,vU2),vWL.x);diffuseColor*=vec4(iT.rgb/max(iT.a,.02),iT.a);",
+          (K.ELS ? "vec4 iT=elT();diffuseColor*=vec4(iT.rgb/max(iT.a,.02),iT.a);" : "vec4 iT;if(vWL.x<.01)iT=texture2D(map,vUv);else if(vWL.x>.99)iT=texture2D(map,vU2);else iT=mix(texture2D(map,vUv),texture2D(map,vU2),vWL.x);diffuseColor*=vec4(iT.rgb/max(iT.a,.02),iT.a);"),
       )
       // as pale with distance as the land around them (25j)
       .replace(
@@ -90,6 +92,35 @@ vU2=(vec2(mod(iM,iP),floor(iM/iP))+vec2(iV+.5,imp.y))/vec2(iP,${(K.H / K.T).toFi
         "gl_FragColor.rgb=(gl_FragColor.rgb+vec3(.22,.2,0.)*vGl)*vHz.a+vHz.rgb;\n#include <fog_fragment>",
       );
   };
+}
+// the cards of a sheet with photos from several heights (IMT). vK: the two photos round the tree, the lower height, 1 / cos of the look down;
+// vQ: place on the card, how much of the second photo and of the upper height
+function impEls(sh, K) {
+  const [a, b, c] = K.ELS.map((v) => v.toFixed(4));
+  sh.vertexShader = sh.vertexShader
+    .replace("#include <common>", "#include <common>\nvarying vec4 vK,vQ;")
+    .replace(
+      "#include <project_vertex>",
+      `{vec3 tP=(modelMatrix*vec4(position,1.)).xyz,vc=-(transpose(mat3(viewMatrix))*viewMatrix[3].xyz);
+vec3 C=vec3(vc.x-tP.x,vc.y-hillAt(tP.xz),vc.z-tP.z); // the eye from the foot of the tree
+float sz=imp.z*step(iL,${K.far}.)*step(uNr,iL),eL=clamp(atan(C.y-.4*imp.z,max(iL,1.)),0.,1.2),sE=sin(eL),cE=cos(eL),Y=(imp.y-${K.bs})*1.02;
+vec3 Q=(vec3(iD.y,0.,-iD.x)*imp.x+vec3(-iD.x*sE,cE,-iD.y*sE)*Y)*sz;
+Q=C+(Q-C)*(1.-min(.5,.5*imp.z*sE/max(length(C),1.))); // nearer to the eye, the same place on the screen: so the land does not cut the crown
+transformed=position+Q;
+float el=eL<${b}?clamp((eL-${a})/(${b}-${a}),0.,1.):1.+clamp((eL-${b})/(${c}-${b}),0.,1.),lv=min(floor(el),1.);
+vK=vec4(iN,iM,lv,1./cE);vQ=vec4(imp.x+.5,Y,vWL.x,el-lv);}
+#include <project_vertex>`,
+    );
+}
+function impElsF(K) {
+  const P = K.W / K.T,
+    C = K.ELS.map((v) => Math.cos(v).toFixed(5));
+  return `varying vec4 vK,vQ;
+vec4 elP(float n,float l){float y=vQ.y*vK.w*(l<.5?${C[0]}:l<1.5?${C[1]}:${C[2]})+${K.bs};if(y<.002||y>.998)return vec4(0.);
+n+=l*${(K.H / K.T / 3) * P}.;return texture2D(map,(vec2(mod(n,${P}.),floor(n/${P}.))+vec2(vQ.x,y))/vec2(${P}.,${K.H / K.T}.));}
+vec4 elA(float l){return vQ.z<.01?elP(vK.x,l):vQ.z>.99?elP(vK.y,l):mix(elP(vK.x,l),elP(vK.y,l),vQ.z);}
+vec4 elT(){return vQ.w<.02?elA(vK.z):vQ.w>.98?elA(vK.z+1.):mix(elA(vK.z),elA(vK.z+1.),vQ.w);}
+`;
 }
 // the number of the first of a house's 16 pictures (taken now if there are none yet) and its size; null: no room or model
 // v: 1 = the other colour set of the commercial buildings; ry: which way it is turned
@@ -100,7 +131,7 @@ function impShot(name, v, ry, K = IMP) {
   if (e) return e;
   const km = kmodels[name],
     per = K.W / K.T;
-  if (!km || (K.n + 1) * K.N > per * (K.H / K.T)) return null;
+  if (!km || (K.n + 1) * K.N > (per * (K.H / K.T)) / (K.ELS ? 3 : 1)) return null;
   impInit(K);
   const t0 = performance.now(),
     m = km.clone(true);
@@ -116,11 +147,8 @@ function impShot(name, v, ry, K = IMP) {
   w.add(m);
   w.rotation.y = (q * Math.PI) / 2;
   IMPS.sc.add(w);
-  impRender(K, w, S, K.n * K.N);
-  if (K === IMT) {
-    impInit(IMTF); // (the ground copy: same places on its own sheet)
-    impRender(IMTF, w, S, K.n * K.N);
-  }
+  if (K.ELS) K.ELS.forEach((el, l) => impRender(K, w, S, K.n * K.N + (l * per * K.H) / K.T / 3, el));
+  else impRender(K, w, S, K.n * K.N, K.el);
   IMPS.sc.remove(w);
   K.n++;
   K.ms += performance.now() - t0;
@@ -160,13 +188,13 @@ function impEdges(w, S, row) {
   IMPE.u.value.needsUpdate = true;
 }
 // the K.N pictures of the thing in the studio (w, size S) onto K's sheet from picture number first on
-function impRender(K, w, S, first) {
+function impRender(K, w, S, first, el) {
   const per = K.W / K.T,
     oc = IMPS.oc;
   oc.left = -S / 2;
   oc.right = S / 2;
-  oc.bottom = -0.08 * S;
-  oc.top = 0.92 * S;
+  oc.bottom = -(K.bs || 0.08) * S;
+  oc.top = (1 - (K.bs || 0.08)) * S;
   oc.near = 0.01;
   oc.far = S * 8;
   oc.updateProjectionMatrix();
@@ -187,7 +215,7 @@ function impRender(K, w, S, first) {
       y = Math.floor(k / per) * K.T;
     R.viewport.set(x, y, K.T, K.T);
     R.scissor.set(x, y, K.T, K.T);
-    oc.position.set(Math.sin(a) * Math.cos(K.el), Math.sin(K.el), Math.cos(a) * Math.cos(K.el)).multiplyScalar(S * 3);
+    oc.position.set(Math.sin(a) * Math.cos(el), Math.sin(el), Math.cos(a) * Math.cos(el)).multiplyScalar(S * 3);
     oc.lookAt(0, 0, 0);
     if (i == K.N - 1) R.texture.generateMipmaps = true; // the small copies are made once, after the last picture
     ren.setRenderTarget(R);
@@ -251,7 +279,6 @@ function impUpd() {
   for (const K of [IMP, IMT, IMV, IMK]) {
     if (K.mat) K.mat.color.setRGB(GENV.value.x, GENV.value.y, GENV.value.z);
     if (K === IMT && PFM.m) PFM.m.color.setRGB(GENV.value.x, GENV.value.y, GENV.value.z); // the real trees (17c)
-    if (K === IMT && IMTF.mat) IMTF.mat.color.setRGB(GENV.value.x, GENV.value.y, GENV.value.z).multiplyScalar(IMTF.KB);
     // the pictures of the parks' things and of the cars give way to the real ones within 170 m in flight; on foot the
     // real ones fade out at 100-120 m and the far pass starts there, so no cut (it left a gap: things vanished, 25x)
     if (K.un) K.un.value = FLYING ? K.near || 0 : 0;

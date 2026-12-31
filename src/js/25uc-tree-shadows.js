@@ -1,5 +1,5 @@
 // ---- the long shadows of the trees on the land (31.12.2026, as in polya-flight; Settings -> Tree shadows) ----
-// A picture of the land from above (TSH.W metres round the hero, 1024 px) in which each tree lays its own photo (IMTF, 25i, the side the sun
+// A picture of the land from above (TSH.W metres round the hero, 1024 px) in which each tree lays its own photo (IMT, 25i, the side the sun
 // sees) down away from the sun. It is made anew only when the hero has gone 20 m (64 m in flight), and the shader of the land (fldC, 17b)
 // reads it once a pixel: so the shadows lie exactly on the hills. Off: nothing is made and nothing is read
 let TREESH = true; // the setting (26)
@@ -26,7 +26,7 @@ function tshInit() {
   g.setAttribute("position", new THREE.Float32BufferAttribute([-0.5, 0, 0, 0.5, 0, 0, -0.5, 1, 0, 0.5, 1, 0], 3));
   g.setAttribute("tr", a); // x, z from the middle, size of the photo, its number
   g.setIndex([0, 1, 2, 2, 1, 3]);
-  const K = IMTF,
+  const K = IMT, // (its first 128 pictures: from 2 degrees up)
     P = K.W / K.T,
     // the photo taken from the sun's side
     q = ((Math.round((Math.atan2(TSH.S[0], TSH.S[1]) * K.N) / (2 * Math.PI)) % K.N) + K.N) % K.N;
@@ -36,7 +36,7 @@ function tshInit() {
       uniforms: { map: { value: K.rt.texture }, uW: { value: 1 }, uD: { value: new THREE.Vector2(...TSH.S) } },
       vertexShader: `attribute vec4 tr;uniform float uW;uniform vec2 uD;varying vec2 vT;
 void main(){float n=tr.w+${q}.;vT=(vec2(mod(n,${P}.),floor(n/${P}.))+vec2(position.x+.5,position.y))/vec2(${P}.,${K.H / K.T}.);
-vec2 p=tr.xy+vec2(uD.y,-uD.x)*position.x*tr.z-uD*max(0.,position.y-.08)*tr.z*${TSH.LEN.toFixed(2)};
+vec2 p=tr.xy+vec2(uD.y,-uD.x)*position.x*tr.z-uD*max(0.,position.y-${K.bs})*tr.z*${TSH.LEN.toFixed(2)};
 gl_Position=vec4(p*2./uW,0.,1.);}`,
       fragmentShader: `uniform sampler2D map;varying vec2 vT;void main(){gl_FragColor=vec4(smoothstep(.1,.5,texture2D(map,vT).a));}`,
       depthTest: false, depthWrite: false, transparent: true, side: THREE.DoubleSide,
@@ -59,7 +59,7 @@ function treesRound(x, z, R, f) {
 // each frame before the drawing
 function tshUpd() {
   const U = TSH.uC.value,
-    on = TREESH && !QLOW && IMTF.rt && IMT.n && cam.position.y > -100;
+    on = TREESH && !QLOW && IMT.rt && IMT.n && cam.position.y > -100;
   if (!on) {
     U.w = 0;
     return;

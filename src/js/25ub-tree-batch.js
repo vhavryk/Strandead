@@ -69,7 +69,8 @@ function tbUpd() {
         treesRound(cx, cz, lim, (x, z, nm, s, q) => {
           if (out(x, z, 3.2 * s + 4)) return;
           TB.n++;
-          TB.o.compose(TB.p.set(x, 0, z), TB.q.setFromAxisAngle(YB.up, (q * Math.PI) / 2), TB.s.setScalar(s));
+          // (where it takes the picture's place it is 2 % smaller, as the pictures come out, and grows to its size over 40 m)
+          TB.o.compose(TB.p.set(x, 0, z), TB.q.setFromAxisAngle(YB.up, (q * Math.PI) / 2), TB.s.setScalar(s * (1 - 0.02 * Math.max(0, Math.min(1, (Math.hypot(x - cx, z - cz) - 80) / 40)))));
           for (const [geo, mat, t] of ybParts(nm, treeW(nm))) tbPut(geo, mat, TB.w.multiplyMatrices(TB.o, t).elements);
         });
     } else

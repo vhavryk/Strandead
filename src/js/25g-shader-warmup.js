@@ -64,7 +64,7 @@ function shWarm() {
     impAll(); // the pictures of the far houses and trees
     // ... and one picture of each kind in the scene, so their programs are built too (impAll only draws the pictures:
     // the trees and parks of the far view were compiled on the first frames of the game, 25x)
-    if (IMTF.rt && !TSH.rt) {
+    if (IMT.rt && !TSH.rt) {
       tshInit(); // the shadows of the trees (25uc)
       TSH.g.instanceCount = 0;
       const r0 = ren.getRenderTarget();
@@ -72,7 +72,7 @@ function shWarm() {
       ren.render(TSH.sc, TSH.cm);
       ren.setRenderTarget(r0);
     }
-    for (const K of [IMP, IMT, IMTF, IMV, IMK])
+    for (const K of [IMP, IMT, IMV, IMK])
       if (K.mat) {
         const m = impMesh([[0, 0, 1, 0, 0xffffff]], K);
         if (m) g.add(m), tmp.push(m.geometry);

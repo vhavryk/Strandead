@@ -2448,13 +2448,28 @@ function safe(f, a, b, c) {
   try {
     return f(a, b, c);
   } catch (e) {
-    const k = ((e && e.stack) || e + "").split("\n").slice(0, 2).join(" ").trim().slice(0, 160);
-    if ((SAFEN[k] = (SAFEN[k] || 0) + 1) == 1) {
-      (window.ERRL = window.ERRL || []).push(k);
-      if (window.ERRL.length > 20) window.ERRL.shift();
-      console.error(e);
-    }
+    errNote(e);
   }
+}
+function errNote(e) {
+  const k = ((e && e.stack) || e + "").split("\n").slice(0, 2).join(" ").trim().slice(0, 160);
+  if ((SAFEN[k] = (SAFEN[k] || 0) + 1) == 1) {
+    (window.ERRL = window.ERRL || []).push(k);
+    if (window.ERRL.length > 20) window.ERRL.shift();
+    console.error(e);
+  }
+}
+// the same for each single thing three.js draws: one that cannot be drawn is left out. Before, everything after it was missing too, first
+// of all the ground, which comes last (white land without a weapon and a stick: the user's picture, 1.1.2027)
+{
+  const draw = ren.renderBufferDirect;
+  ren.renderBufferDirect = (c, s, g, m, o, r) => {
+    try {
+      draw(c, s, g, m, o, r);
+    } catch (e) {
+      errNote(e);
+    }
+  };
 }
 // the wind turbines turn
 function turbUpd() {

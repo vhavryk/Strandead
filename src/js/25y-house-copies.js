@@ -49,7 +49,10 @@ function hcSet(k, near, cap) {
   const n = { cap: Math.max(cap, HCP.CAP), H: [], n: 0, ch: true, I: [] };
   for (const p of k.P) {
     const im = new THREE.InstancedMesh(p.g, p.m, n.cap);
-    im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n.cap * 3).fill(1), 3);
+    // (not for the trees: they have no tint, and their material is shared with the batches of the real trees (25ub), which have none
+    // either. three.js r128 keeps one program a material and does not look whether a mesh has colours: the batches got the program
+    // with colours and every frame broke off there: no ground, no weapon, no stick; the user's picture, 1.1.2027)
+    if (p.m !== pfMat()) im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n.cap * 3).fill(1), 3);
     im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     im.frustumCulled = false; // (hcDraw leaves out what is not seen)
     im.matrixAutoUpdate = false;
@@ -138,7 +141,10 @@ function hcDraw() {
       }
       if (o.ch && o.n) {
         o.ch = false;
-        for (const im of o.I) im.instanceMatrix.needsUpdate = im.instanceColor.needsUpdate = true;
+        for (const im of o.I) {
+          im.instanceMatrix.needsUpdate = true;
+          if (im.instanceColor) im.instanceColor.needsUpdate = true;
+        }
       }
     }
   HCP.n = n;
@@ -149,6 +155,6 @@ function hcPut(o, j, h) {
   o.ch = true;
   o.I.forEach((im, i) => {
     h.M[i].toArray(im.instanceMatrix.array, j * 16);
-    h.c.toArray(im.instanceColor.array, j * 3);
+    if (im.instanceColor) h.c.toArray(im.instanceColor.array, j * 3);
   });
 }

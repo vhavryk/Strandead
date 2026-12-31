@@ -36,7 +36,7 @@ function riverDepth(x, z) {
   if (d > RHW) return 3.8 * (1 - (d - RHW) / RBK);
   return 4.4 - 0.6 * (d / RHW) * (d / RHW);
 }
-const FLDT = { at: { value: null }, nz: { value: null } };
+const FLDT = { at: { value: null }, nz: { value: null }, fly: null, foot: null };
 const SANDC = new THREE.Color(0xc9b27e),
   BEDC = new THREE.Color(0x3f5f52),
   WTU = { value: 0 },

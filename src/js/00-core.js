@@ -158,15 +158,14 @@ GMAT.onBeforeCompile = (sh) => {
   sh.uniforms.uB = FLD.uB;
   sh.uniforms.uN = FLD.uN;
   sh.uniforms.uAt = FLDT.at;
-  sh.uniforms.uNz = FLDT.nz;
   sh.vertexShader = sh.vertexShader
-    .replace("#include <common>", "#include <common>\nvarying vec2 vGP;varying float vNz,vGD;uniform sampler2D uNz;")
+    .replace("#include <common>", "#include <common>\nvarying vec2 vGP;varying float vGD;")
     .replace(
       "#include <project_vertex>",
-      "#include <project_vertex>\nvGP=(modelMatrix*vec4(transformed,1.)).xz;vGD=length(mvPosition.xyz);vec3 nz=texture2D(uNz,vGP/263.).rgb;vNz=.85+.206*nz.b+.142*nz.r;",
+      "#include <project_vertex>\nvGP=(modelMatrix*vec4(transformed,1.)).xz;vGD=length(mvPosition.xyz);",
     );
   sh.fragmentShader = sh.fragmentShader
-    .replace("#include <common>", "#include <common>\nvarying vec2 vGP;varying float vNz,vGD;\n#define FURW 18.\n" + FLDGL)
+    .replace("#include <common>", "#include <common>\nvarying vec2 vGP;varying float vGD;\n#define FURW 18.\n" + FLDGL)
     .replace(
       "#include <color_fragment>",
       "vec2 gF=max(fwidth(vGP),.004);vec3 gC=.8*fldC(vGP,gF);if(abs(vGP.x-288.)<200.)gC=mix(gC,diffuseColor.rgb*vColor,in1(" +

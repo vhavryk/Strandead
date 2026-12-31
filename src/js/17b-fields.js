@@ -21,8 +21,7 @@ const CROPS = [
   [0.3, 0xeef3bf, 0xbddaef, 0xcef3a5, 0xbecbb5, 0xfaf095],
 ];
 // the two textures of polya-flight. at: 16 pictures of a whole field (4 kinds x 4) with its rows, the edge, the tractor's
-// rounds and tracks; nz: soft waves (red: light and dark; blue: finer) and a noise in green
-// (FLDT: 17-river-and-trees.js, the water needs it earlier)
+// rounds and tracks; nz: soft waves for the water of the river (FLDT: 17-river-and-trees.js)
 function fldTex() {
   if (FLDT.at.value) return;
   const { sin, cos, floor, min } = Math,
@@ -62,7 +61,7 @@ function fldTex() {
       }
     c.putImageData(g, 0, 0);
   });
-  FLDT.at.value = tex(2048, (c, N) => {
+  FLDT.at.value = FLDT.fly = tex(2048, (c, N) => {
     const n = N / 4;
     for (let k = 0; k < 16; k++) {
       const r = rnd(k, 88),
@@ -99,19 +98,16 @@ function fldTex() {
         }
       }
       c.putImageData(g, m * n, group * n);
-      for (let j = 0; j < 120; j++) {
-        const x = r() * n,
-          y = r() * n,
-          w = 4 + r() * 55,
-          h = 3 + r() * 22;
-        c.fillStyle = r() > 0.53 ? "#fffbd20a" : "#54362109";
-        c.beginPath();
-        c.moveTo(x, y);
-        c.lineTo(x + w, y + h * 0.3);
-        c.lineTo(x + w * 0.55, y + h);
-        c.lineTo(x - 5, y + 6);
-        c.fill();
-      }
+      c.restore();
+    }
+    // on foot and in the car the picture without the tractor's tracks, half the size: from close they were only blurred dark
+    // spots (user, 31.12.2026: no dark spots on the fields); fldUpd changes the two over
+    FLDT.foot = tex(1024, (q, w) => q.drawImage(c.canvas, 0, 0, w, w));
+    for (let k = 0; k < 16; k++) {
+      const m = k % 4,
+        group = floor(k / 4);
+      c.save();
+      c.translate(m * n, group * n);
       if (m !== 1 || group < 2) {
         c.strokeStyle = group === 1 ? "#91612a69" : "#3e371951";
         c.lineWidth = 2.6;
@@ -142,7 +138,10 @@ function fldTex() {
       c.restore();
     }
   });
-  FLDT.at.value.anisotropy = min(4, ren.capabilities ? ren.capabilities.getMaxAnisotropy() : 1);
+  for (const t of [FLDT.fly, FLDT.foot]) {
+    t.anisotropy = min(4, ren.capabilities ? ren.capabilities.getMaxAnisotropy() : 1);
+    ren.initTexture(t); // both on the graphics chip now, not at the first take-off
+  }
 }
 const fmod = (a, n) => ((a % n) + n) % n;
 // where line k runs (the same along x and z but for the seed s)
@@ -209,6 +208,7 @@ function fldInit() {
 // hero is missing (start, a jump to another place) or a flight begins
 function fldUpd() {
   fldInit();
+  FLDT.at.value = FLYING ? FLDT.fly : FLDT.foot;
   const all =
     (FLYING && !FLD.fly) ||
     FLD.id[fmod(Math.round(pl.position.z / FLD.S), FLD.N) * FLD.N + fmod(Math.round(pl.position.x / FLD.S), FLD.N)] !==
@@ -349,7 +349,7 @@ function parkRoad(i, j) {
 }
 // the colour of the land at p (before the light); fw: metres a pixel along x and z. Six to eight texture reads
 const FLDGL = `
-uniform sampler2D uB,uN,uAt,uNz;
+uniform sampler2D uB,uN,uAt;
 const float S=${FLD.S}.,N=${FLD.N}.;
 // the lines on both sides of coordinate v: (low, high, number of the low one)
 vec3 ln(float v,float row){float i=floor(v/S+.5);vec3 o=(floor(texture2D(uN,vec2((mod(i,N)+.5)/N,row)).rgb*255.+.5)/127.-1.)*${FLD.J}.+(i+vec3(-1.,0.,1.))*S;
@@ -363,14 +363,11 @@ float hs(vec2 q){return fract(sin(dot(q,vec2(12.9898,78.233)))*43758.5453);}
 // distance to the middle of the river
 ${RIVGL}float rvD(vec2 p){return abs(p.x-rvX(p.y))/rvL(p.y);}
 vec3 fldC(vec2 p,vec2 fw){
- // (on foot these soft waves are read at the corners of the ground, 2 m apart, not in each pixel: vNz, GMAT in 00. The user's
- // dump, 31.12.2026: 52 frames a second on foot with the whole work in each pixel)
+ // (no light and dark patches on the fields: taken out by the user, 31.12.2026; 1.025 = the mean brightness they had)
 #ifdef FLYG
  vec2 gX=dFdx(p),gY=dFdy(p);
- vec3 sd=texture2D(uNz,p/263.).rgb;float pt=.85+.206*sd.b+.142*sd.r;
-#else
- float pt=vNz;
 #endif
+ const float pt=1.025;
  vec3 X=ln(p.x,.25),Z=ln(p.y,.75);vec2 c=vec2(X.z,Z.z),a=p-vec2(X.x,Z.x),b=vec2(X.y,Z.y)-p;
  vec4 A=floor(bk(c,0.)*255.+.5);float g=A.z,gr=step(7.5,g);g-=gr*8.;float no=step(3.5,g);g-=no*4.;float we=step(1.5,g);float al=g-we*2.;
  // grass
@@ -392,7 +389,7 @@ vec3 fldC(vec2 p,vec2 fw){
  // on foot the picture of the field is read here, for the grass too: inside the branch its slopes were wrong at the field's edge (a dashed
  // line); given slopes cost more. (One field a block only: FLD.TWO = 0)
  float kd=floor(bk(c,2.).a*15.94);
- vec3 tx=texture2D(uAt,(vec2(mod(kd,4.),floor(kd*.25))+.004+.992*clamp(vec2(mix(lo.x,lo.y,al),mix(lo.y,lo.x,al))/vec2(mix(sz.x,sz.y,al),mix(sz.y,sz.x,al)),0.,1.))*.25).rgb;
+ vec3 tx=texture2D(uAt,(vec2(mod(kd,4.),floor(kd*.25))+.004+.992*clamp(vec2(mix(lo.x,lo.y,al),mix(lo.y,lo.x,al))/vec2(mix(sz.x,sz.y,al),mix(sz.y,sz.x,al)),.03,.97))*.25).rgb; // (.03: without the dark rim of the picture)
 #endif
  if(m>0.){
  // v: across the strips, w: along them

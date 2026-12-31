@@ -3107,6 +3107,7 @@ function drawAll(dt, l) {
     UMWS = false;
   }
   safe(pbUpd, dt); // the people's pieces into their batches (25u)
+  safe(tbUpd); // the trees (25ub)
   safe(ybUpd); // fences, planters, garden paths (25ua)
   safe(bitDraw); // the sparks and chips (09)
   safe(roomWarm); // (25g)

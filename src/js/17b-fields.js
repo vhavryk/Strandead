@@ -5,11 +5,10 @@
 // and other places stand in a round meadow cut out of the fields. FLD.tx holds it all for the ground's shader (fldC: in the plane 25j, underfoot GMAT), 64 x 64 blocks around the plane:
 // 5 pixels a block (cuts and flags, the strips' colours with alpha = how deep the furrows are, the meadow's middle and size). FLD.ln: the lines.
 const FLD = { TWO: 0, S: 248, N: 64, R: 2600, J: 45, RF: 560, tx: null, ln: null, uB: { value: null }, uN: { value: null }, id: [], fly: 0, m: new Map() };
-// the trees between the fields, in the shares of polya-flight: conifers, leafy ones, the birches with a pine among them
+// the kinds of trees that stand together, as in polya-flight: conifers, leafy ones, birches with a pine among them
 const FIRS = ["pf-spruce", "pf-pine", "pf-pine2", "pf-spruce2"],
   LEAFY = ["pf-oak", "pf-birch"],
-  ORANGE = ["pf-birch", "pf-birch", "pf-pine"],
-  OTHERS = ["pf-oak", "pf-birch"];
+  ORANGE = ["pf-birch", "pf-birch", "pf-pine"];
 const treeW = (nm) => TW(nm);
 // crops: from the user's own game polya-flight (30.12.2026, "copy the ground and the river"): four kinds (young green, wheat, stubble,
 // green), each with its share and five tints; the pictures of the fields are in FLDT
@@ -242,7 +241,10 @@ function fldUpd() {
     }
   if (k) FLD.tx.needsUpdate = true;
 }
-// the rows of trees of block i,j: [x, z, kind, size]. The same trees stand on the ground (genChunk) and are seen from the plane (25k)
+// the trees of block i,j: [x, z, kind, size, turn in quarters]. The same trees stand on the ground (genChunk) and are seen from the plane
+// (25k). Planted as in polya-flight (the user, 31.12.2026, "make the trees as there"; its treesFor): one loose wavy row at the edge of a
+// field, of one sort, dense or with gaps, a small tree beside every fifth; woods of up to 35 trees in the corners of fields; along the river
+// belts of 2 to 4 rows. Before: three even rows of mixed trees at each dirt road, no woods
 function fldRows(i, j) {
   const key = i + "," + j;
   let L = FLD.m.get(key);
@@ -251,41 +253,66 @@ function fldRows(i, j) {
   FLD.m.set(key, (L = []));
   const B = fldBlock(i, j),
     r = rng((Math.imul(i, 2246822519) ^ Math.imul(j, 3266489917)) | 0),
-    pick = (l) => l[Math.floor(r() * l.length)];
-  const near = POIS.filter((p) => Math.hypot(Math.max(B.x0 - p.x, 0, p.x - B.x1), Math.max(B.z0 - p.z, 0, p.z - B.z1)) < (p.r || 0) + 30);
-  // trees along both banks of the river, 8 to 16 m from the water (30.12.2026)
-  if (B.x0 < 460 && B.x1 > 110)
+    pick = (l) => l[Math.floor(r() * l.length)],
+    SORT = [LEAFY, FIRS, ORANGE],
+    gap = (p, d) => Math.hypot(Math.max(B.x0 - p.x, 0, p.x - B.x1), Math.max(B.z0 - p.z, 0, p.z - B.z1)) < (p.r || 0) + d,
+    near = POIS.filter((p) => gap(p, 30)),
+    // a tree h metres high; rv: how near the river it may stand
+    tree = (x, z, h, sort, rv) => {
+      const nm = pick(SORT[sort]),
+        q = Math.floor(r() * (nm == "pf-oak" || nm == "pf-birch" ? 4 : 2)); // (so many of its turns are photographed: impAll, 25i)
+      if (x < B.x0 || x >= B.x1 || z < B.z0 || z >= B.z1) return;
+      if (Math.hypot(x, z) < 60 || riverDist(x, z) < RHW + rv || near.some((p) => Math.hypot(x - p.x, z - p.z) < (p.r || 0) + (/^park/.test(p.id) ? 30 : 12)) || onApproach(x, z)) return;
+      if (onRoad(x, z) || onRoad(x + 4, z) || onRoad(x - 4, z) || onRoad(x, z + 4) || onRoad(x, z - 4)) return; // (4 m from the asphalt)
+      if ((B.w && x - B.x0 < 4.5) || (B.n && z - B.z0 < 4.5)) return; // (the dirt road)
+      L.push([x, z, nm, h / 5, q]);
+    };
+  // the banks of the river: belts of 2 to 4 rows, the inner ones mostly conifers
+  if (B.x0 < 540 && B.x1 > 30)
     for (const s of [-1, 1])
-      for (let z = B.z0 + r() * 9; z < B.z1; z += 9 + r() * 9) {
-        const nm = pick(r() < 0.25 ? FIRS : r() < 0.25 ? OTHERS : LEAFY),
-          x = RX(z) + s * (RHW + 8 + r() * 8) * Math.sqrt(1 + dRX(z) * dRX(z)),
-          k = treeH(r(), 8.7, 17.3);
-        if (x < B.x0 || x >= B.x1 || r() < 0.12) continue;
-        if (Math.abs(z - Math.round(z / 992) * 992) < 26 || near.some((p) => Math.hypot(x - p.x, z - p.z) < (p.r || 0) + (/^park/.test(p.id) ? 30 : 12)) || onApproach(x, z) || onRoad(x, z)) continue;
-        L.push([x, z, nm, k]);
+      for (let z = B.z0 + r() * 7.5; z < B.z1; z += 7.5) {
+        const w = Math.sin(z * 0.028 + s * 2) + Math.sin(z * 0.009),
+          rows = w > 0.88 ? 4 : w > -0.73 ? 3 : 2;
+        for (let m = 0; m < rows; m++) {
+          const x = RX(z) + s * (RHW + 8.1 + m * 7.2 + 3.6 * r()) * Math.sqrt(1 + dRX(z) * dRX(z)),
+            h = 8.7 + r() * 8.6 + 1.68 * m,
+            sort = r() < (m > 0 ? 0.61 : 0.23) ? 1 : 0;
+          if (r() > 0.112 && Math.abs(z - Math.round(z / 992) * 992) > 26) tree(x, z, h, sort, 7.5);
+        }
       }
+  // the edges of the fields (with a dirt road: 8 m from it; without: now and then nothing, else right between the fields)
   for (const side of [0, 1]) {
-    if (!(side ? B.n : B.w)) continue;
-    const len = side ? B.x1 - B.x0 : B.z1 - B.z0;
-    for (let row = 0; row < 3; row++)
-      for (let t = 14 + row * 3; t < len - 12; t += 9.5 + r() * 3) {
-        const v = r(),
-          nm = pick(v < 0.16 ? FIRS : v < 0.28 ? ORANGE : v < 0.48 ? OTHERS : LEAFY),
-          d = 8.5 + row * 6 + (r() - 0.5) * 3,
-          x = side ? B.x0 + t : B.x0 + d,
-          z = side ? B.z0 + d : B.z0 + t,
-          k = row == 2 ? treeH(r(), 3, 6) : treeH(r(), 6, 15); // the row at the field is of small ones
-        if ((row == 2 && r() < 0.35) || r() < 0.05) continue;
-        if (Math.hypot(x, z) < 60 || riverDist(x, z) < RHW + 18 || near.some((p) => Math.hypot(x - p.x, z - p.z) < (p.r || 0) + (/^park/.test(p.id) ? 30 : 12)) || onApproach(x, z) || onRoad(x, z) || onRoad(x + 4, z) || onRoad(x - 4, z) || onRoad(x, z + 4) || onRoad(x, z - 4)) continue; // (4 m from the asphalt)
-        L.push([x, z, nm, k]);
-      }
+    const len = side ? B.x1 - B.x0 : B.z1 - B.z0,
+      dirt = side ? B.n : B.w,
+      mode = r(),
+      sort = pick([0, 0, 0, 0, 1, 2]),
+      off = dirt ? 8 : 2;
+    if (mode < 0.26 && !dirt) continue;
+    for (let q = 6; q < len - 6; q += mode > 0.64 ? 8 : 13) {
+      if (r() < (mode > 0.53 ? 0.15 : 0.48)) continue;
+      const x = B.x0 + (side ? q : off) + r() * 5 + 2 * Math.sin(q * 0.071),
+        z = B.z0 + (side ? off : q) + r() * 5 + 2 * Math.cos(q * 0.067);
+      tree(x, z, 6 + 9 * r(), sort, 18);
+      if (r() > 0.79) tree(x + 3 + r() * 3, z + 3, 3 + r() * 3, sort, 18);
+    }
   }
+  // a wood in every second block, at the north edge of the field; not by a place
+  const wood = r() < 0.5,
+    gx = B.x0 + 25 + r() * 0.64 * (B.x1 - B.x0),
+    gz = B.z0 + 13;
+  if (wood && !POIS.some((p) => Math.hypot(gx - p.x, gz - p.z) < (p.r || 0) + 60))
+    for (let n = 0; n < 35; n++) {
+      const dx = r() * 94 - 45,
+        dz = r() * 52 - 18;
+      if (dx * dx * 0.26 + dz * dz > 680) continue;
+      tree(gx + dx, gz + dz, 9 + r() * 11, r() > 0.34 ? 1 : 2, 18);
+    }
   return L;
 }
 // the trees of block i,j as impostors into L: [x, z, size, first picture, tint]
 function fldTrees(i, j, L) {
-  for (const [x, z, nm, k] of fldRows(i, j)) {
-    const e = IMT.e.get(nm + "0");
+  for (const [x, z, nm, k, q] of fldRows(i, j)) {
+    const e = IMT.e.get(nm + q);
     if (e) L.push([x, z, e.kx * treeW(nm) * k, e.first, 0xffffff]);
   }
 }

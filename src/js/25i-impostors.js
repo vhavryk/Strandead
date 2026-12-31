@@ -294,7 +294,8 @@ function impAll() {
     for (const q of r) for (const v of vs) impShot(nm, v, (q * Math.PI) / 2);
   };
   try {
-    for (const n of new Set([...FIRS, ...LEAFY, ...ORANGE, ...OTHERS])) impShot(n, 0, 0, IMT); // trees (25k-flight-trees.js)
+    // trees (25k-flight-trees.js), each turned 2 or 4 ways: those of a row are not all the same (16 places on the sheet: all taken)
+    for (const n of new Set([...FIRS, ...LEAFY])) for (let q = 0; q < (LEAFY.includes(n) ? 4 : 2); q++) impShot(n, 0, (q * Math.PI) / 2, IMT);
     for (const n in CARLEN) if (kmodels[n]) impShot(n, 0, 0, IMV);
     for (const n of PKB) if (kmodels[n]) impShot(n, 0, 0, IMK); // the parks (25p-park-flight.js)
     marketFar();

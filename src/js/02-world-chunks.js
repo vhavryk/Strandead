@@ -35,6 +35,7 @@ function kskin(n) {
   while (n.m.children.length) n.m.remove(n.m.children[0]);
   const mo = kc(nm, n.type == "wood" ? (n.kd ? treeW(nm) : TW(nm)) : n.type == "stone" ? 2.2 : 1.6);
   n.m.add(mo);
+  if (n.type == "wood") tbAdd(n); // (drawn in batches: 25ub)
 }
 const WT = [],
   WTS = 3; // how many times bigger than at first: the tall kind is 64 m to the tip of a blade
@@ -314,7 +315,7 @@ function genChunk(cx, cz, defer) {
       // the trees of the rows between the fields that stand in this chunk (17b-fields.js), two a step
       const T = fldTreesIn(x0, z0, CS),
         two = (k) => () => {
-          for (const [x, z, nm, s] of T.slice(k, k + 2)) {
+          for (const [x, z, nm, s, q] of T.slice(k, k + 2)) {
             if (nearPoi(x, z)) continue;
             addNode("wood", x, z);
             const nd = nodes[nodes.length - 1],
@@ -325,7 +326,7 @@ function genChunk(cx, cz, defer) {
             o.r = treeR(s);
             if (kmodels["pf-oak"]) kskin(nd);
             nd.m.scale.setScalar(s);
-            nd.m.rotation.y = 0; // (unturned, as its picture far away was photographed: 25k; a random turn showed another side)
+            nd.m.rotation.y = (q * Math.PI) / 2; // (turned as its picture far away was photographed: 25k; a random turn showed another side)
             if (FLYING) nd.m.visible = false;
           }
         },

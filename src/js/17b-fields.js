@@ -263,12 +263,12 @@ function fldRows(i, j) {
       for (let t = 14 + row * 3; t < len - 12; t += 9.5 + r() * 3) {
         const v = r(),
           nm = pick(v < 0.16 ? FIRS : v < 0.28 ? ORANGE : v < 0.48 ? OTHERS : LEAFY),
-          d = 14 + row * 7.5 + (r() - 0.5) * 3,
+          d = 8.5 + row * 6 + (r() - 0.5) * 3,
           x = side ? B.x0 + t : B.x0 + d,
           z = side ? B.z0 + d : B.z0 + t,
           k = row == 2 ? 0.55 + r() * 0.3 : 0.85 + r() * 0.35; // the row at the field is of small ones
         if ((row == 2 && r() < 0.35) || r() < 0.05) continue;
-        if (Math.hypot(x, z) < 60 || riverDist(x, z) < RHW + 18 || near.some((p) => Math.hypot(x - p.x, z - p.z) < (p.r || 0) + (/^park/.test(p.id) ? 30 : 12)) || onApproach(x, z) || onRoad(x, z)) continue;
+        if (Math.hypot(x, z) < 60 || riverDist(x, z) < RHW + 18 || near.some((p) => Math.hypot(x - p.x, z - p.z) < (p.r || 0) + (/^park/.test(p.id) ? 30 : 12)) || onApproach(x, z) || onRoad(x, z) || onRoad(x + 4, z) || onRoad(x - 4, z) || onRoad(x, z + 4) || onRoad(x, z - 4)) continue; // (4 m from the asphalt)
         L.push([x, z, nm, 2 * k]);
       }
   }
@@ -379,13 +379,14 @@ vec3 fldC(vec2 p,vec2 fw){
  float gw=.5+.5*sin(p.x*.1257+1.5*sin(p.y*.083))*(1.-smoothstep(6.,25.,max(fw.x,fw.y)));
 #endif
  vec3 gs=mix(vec3(.315,.435,.18),vec3(.355,.48,.20),gw)*(1.+.03*nz),col=gs;
- vec2 bt=vec2(we,no)*(1.-gr);
 #ifdef FLYG
  // from the plane a block that is all grass looks like a green field: pastel, as the green crops are (the user, 25.12.2026)
- {vec2 e=min(a,b)-11.;col=mix(col,vec3(.38,.50,.20)*pt,gr*in1(e.x,fw.x)*in1(e.y,fw.y));}
+ {vec2 e=min(a,b)-3.2;col=mix(col,vec3(.38,.50,.20)*pt,gr*in1(e.x,fw.x)*in1(e.y,fw.y));}
 #endif
  // the fields: distance to the block's own edges
- vec2 lo=a-(11.+25.*bt),hi=b-11.;vec2 sz=vec2(X.y-X.x,Z.y-Z.x)-22.-25.*bt;
+ // up to the dirt road itself, the trees stand on the field: no green strips between the fields (the user, 31.12.2026; before 11 m of grass,
+ // 36 m on the sides with trees)
+ vec2 lo=a-3.2,hi=b-3.2,sz=vec2(X.y-X.x,Z.y-Z.x)-6.4;
  float m=in1(lo.x,fw.x)*in1(hi.x,fw.x)*in1(lo.y,fw.y)*in1(hi.y,fw.y)*(1.-gr);
  float pk=0.;
  if(A.w>9.&&(m>0.||A.w<200.)){vec4 M=floor(bk(c,4.)*255.+.5);float md=M.z*2.-length(p-c*S-(M.xy-127.)*6.);m*=1.-in1(md,max(fw.x,fw.y));if(A.w<200.)pk=smoothstep(8.,16.,md);}
@@ -403,7 +404,7 @@ vec3 fldC(vec2 p,vec2 fw){
  // the picture of the whole field, turned along the strip (the slopes of p are given: at the edge of a picture its place jumps)
  float e0=v<c1?0.:v<c2?c1:c2,wd1=(v<c1?c1:v<c2?c2:wd)-e0,lw=mix(sz.y,sz.x,al),w0=mix(lo.y,lo.x,al),kd=floor(k.a*15.94);
  vec2 tl=vec2(mod(kd,4.),floor(kd*.25)),st=.248/vec2(wd1,lw);
- vec2 uv=(tl+.004+.992*clamp(vec2((v-e0)/wd1,w0/lw),0.,1.))*.25;
+ vec2 uv=(tl+.004+.992*clamp(vec2((v-e0)/wd1,w0/lw),.012,.988))*.25; // (.012: without the picture's green rim)
  vec2 dx=mix(gX.xy,gX.yx,al)*st,dy=mix(gY.xy,gY.yx,al)*st;
  vec3 fc=k.rgb*texture2DGradEXT(uAt,uv,dx,dy).rgb*vec3(.881,.922,.929)*pt;
 #else
@@ -437,5 +438,6 @@ vec3 fldC(vec2 p,vec2 fw){
  if(dot(p,p)<3600.)col=mix(col,gs,1.-smoothstep(45.,60.,length(p)));
  // the parks: grass only
  if(abs(p.x)<940.&&abs(p.y)<540.){float q=1e3;${PARKS.map((k) => `q=min(q,length(p-vec2(${k[1].toFixed(1)},${k[2].toFixed(1)})));`).join("")}col=mix(col,gs,1.-smoothstep(46.,58.,q));}
- // (no shadows of clouds: taken out by the user, 31.12.2026)
- return col;}`;
+ // darker, as in polya-flight (the user, 31.12.2026; measured there from 123 m up: the greens were 13-16 % darker than here): the greens
+ // by 16 %, the rest by 8 %
+ return col*mix(vec3(.92),vec3(.83,.85,.9),smoothstep(0.,.1,col.g-col.r));}`;

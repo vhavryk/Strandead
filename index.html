@@ -14169,12 +14169,12 @@ function fldRows(i, j) {
       for (let t = 14 + row * 3; t < len - 12; t += 9.5 + r() * 3) {
         const v = r(),
           nm = pick(v < 0.16 ? FIRS : v < 0.28 ? ORANGE : v < 0.48 ? OTHERS : LEAFY),
-          d = 14 + row * 7.5 + (r() - 0.5) * 3,
+          d = 8.5 + row * 6 + (r() - 0.5) * 3,
           x = side ? B.x0 + t : B.x0 + d,
           z = side ? B.z0 + d : B.z0 + t,
           k = row == 2 ? 0.55 + r() * 0.3 : 0.85 + r() * 0.35; // the row at the field is of small ones
         if ((row == 2 && r() < 0.35) || r() < 0.05) continue;
-        if (Math.hypot(x, z) < 60 || riverDist(x, z) < RHW + 18 || near.some((p) => Math.hypot(x - p.x, z - p.z) < (p.r || 0) + (/^park/.test(p.id) ? 30 : 12)) || onApproach(x, z) || onRoad(x, z)) continue;
+        if (Math.hypot(x, z) < 60 || riverDist(x, z) < RHW + 18 || near.some((p) => Math.hypot(x - p.x, z - p.z) < (p.r || 0) + (/^park/.test(p.id) ? 30 : 12)) || onApproach(x, z) || onRoad(x, z) || onRoad(x + 4, z) || onRoad(x - 4, z) || onRoad(x, z + 4) || onRoad(x, z - 4)) continue; // (4 m from the asphalt)
         L.push([x, z, nm, 2 * k]);
       }
   }
@@ -14285,13 +14285,14 @@ vec3 fldC(vec2 p,vec2 fw){
  float gw=.5+.5*sin(p.x*.1257+1.5*sin(p.y*.083))*(1.-smoothstep(6.,25.,max(fw.x,fw.y)));
 #endif
  vec3 gs=mix(vec3(.315,.435,.18),vec3(.355,.48,.20),gw)*(1.+.03*nz),col=gs;
- vec2 bt=vec2(we,no)*(1.-gr);
 #ifdef FLYG
  // from the plane a block that is all grass looks like a green field: pastel, as the green crops are (the user, 25.12.2026)
- {vec2 e=min(a,b)-11.;col=mix(col,vec3(.38,.50,.20)*pt,gr*in1(e.x,fw.x)*in1(e.y,fw.y));}
+ {vec2 e=min(a,b)-3.2;col=mix(col,vec3(.38,.50,.20)*pt,gr*in1(e.x,fw.x)*in1(e.y,fw.y));}
 #endif
  // the fields: distance to the block's own edges
- vec2 lo=a-(11.+25.*bt),hi=b-11.;vec2 sz=vec2(X.y-X.x,Z.y-Z.x)-22.-25.*bt;
+ // up to the dirt road itself, the trees stand on the field: no green strips between the fields (the user, 31.12.2026; before 11 m of grass,
+ // 36 m on the sides with trees)
+ vec2 lo=a-3.2,hi=b-3.2,sz=vec2(X.y-X.x,Z.y-Z.x)-6.4;
  float m=in1(lo.x,fw.x)*in1(hi.x,fw.x)*in1(lo.y,fw.y)*in1(hi.y,fw.y)*(1.-gr);
  float pk=0.;
  if(A.w>9.&&(m>0.||A.w<200.)){vec4 M=floor(bk(c,4.)*255.+.5);float md=M.z*2.-length(p-c*S-(M.xy-127.)*6.);m*=1.-in1(md,max(fw.x,fw.y));if(A.w<200.)pk=smoothstep(8.,16.,md);}
@@ -14309,7 +14310,7 @@ vec3 fldC(vec2 p,vec2 fw){
  // the picture of the whole field, turned along the strip (the slopes of p are given: at the edge of a picture its place jumps)
  float e0=v<c1?0.:v<c2?c1:c2,wd1=(v<c1?c1:v<c2?c2:wd)-e0,lw=mix(sz.y,sz.x,al),w0=mix(lo.y,lo.x,al),kd=floor(k.a*15.94);
  vec2 tl=vec2(mod(kd,4.),floor(kd*.25)),st=.248/vec2(wd1,lw);
- vec2 uv=(tl+.004+.992*clamp(vec2((v-e0)/wd1,w0/lw),0.,1.))*.25;
+ vec2 uv=(tl+.004+.992*clamp(vec2((v-e0)/wd1,w0/lw),.012,.988))*.25; // (.012: without the picture's green rim)
  vec2 dx=mix(gX.xy,gX.yx,al)*st,dy=mix(gY.xy,gY.yx,al)*st;
  vec3 fc=k.rgb*texture2DGradEXT(uAt,uv,dx,dy).rgb*vec3(.881,.922,.929)*pt;
 #else
@@ -14343,13 +14344,14 @@ vec3 fldC(vec2 p,vec2 fw){
  if(dot(p,p)<3600.)col=mix(col,gs,1.-smoothstep(45.,60.,length(p)));
  // the parks: grass only
  if(abs(p.x)<940.&&abs(p.y)<540.){float q=1e3;${PARKS.map((k) => `q=min(q,length(p-vec2(${k[1].toFixed(1)},${k[2].toFixed(1)})));`).join("")}col=mix(col,gs,1.-smoothstep(46.,58.,q));}
- // (no shadows of clouds: taken out by the user, 31.12.2026)
- return col;}`;
+ // darker, as in polya-flight (the user, 31.12.2026; measured there from 123 m up: the greens were 13-16 % darker than here): the greens
+ // by 16 %, the rest by 8 %
+ return col*mix(vec3(.92),vec3(.83,.85,.9),smoothstep(0.,.1,col.g-col.r));}`;
 
 // ---- the trees: six kinds from the user's own game polya-flight (31.12.2026, "take the trees from there"; tools/polya_trees.py) ----
 // pf-oak, pf-birch, pf-pine (Scots pine), pf-pine2 (a pine bent by the wind), pf-spruce, pf-spruce2 (a young spruce). A model is 1 m high with
 // its trunk at 0, 0, colours at the corners, 324 to 1777 triangles. All of them share one material with the light of that game
-// (litTree): no lamp of the scene, but soft shades baked for one sun; GENV = the time of day (impUpd, 25i), as on their pictures.
+// (litTree), a tenth darker with the land (17b): no lamp of the scene, but soft shades baked for one sun; GENV = the time of day (impUpd, 25i), as on their pictures.
 // PFW: how wide each kind is made (kc measures a model by its width), so that at size 1 it is 3.6 to 6.5 m high; the trees of the fields are 1.1 to 2.4 times that
 const PFW = { "pf-oak": 5.3, "pf-birch": 2.55, "pf-pine": 4.9, "pf-pine2": 4.7, "pf-spruce": 3.1, "pf-spruce2": 1.75 };
 const isPf = (nm) => PFW[nm] !== undefined;
@@ -14369,7 +14371,7 @@ function pfMat() {
 pn=mat3(instanceMatrix)*pn;
 #endif
 pn=normalize(mat3(modelMatrix)*pn);
-vColor.xyz*=.84+.1*pn.y+.37*(clamp(.5+.5*dot(pn,vec3(.487,.811,.324)),0.,1.)-.38);}`,
+vColor.xyz*=.9*(.84+.1*pn.y+.37*(clamp(.5+.5*dot(pn,vec3(.487,.811,.324)),0.,1.)-.38));}`,
     );
   };
   return m;
@@ -19094,8 +19096,8 @@ if (!kl) {
                 }
               } else if (k.startsWith("ap-")) m.color.multiplyScalar(1.5);
               else if (k.startsWith("lp-")) m.color.multiplyScalar(1.6);
-              // the white of the plane is the golden cream of polya-flight (the user, 31.12.2026): in the sun it comes out as there, 1.12 / 0.97 / 0.74
-              if (k == "ap-plane" && m.name == "White") m.color.setRGB(0.7, 0.66, 0.54);
+              // the white of the plane is the golden cream of polya-flight (the user, 31.12.2026), then darker still (he, the same day): in the sun about 235 / 205 / 140
+              if (k == "ap-plane" && m.name == "White") m.color.setRGB(0.576, 0.547, 0.4);
               if (
                 !k.startsWith("tile-") &&
                 !k.startsWith("rd-") &&
@@ -21857,7 +21859,7 @@ function whereTxt() {
   try {
     h = location.host || location.protocol;
   } catch (e) {}
-  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build 5f696b";
+  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build 73877c";
 }
 function steerTxt() {
   const st = Math.min(1, Math.hypot(jx, jz));

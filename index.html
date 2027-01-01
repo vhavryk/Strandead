@@ -10669,27 +10669,6 @@ const NG = ["pf-oak", "pf-birch", "pf-spruce", "pf-oak", "pf-birch", "pf-oak"],
   NC = ["pf-spruce", "pf-pine", "pf-pine2", "pf-spruce2"],
   NA = ["pf-birch", "pf-birch", "pf-oak", "pf-pine"];
 const TW = (nm) => PFW[nm] || 3.4;
-const TINTS = [
-    0xffffff, 0xffe0bd, 0xcfe8ff, 0xdcf5c8, 0xffcfd8, 0xe8d6ff, 0xfff0a0, 0xb8c8e0, 0xf0c8a0, 0xc8f0e8,
-  ],
-  TMC = new Map();
-function tintMat(mt, c) {
-  const k = mt.uuid + "_" + c;
-  let q = TMC.get(k);
-  if (!q) {
-    q = mt.clone();
-    q.color = mt.color ? mt.color.clone().multiply(new THREE.Color(c)) : new THREE.Color(c);
-    TMC.set(k, q);
-  }
-  return q;
-}
-function tintModel(m, c) {
-  if (c == 0xffffff) return;
-  m.traverse((o) => {
-    if (o.isMesh && o.material)
-      o.material = Array.isArray(o.material) ? o.material.map((x) => tintMat(x, c)) : tintMat(o.material, c);
-  });
-}
 // ordinary houses are 1..2 times bigger, picked from their position (the same every run)
 function szH(x, z) {
   const v = Math.sin(x * 3.1416 + z * 17.2791 + 5.37) * 24634.6345;
@@ -10715,17 +10694,11 @@ function comVar(m, x, z, force) {
 }
 // building footprints: { g, lx, lz, hx, hz, id }
 var FPR = [];
-function bld(g, name, lx, lz, face, fp, col) {
+// sc: the colours of a house of the kit Suburban (13b)
+function bld(g, name, lx, lz, face, fp, col, sc) {
   if (!kmodels[name]) return null;
   const m = kmodels[name].clone(true);
-  if (name.startsWith("sub-") && !EXT[g.userData.id])
-    tintModel(
-      m,
-      TINTS[
-        (((Math.round(g.position.x + lx) * 73856093) ^ (Math.round(g.position.z + lz) * 19349663)) >>> 0) %
-          TINTS.length
-      ],
-    );
+  if (sc !== undefined) subPaint(m, sc);
   if (name.startsWith("com-") && !EXT[g.userData.id]) comVar(m, g.position.x + lx, g.position.z + lz);
   m.updateMatrixWorld(true);
   const b = new THREE.Box3().setFromObject(m),
@@ -10883,6 +10856,248 @@ function sickAt(g, lx, lz) {
   };
   SURV.push(s);
   skinSurv(s);
+}
+
+// ---- no two places alike (the user, 1.1.2027: "everywhere another number of houses with other colours, no deja vu") ----
+// All 21 houses of Kenney's City Kit Suburban stand in all villages, parks, in the suburb, the old town and Lisne (before: 5 of them, all with a green roof
+// under one tint of the whole model). A roof has one of 6 colours, the walls one of 7, all from the kit (its own map and its variations A to C);
+// bushes, windows and doors keep theirs. Each place has its own 3 roofs and 4 walls, its own number of houses (SUBN, PARKN) and no house twice:
+//   subDeal = the houses (model and colours) of a place in turn; villLay = where the houses of a village stand; parkHouses = those round a park (18).
+// Real houses: one material a pair of colours with a small map of its own (subMat). The copies (25y): one program, the pair comes with each
+// copy (subCopyMat). The pictures (25i): photographed with white roofs and walls, a second sheet says where roof and wall are
+const SUBM = [..."abcdefghijklmnopqrstu"].map((c) => "sub-" + c);
+const SUBC = {
+  // column and row of a colour on the kit's map (8 x 4)
+  R: [[0, 1], [4, 1], [3, 3], [0, 3], [3, 1], [5, 2]], // roofs: green, blue, peach, charcoal, red, brown
+  W: [[3, 2], [6, 2], [2, 3], [2, 2], [7, 2], [5, 1], [4, 2]], // walls: white, sand, brick, lilac, cream, light blue, tan (grey was too dark in the shade)
+  NO: new Set(["4,2", "5,2", "2,1", "1,5", "2,6"]), // pairs that are too much alike
+  px: null, t: new Map(), m: new Map(), c: new Map(), pal: null, cm: null,
+};
+// the kit's map as 16 x 128 points (each colour: an even half and one that gets darker downwards); null: not loaded yet
+function subPx() {
+  if (SUBC.px) return SUBC.px;
+  const im = KTX.sub.image;
+  if (!im || !im.complete || !im.naturalWidth) return null;
+  const c = document.createElement("canvas");
+  c.width = c.height = 512;
+  const x = c.getContext("2d");
+  x.drawImage(im, 0, 0, 512, 512);
+  const d = x.getImageData(0, 0, 512, 512).data,
+    o = new Uint8Array(16 * 128 * 4);
+  for (let j = 0; j < 128; j++) for (let i = 0; i < 16; i++) for (let k = 0; k < 4; k++) o[(j * 16 + i) * 4 + k] = d[((j * 4 + 2) * 512 + i * 32 + 16) * 4 + k];
+  return (SUBC.px = o);
+}
+// s: roof * 8 + wall; "n" = both white (for the pictures); "m" = where they are: red the roof, green the walls
+function subTex(s) {
+  let t = SUBC.t.get(s);
+  if (t) return t;
+  const p = subPx();
+  if (!p) return KTX.sub;
+  const o = p.slice(),
+    put = (to, f) => {
+      for (let j = 0; j < 32; j++) for (let i = 0; i < 2; i++) o.set(f(i, j), ((to[1] * 32 + j) * 16 + to[0] * 2 + i) * 4);
+    },
+    from = (q) => (i, j) => p.subarray(((q[1] * 32 + j) * 16 + q[0] * 2 + i) * 4, ((q[1] * 32 + j) * 16 + q[0] * 2 + i) * 4 + 4);
+  if (s === "m") {
+    for (let i = 0; i < o.length; i += 4) o.set([0, 0, 0, 255], i);
+    put(SUBC.R[0], () => [255, 0, 0, 255]);
+    put(SUBC.W[0], () => [0, 255, 0, 255]);
+  } else if (s === "n") put(SUBC.R[0], from(SUBC.W[0]));
+  else {
+    put(SUBC.R[0], from(SUBC.R[s >> 3]));
+    put(SUBC.W[0], from(SUBC.W[s & 7]));
+  }
+  t = new THREE.DataTexture(o, 16, 128, THREE.RGBAFormat);
+  t.needsUpdate = true; // (nearest point, no small copies, not turned over: the defaults of a data texture)
+  SUBC.t.set(s, t);
+  return t;
+}
+function subMat(s) {
+  let m = SUBC.m.get(s);
+  if (m) return m;
+  let q = null;
+  kmodels["sub-a"].traverse((o) => o.isMesh && (q = o.material));
+  m = q.clone();
+  m.map = subTex(s);
+  if (m.map !== KTX.sub) SUBC.m.set(s, m);
+  return m;
+}
+function subPaint(o, s) {
+  const m = subMat(s);
+  o.traverse((q) => q.isMesh && (q.material = m));
+}
+// the mean colour of a roof (w = 0) or a wall (w = 1) against white, for the pictures
+function subCol(s, w) {
+  const k = s + "," + w;
+  let c = SUBC.c.get(k);
+  if (c) return c;
+  const p = subPx();
+  if (!p) return [1, 1, 1];
+  const q = w ? SUBC.W[s & 7] : SUBC.R[s >> 3],
+    v = SUBC.W[0];
+  c = [0, 1, 2].map((k) => {
+    let a = 0,
+      b = 0;
+    for (let j = 3; j < 29; j++) (a += p[((q[1] * 32 + j) * 16 + q[0] * 2 + 1) * 4 + k]), (b += p[((v[1] * 32 + j) * 16 + v[0] * 2 + 1) * 4 + k]);
+    return a / b;
+  });
+  SUBC.c.set(k, c);
+  return c;
+}
+// the material of all copies: the pair of each copy is its aSc (x = roof, y = wall), the colours are columns of a small picture
+function subCopyMat(src) {
+  if (SUBC.cm) return SUBC.cm;
+  const p = subPx();
+  if (!p) return null;
+  const o = new Uint8Array(16 * 32 * 4);
+  [SUBC.R, SUBC.W].forEach((L, w) =>
+    L.forEach((q, i) => {
+      for (let j = 0; j < 32; j++) o.set(p.subarray(((q[1] * 32 + j) * 16 + q[0] * 2 + 1) * 4, ((q[1] * 32 + j) * 16 + q[0] * 2 + 1) * 4 + 4), (j * 16 + w * 8 + i) * 4);
+    }),
+  );
+  SUBC.pal = new THREE.DataTexture(o, 16, 32, THREE.RGBAFormat);
+  SUBC.pal.needsUpdate = true;
+  const m = (SUBC.cm = src.clone());
+  m.map = subTex(0);
+  m.side = THREE.DoubleSide;
+  m.customProgramCacheKey = () => "subcopy";
+  m.onBeforeCompile = (sh) => {
+    hillU(sh);
+    sh.uniforms.uPal = { value: SUBC.pal };
+    sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute vec2 aSc;varying vec2 vSc;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvSc=aSc;");
+    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec2 vSc;uniform sampler2D uPal;").replace(
+      "#include <map_fragment>",
+      `#include <map_fragment>
+{vec2 cc=floor(vUv*vec2(8.,4.));float q=-1.;if(cc==vec2(${SUBC.R[0]}))q=floor(vSc.x+.5);if(cc==vec2(${SUBC.W[0]}))q=8.+floor(vSc.y+.5);
+if(q>=0.)diffuseColor.rgb=diffuse*texture2D(uPal,vec2((q+.5)/16.,fract(vUv.y*4.))).rgb;}`,
+    );
+  };
+  return m;
+}
+// ---- which houses a place has ----
+const subShuf = (L, r) => {
+  for (let i = L.length - 1; i > 0; i--) {
+    const j = Math.floor(r() * (i + 1));
+    [L[i], L[j]] = [L[j], L[i]];
+  }
+  return L;
+};
+const subPick = (n, k) => {
+  const L = [],
+    f = (a, q) => (q.length == k ? L.push(q) : a < n && (f(a + 1, [...q, a]), f(a + 1, q)));
+  f(0, []);
+  return L.filter((q) => q.length == k);
+};
+const SUBP = { r: subPick(6, 3), w: subPick(7, 4) }; // 20 x 35 sets of colours
+// the number of a place on the lattice of villages and parks; neighbours (and theirs) never get the same one for n = 7, 20, 35
+const subNo = (px, pz, a, b, n) => (((Math.round(px / 496) * a + Math.round(pz / 496) * b) % n) + n) % n;
+// the houses of the place at px, pz one after another: [model, pair of colours]
+function subDeal(px, pz) {
+  const r = rng((Math.imul(Math.round(px), 92837111) ^ Math.imul(Math.round(pz), 689287499)) | 0),
+    M = subShuf([...SUBM], r),
+    C = [];
+  for (const a of SUBP.r[subNo(px, pz, 3, 8, 20)]) for (const b of SUBP.w[subNo(px, pz, 4, 9, 35)]) if (!SUBC.NO.has(a + "," + b)) C.push(a * 8 + b);
+  subShuf(C, r);
+  // (the same roof not twice side by side where it can be helped)
+  for (let i = 1; i < C.length; i++) {
+    const j = C.findIndex((c, k) => k >= i && c >> 3 != C[i - 1] >> 3);
+    if (j > i) [C[i], C[j]] = [C[j], C[i]];
+  }
+  let n = -1;
+  return () => (n++, [M[n % M.length], C[n % C.length]]);
+}
+// ---- villages: 2 to 10 houses, more on one side of the street than on the other, closer together or further apart ----
+const SUBN = [6, 3, 8, 4, 10, 2, 5];
+function villLay(d, px, pz) {
+  const r = rng(d.seed ^ 0x3c6ef372),
+    ax = d.axis == "x",
+    N = SUBN[subNo(px, pz, 3, 1, 7)],
+    deal = subDeal(px, pz),
+    M = new Map(),
+    a = N < 4 ? (r() < 0.5 ? N : N - 1) : Math.max(N - 5, Math.min(5, Math.round(N * (0.3 + 0.4 * r())))), // on the first side
+    f = r() < 0.5 ? 1 : -1,
+    crowd = N > 6 ? 0.45 : 0.9; // (in a big village the houses are smaller)
+  for (const side of [-1, 1]) {
+    const n = side == f ? a : N - a,
+      S = subShuf(d.slots.map((t, i) => i), r).slice(0, n).sort((p, q) => p - q),
+      H = S.map((i) => {
+        const [nm, sc] = deal(),
+          kb = 1 + crowd * r();
+        return { i, t: d.slots[i], nm, sc, lat: side * (24 + (r() < 0.3 ? 4 : 0)), kb, w: 12 * kb, g: 7 + r() * (n > 3 ? 4 : 14), T: null };
+      });
+    let L = H.reduce((q, h, i) => q + h.w + (i ? h.g : 0), 0);
+    let pos = -L / 2 + (r() - 0.5) * Math.max(0, 76 - L); // not always in the middle
+    H.forEach((h, i) => {
+      if (i) pos += h.g;
+      h.T = pos + h.w / 2;
+      pos += h.w;
+      M.set(side + ":" + h.i, h);
+    });
+  }
+  // the trees behind the houses, not in one of them
+  M.tr = [];
+  for (const side of [-1, 1])
+    for (let k = 0; k < 4; k++) {
+      const t = (r() - 0.5) * 108,
+        o = 33 + r() * 9,
+        nm = NG[Math.floor(r() * 3)];
+      if (r() < 0.35 || [...M].some(([q, h]) => Math.sign(parseInt(q)) == side && Math.abs(h.T - t) < h.w / 2 + 4)) continue;
+      M.tr.push([nm, ax ? t : side * o, ax ? side * o : t]);
+    }
+  return M;
+}
+// how far the houses of a village reach from its middle
+function villR(d, px, pz) {
+  let e = 0;
+  for (const h of villLay(d, px, pz).values()) e = Math.max(e, Math.abs(h.T) + h.w / 2);
+  return Math.max(60, Math.ceil(e + 10));
+}
+// ---- the houses round a park: 4 to 13, each side of the ring has two halves with up to 2 houses (the road comes in between) ----
+const PARKN = [9, 5, 12, 7, 4, 13, 6];
+function parkHouses(px, pz) {
+  const r = rng((Math.imul(Math.round(px), 48271 * 4093) ^ Math.imul(Math.round(pz), 69621 * 977)) | 0),
+    N = PARKN[subNo(px, pz, 3, 1, 7)],
+    deal = subDeal(px, pz),
+    L = [],
+    S = [];
+  for (const [sx, sz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) for (const h of [-1, 1]) for (let q = 0; q < 2; q++) S.push([sx, sz, h, q, r()]);
+  // which of the 16 places are taken: the first N in a mixed order that are free (not on a road or in the water)
+  S.sort((a, b) => a[4] - b[4]);
+  const T = new Map(); // half of a side -> its houses
+  let n = 0;
+  for (const [sx, sz, h] of S) {
+    if (n >= N) break;
+    const k = sx + "," + sz + "," + h,
+      q = T.get(k) || [];
+    if (q.length == 2) continue;
+    // the half is free where its houses will stand
+    let bad = false;
+    for (let a = 12; a <= 48 && !bad; a += 9)
+      for (const b of [60, 66, 73]) {
+        const wx = px + (sx ? sx * b : h * a),
+          wz = pz + (sz ? sz * b : h * a);
+        if (onRoad(wx, wz) || inWater(wx, wz)) bad = true;
+      }
+    if (bad) continue;
+    q.push(1);
+    T.set(k, q);
+    n++;
+  }
+  for (const [k, q] of T) {
+    const [sx, sz, h] = k.split(",").map(Number),
+      kb = q.map(() => 1 + r() * (q.length > 1 ? 0.35 : 0.9)),
+      W = kb.reduce((a, b) => a + 12 * b, 0) + (q.length > 1 ? 4 : 0);
+    let pos = 10 + r() * Math.max(0, 39 - W);
+    q.forEach((_, i) => {
+      const w = 12 * kb[i],
+        t = h * (pos + w / 2),
+        sh = (kb[i] - 1) * 12 * 0.35,
+        [nm, sc] = deal();
+      pos += w + 4;
+      L.push({ nm, sc, sx, sz, t: h * (i ? 36 : 18), T: t, lx: sx ? sx * (66 + sh) : t, lz: sz ? sz * (66 + sh) : t, fp: w, car: r() < 0.5 ? r() : -1 });
+    });
+  }
+  return L;
 }
 
 // ---- house interiors: every town house has a teleport and an underground interior ----
@@ -11289,38 +11504,20 @@ const TOWND = {
   suburb: {
     axis: "x",
     seed: 11,
-    models: [
-      "sub-a",
-      "sub-b",
-      "sub-c",
-      "sub-d",
-      "sub-e",
-      "sub-f",
-      "sub-g",
-      "sub-h",
-      "sub-i",
-      "sub-j",
-      "sub-k",
-      "sub-l",
-      "sub-m",
-      "sub-n",
-      "sub-o",
-      "sub-p",
-      "sub-q",
-      "sub-r",
-      "sub-s",
-      "sub-t",
-      "sub-u",
-    ],
+    models: SUBM,
   },
   downtown: { axis: "z", seed: 23, models: ["com-a", "com-c", "com-sky-b", "com-c", "com-tower-e"] },
   oldtown: { axis: "x", seed: 37, models: ["sub-a", "sub-h", "com-a", "com-c", "com-c"] },
+  lisne: { axis: "x", seed: 61, models: ["sub-a", "sub-c", "sub-g", "sub-h", "sub-k"], noWeap: 1 },
 };
 // where the houses stand along the street: 10 m between neighbouring houses. The random numbers are drawn in exactly the
 // order buildTown draws them; the house size comes from its original slot, and houses that no longer fit in the street are dropped
 const HGAP = 10;
+// Which house of the kit Suburban it is and its colours: subDeal (13b), not the model drawn here. A village (d.own): villLay, 13b
 function townLay(d, px, pz) {
+  if (d.own) return villLay(d, px, pz);
   const rnd = rng(d.seed),
+    deal = subDeal(px, pz),
     slots = d.slots || [-48, -32, -16, 0, 16, 32, 48],
     ax = d.axis == "x",
     M = new Map(),
@@ -11351,6 +11548,7 @@ function townLay(d, px, pz) {
       end = pos + h.w;
       pos = end + HGAP;
     }
+    for (const h of L) if (h.T != null && h.nm.startsWith("sub-")) [h.nm, h.sc] = deal();
     const sh = (hi - end) / 2; // centre the row in the street
     for (const h of L) if (h.T != null) h.T += sh;
   }
@@ -11359,9 +11557,11 @@ function townLay(d, px, pz) {
 }
 // the trees buildTown puts behind the houses (name, position): for the far mockups
 function townDecor(d, px, pz) {
-  const rnd = townLay(d, px, pz).rnd,
+  const M = townLay(d, px, pz),
+    rnd = M.rnd,
     ax = d.axis == "x",
     out = [];
+  if (M.tr) return M.tr;
   for (const side of [-1, 1])
     for (const t of d.decor || [-40, -8, 24, 56]) {
       if (rnd() < 0.4) continue;
@@ -11381,7 +11581,7 @@ function townPlan(d, px, pz) {
       face = ax ? [0, -side] : [-side, 0],
       fb = h.nm.startsWith("com-sky") ? 14 : 12,
       sh = (h.kb - 1) * fb * 0.35;
-    out.push([h.nm, lx - face[0] * sh, lz - face[1] * sh, face, fb * h.kb]);
+    out.push([h.nm, lx - face[0] * sh, lz - face[1] * sh, face, fb * h.kb, h.sc]);
   }
   return out;
 }
@@ -11394,10 +11594,12 @@ function buildTown(g, d) {
   for (const side of [-1, 1])
     for (let si = 0; si < slots.length; si++) {
       const t0 = slots[si];
-      if (rnd() < 0.2) continue;
-      const nm = d.models[Math.floor(rnd() * d.models.length)],
-        lat = side * (24 + (rnd() < 0.3 ? 4 : 0)),
-        h = LAY.get(side + ":" + si),
+      const h = LAY.get(side + ":" + si);
+      if (d.own ? !h : rnd() < 0.2) continue;
+      const nm0 = d.models[Math.floor(rnd() * d.models.length)],
+        lat0 = side * (24 + (rnd() < 0.3 ? 4 : 0)),
+        nm = h && h.T != null ? h.nm : nm0,
+        lat = d.own ? h.lat : lat0,
         on = h && h.T != null,
         t = on ? h.T : t0,
         lx = ax ? t : lat,
@@ -11410,7 +11612,7 @@ function buildTown(g, d) {
           sh = (kb - 1) * fb * 0.35,
           lx2 = lx - face[0] * sh,
           lz2 = lz - face[1] * sh;
-        inf = bld(g, nm, lx2, lz2, face, fb * kb);
+        inf = bld(g, nm, lx2, lz2, face, fb * kb, undefined, h.sc);
         if (inf) mkHouseEnt(g, d, id, side, t0, lx2, lz2, face, inf); // the key keeps the slot: saves stay valid
         if (nm.startsWith("sub-")) yard(g, id, lx2, lz2, face, inf, Math.abs(lat) + sh, rnd);
       } else if (nm.startsWith("sub-") && kmodels[nm] && kmodels["sub-fence"]) rnd(); // the yard's random number
@@ -11431,7 +11633,8 @@ function buildTown(g, d) {
         if (on && (Math.floor(Math.abs(sx * 13 + sz * 7 + g.position.x + g.position.z)) & 1) == 0) sickAt(g, sx, sz);
       }
     }
-  for (const side of [-1, 1])
+  for (const [nm, lx, lz] of LAY.tr || []) bld(g, nm, lx, lz, [0, 1], treeTW(nm, g.position.x + lx, g.position.z + lz), 0);
+  for (const side of LAY.tr ? [] : [-1, 1])
     for (const t of d.decor || [-40, -8, 24, 56]) {
       if (rnd() < 0.4) continue;
       const nm = NG[Math.floor(rnd() * 3)],
@@ -15194,44 +15397,19 @@ function buildPark(g, id, dz, k) {
     )
       pu("bush", x, z, a, 0.8);
   }
-  const hr = rng(k * 131 + 7),
-    HM = ["sub-a", "sub-c", "sub-g", "sub-h", "sub-k"],
-    gx = g.position.x,
+  // the ring of houses: how many, which and where: parkHouses (13b)
+  const gx = g.position.x,
     gz = g.position.z;
-  for (const [sx, sz] of [
-    [1, 0],
-    [-1, 0],
-    [0, 1],
-    [0, -1],
-  ])
-    for (const t of [-36, -18, 18, 36]) later(() => {
-      const lx = sx ? sx * 66 : t,
-        lz = sz ? sz * 66 : t,
-        wx = gx + lx,
-        wz = gz + lz;
-      let bad = false;
-      for (let a = -7; a <= 7 && !bad; a += 7)
-        for (let b = -7; b <= 7; b += 7)
-          if (onRoad(wx + a, wz + b) || inWater(wx + a * 1.4, wz + b * 1.4)) { // no houses on roads or in the river
-            bad = true;
-            break;
-          }
-      if (bad) return;
-      const nm = HM[Math.floor(hr() * HM.length)];
-      {
-        const kb = szH(gx + lx, gz + lz),
-          sh = (kb - 1) * 12 * 0.35,
-          lx2 = lx + sx * sh,
-          lz2 = lz + sz * sh,
-          inf = bld(g, nm, lx2, lz2, [-sx, -sz], 12 * kb);
-        if (inf) mkHouseEnt(g, {}, g.userData.id, sx * 2 + sz, t, lx2, lz2, [-sx, -sz], inf);
-      }
-      if (hr() < 0.5) {
-        const cn = CNAMES[Math.floor(hr() * CNAMES.length)];
-        const cx = sx ? sx * 58 : t + (t < 0 ? 6 : -6),
-          cz = sz ? sz * 58 : t + (t < 0 ? 6 : -6);
-        if (!onRoad(gx + cx, gz + cz)) carAt(g, cn, cx, cz, sx ? Math.PI / 2 : 0);
-      }
+  for (const h of parkHouses(gx, gz))
+    later(() => {
+      const { sx, sz } = h,
+        inf = bld(g, h.nm, h.lx, h.lz, [-sx, -sz], h.fp, undefined, h.sc);
+      if (inf) mkHouseEnt(g, {}, g.userData.id, sx * 2 + sz, h.t, h.lx, h.lz, [-sx, -sz], inf);
+      if (h.car < 0) return;
+      const c = h.T + (h.T < 0 ? 6 : -6),
+        cx = sx ? sx * 58 : c,
+        cz = sz ? sz * 58 : c;
+      if (!onRoad(gx + cx, gz + cz)) carAt(g, CNAMES[Math.floor(h.car * CNAMES.length)], cx, cz, sx ? Math.PI / 2 : 0);
     });
   later(() => medMin(g));
   if (far) later(() => carsClear("poi:" + id)); // (poiBuild ran it before these cars existed)
@@ -15245,10 +15423,10 @@ function vilDesc(i, j, ax) {
   return {
     axis: ax,
     seed: ((i * 73856093) ^ (j * 19349663) ^ (ax == "z" ? 0x5bd1e995 : 0)) >>> 0,
-    models: ["sub-a", "sub-c", "sub-g", "sub-h", "sub-k", "sub-a"],
+    models: SUBM,
+    own: 1, // how many houses, which and where: villLay (13b)
     noWeap: 1,
-    slots: [-32, -16, 0, 16, 32],
-    decor: [-40, 40],
+    slots: [-48, -32, -16, 0, 16, 32, 48], // (names of the places: a house keeps its medkit in old saves)
   };
 }
 function buildVillage(g, i, j, ax) {
@@ -15296,13 +15474,13 @@ function villageEnsure2(px, pz) {
         id: "vil2_" + (a < 0 ? "m" + -a : a) + "_" + (b < 0 ? "m" + -b : b),
         x,
         z,
-        r: 60,
+        r: villR(vilDesc(a + 7, b + 7, "z"), x, z),
         vil: 1,
         vg: 1,
         td: vilDesc(a + 7, b + 7, "z"),
         build: (g) => buildVillage(g, a + 7, b + 7, "z"),
       });
-      cleanArea(x, z, 62);
+      cleanArea(x, z, POIS[POIS.length - 1].r + 2);
     }
 }
 function villageEnsure(px, pz) {
@@ -15328,13 +15506,13 @@ function villageEnsure(px, pz) {
         id: "vil_" + (a < 0 ? "m" + -a : a) + "_" + (b < 0 ? "m" + -b : b),
         x,
         z,
-        r: 60,
+        r: villR(vilDesc(a, b), x, z),
         vil: 1,
         vg: 1,
         td: vilDesc(a, b),
         build: (g) => buildVillage(g, a, b),
       });
-      cleanArea(x, z, 62);
+      cleanArea(x, z, POIS[POIS.length - 1].r + 2);
     }
 }
 function signTex(txt, w, h2, bg, fg) {
@@ -18649,7 +18827,7 @@ function allClear() {
 let MAGOBJ = null,
   magMsgT = 0;
 function buildLisne(g) {
-  buildTown(g, { axis: "x", seed: 61, models: ["sub-a", "sub-c", "sub-g", "sub-h", "sub-k"], noWeap: 1 });
+  buildTown(g, TOWND.lisne);
 }
 let MAGTAKEN = 0;
 function magUpd(dt) {
@@ -19517,8 +19695,11 @@ KST.generateMipmaps = false;
 const kl = THREE.GLTFLoader ? new THREE.GLTFLoader() : null;
 var KT0 = performance.now();
 let kleft = KD.i.length;
-const kdone = () => {
-  if (--kleft == 0) {
+const kdone = (again) => {
+  if (again !== true) kleft--;
+  if (kleft == 0) {
+    // (the map of the houses' colours must be there: 13b; it waits for it 2 s at most)
+    if (!subPx() && (kdone.n = (kdone.n || 0) + 1) < 40) return setTimeout(kdone, 50, true);
     kenney();
     shWarm(); // all models in: build the GPU programs now, not mid-game (25g-shader-warmup.js)
   }
@@ -19546,7 +19727,7 @@ if (!kl) {
               } else if (k.startsWith("ap-")) m.color.multiplyScalar(1.5);
               else if (k.startsWith("lp-")) m.color.multiplyScalar(1.6);
               // the white of the plane is the golden cream of polya-flight (the user, 31.12.2026), then darker (235 / 205 / 140), then much lighter again: in the sun about 255 / 238 / 165
-              if (k == "ap-plane" && m.name == "White") m.color.setRGB(0.64, 0.635, 0.472);
+              if (k == "ap-plane" && m.name == "White") m.color.setRGB(0.66, 0.665, 0.56), m.emissive.setRGB(0.14, 0.135, 0.105); // (lighter once more, and a light of its own for the dusk and the rain; user, 1.1.2027)
               if (
                 !k.startsWith("tile-") &&
                 !k.startsWith("rd-") &&
@@ -20163,17 +20344,17 @@ function poiFar0(p, L) {
     g.add(m);
   };
   // a town-like place (village, Lisne, downtown, old town): boxes from the same plan buildTown uses
-  const td = p.td || TOWND[id] || (id == "lisne" ? { axis: "x", seed: 61, models: ["sub-a", "sub-c", "sub-g", "sub-h", "sub-k"] } : null);
+  const td = p.td || TOWND[id];
   if (td) {
     const cl = id == "downtown" ? 0xaeb4be : 0xb8a898;
-    for (const m of td.models) if (!kmodels[m]) return undefined;
+    for (const m of [...td.models, ...SUBM]) if (!kmodels[m]) return undefined;
     if (!kmodels["sub-fence"] || NG.slice(0, 3).some((m) => !kmodels[m])) return undefined;
     // the tall trees behind the houses: they were not in the picture and jumped out with the real place (24.12.2026)
     for (const [nm, lx, lz] of townDecor(td, p.x, p.z)) impAdd(L, nm, lx, lz, 0, treeTW(nm, p.x + lx, p.z + lz), 0, null);
-    for (const [nm, lx, lz, face, fp] of townPlan(td, p.x, p.z)) {
+    for (const [nm, lx, lz, face, fp, sc] of townPlan(td, p.x, p.z)) {
       const com = nm.startsWith("com-");
       if (
-        impAdd(L, nm, lx, lz, Math.atan2(face[0], face[1]) + (com ? Math.PI : 0), fp, com && KTX.coma && comVarAt(p.x + lx, p.z + lz), nm.startsWith("sub-") ? houseTint(p.x + lx, p.z + lz) : null)
+        impAdd(L, nm, lx, lz, Math.atan2(face[0], face[1]) + (com ? Math.PI : 0), fp, com && KTX.coma && comVarAt(p.x + lx, p.z + lz), sc)
       )
         continue;
       const mm = kmodels[nm].clone(true);
@@ -20232,58 +20413,12 @@ function poiFar0(p, L) {
     const P = PARKS.find((q) => q[0] == id) || parkNode(p.x, p.z);
     if (!P) return null;
     const k = parkNo(P);
-    for (const m of ["sub-a", "sub-c", "sub-g", "sub-h", "sub-k"]) if (!kmodels[m]) return undefined;
+    for (const m of SUBM) if (!kmodels[m]) return undefined;
     // the round place under the fountain; trees, fountain, gazebo, pond: 25p-park-flight.js
     const pz = new THREE.Mesh(new THREE.CylinderGeometry(7, 7, 0.1, 16), new THREE.MeshBasicMaterial({ color: 0xe8dcb8 }));
     pz.position.y = 0.6;
     g.add(pz);
-    const hr = rng(k * 131 + 7),
-      HM = ["sub-a", "sub-c", "sub-g", "sub-h", "sub-k"];
-    for (const [sx, sz] of [
-      [1, 0],
-      [-1, 0],
-      [0, 1],
-      [0, -1],
-    ])
-      for (const t of [-36, -18, 18, 36]) {
-        const lx = sx ? sx * 66 : t,
-          lz = sz ? sz * 66 : t,
-          wx = p.x + lx,
-          wz = p.z + lz;
-        let bad = false;
-        for (let a = -7; a <= 7 && !bad; a += 7)
-          for (let b = -7; b <= 7; b += 7)
-            if (onRoad(wx + a, wz + b) || inWater(wx + a * 1.4, wz + b * 1.4)) { // no houses on roads or in the river
-              bad = true;
-              break;
-            }
-        if (bad) continue;
-        const nm = HM[Math.floor(hr() * HM.length)];
-        {
-          const mm = kmodels[nm].clone(true);
-          mm.updateMatrixWorld(true);
-          const bb = new THREE.Box3().setFromObject(mm),
-            sz2 = bb.getSize(new THREE.Vector3()),
-            kb = szH(p.x + lx, p.z + lz),
-            sh = (kb - 1) * 12 * 0.35,
-            hx = lx + sx * sh,
-            hz = lz + sz * sh;
-          if (impAdd(L, nm, hx, hz, Math.atan2(-sx, -sz), 12 * kb, 0, houseTint(p.x + hx, p.z + hz))) {
-            if (hr() < 0.5) hr();
-            continue;
-          }
-          const kk = (12 * kb) / Math.max(sz2.x, sz2.z, 0.01);
-          box(sz2.x * kk, sz2.y * kk, sz2.z * kk, 0, 0, 0xb8a898);
-          const o = g.children[g.children.length - 1];
-          g.remove(o);
-          const w = new THREE.Group();
-          w.position.set(lx + sx * sh, 0, lz + sz * sh);
-          w.rotation.y = Math.atan2(-sx, -sz);
-          w.add(o);
-          g.add(w);
-        }
-        if (hr() < 0.5) hr();
-      }
+    for (const h of parkHouses(p.x, p.z)) impAdd(L, h.nm, h.lx, h.lz, Math.atan2(-h.sx, -h.sz), h.fp, 0, h.sc);
   } else if (id == "base") {
     // same plan as buildBase: walls, buildings, watchtowers
     for (const [x0, z0, x1, z1] of BWALLS) {
@@ -22316,7 +22451,7 @@ function whereTxt() {
   try {
     h = location.host || location.protocol;
   } catch (e) {}
-  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build 7a7940";
+  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build 0eb428";
 }
 function steerTxt() {
   const st = Math.min(1, Math.hypot(jx, jz));
@@ -23030,14 +23165,15 @@ function podsDie(n) {
 // ---- impostors: far houses in flight ----
 // Every house model is photographed once from 16 sides (lit like by day, in each way it is turned) into one big texture.
 // Far away a house is a flat picture that always faces the plane and shows the side it is seen from, with its roof,
-// walls and windows, instead of a grey box. A whole village is one draw call. 83 of the sheet's 96 rows are used.
+// walls and windows, instead of a grey box. A whole village is one draw call. 122 of the sheet's 128 rows are used.
 // K: a sheet of pictures (IMP houses, IMT trees). N pictures per thing, T pixels each, on a sheet of W x H; el: how high the
 // photo camera looks from (radians): the plane sees far houses from 3-11 degrees up, trees also from closer; houses: the one nearest photo, not two blended
 // (24.12.2026: blended, the windows of a tall house came out double, zigzag); houses at 2.3
 // degrees (24.12.2026: from 6 they were 10-15 % taller than the real house on foot, the roof showed); far: they
 // dissolve over the last 400 m before this distance, so none pops up; hz: from how many metres on they get as pale as the land
 // there. Between two views the pictures are blended, so a thing does not jump as the plane passes it
-const IMP = { N: 16, T: 64, W: 2048, H: 3072, el: 0.04, hz: 600, rt: null, e: new Map(), n: 0, mat: null, ms: 0 };
+// mk: a second sheet, half as big: where a house of the kit Suburban has its roof (red) and its walls (green), so each gets its own colours (13b)
+const IMP = { mk: null, N: 16, T: 64, W: 2048, H: 4096, el: 0.04, hz: 600, rt: null, e: new Map(), n: 0, mat: null, ms: 0 };
 // the trees: photographed from 3 heights (ELS, radians: 2, 20 and 45 degrees up), one under the other on the sheet, 128 pictures each. The card
 // stands square to the look and each photo is stretched by its own angle, so a picture is as big as the real tree from any height (the
 // user, 31.12.2026: "the real trees are a little bigger than the pictures": with the one photo from 20 degrees they were 2 to 9 % taller from
@@ -23056,6 +23192,7 @@ function impInit(K) {
     magFilter: THREE.LinearFilter,
     generateMipmaps: true,
   });
+  if (K === IMP) K.mk = new THREE.WebGLRenderTarget(K.W / 2, K.H / 2, { minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true });
   if (!IMPS.sc) {
     // the studio: the day's two lights, and a fog that does nothing (so the models use the shader programs already made)
     const s = (IMPS.sc = new THREE.Scene());
@@ -23079,15 +23216,15 @@ function impInit(K) {
     sh.uniforms.uCam = IMPC;
     sh.uniforms.uEnv = GENV;
     sh.uniforms.uHz = GHZ;
-    if (K === IMP) sh.uniforms.uEx = IMPE.u;
+    if (K === IMP) (sh.uniforms.uEx = IMPE.u), (sh.uniforms.uMk = { value: K.mk.texture });
     sh.uniforms.uNr = K.un = K.un || { value: K.near || 0 }; // (the near cut: in flight only, impUpd)
     sh.vertexShader = sh.vertexShader
-      .replace("#include <common>", "#include <common>\nattribute vec4 imp;" + (K === IMP ? "uniform highp sampler2D uEx;" : "") + "uniform vec3 uCam,uEnv,uHz;uniform float uNr;varying vec2 vU2;varying vec2 vWL;varying vec4 vHz;varying float vGl;")
+      .replace("#include <common>", "#include <common>\nattribute vec4 imp;" + (K === IMP ? "attribute vec3 rof;varying vec3 vRof;uniform highp sampler2D uEx;" : "") + "uniform vec3 uCam,uEnv,uHz;uniform float uNr;varying vec2 vU2;varying vec2 vWL;varying vec4 vHz;varying float vGl;")
       .replace("#include <uv_vertex>", "")
       .replace(
         "#include <begin_vertex>",
         // imp: corner x (-0.5 / 0.5), corner y (0 / 1), size in metres, number of the first picture (+ the turn / 2 pi if K.yaw)
-        `vec2 iD=uCam.xz-(modelMatrix*vec4(position,1.)).xz;
+        `${K === IMP ? "vRof=rof;" : ""}vec2 iD=uCam.xz-(modelMatrix*vec4(position,1.)).xz;
 float iB=floor(imp.w);float iA=atan(iD.x,iD.y)*${(K.N / (2 * Math.PI)).toFixed(6)}${K.yaw ? `-fract(imp.w)*${K.N}.` : ""},iF=floor(iA),iN=mod(iF,${K.N}.)+iB,iM=mod(iF+1.,${K.N}.)+iB;
 float iL=length(iD);iD/=max(iL,.01);vGl=${K.yaw || K === IMP ? "0." : K.ELS ? `uNr>0.?clamp((uNr+8.-iL)/16.,0.,1.):fract(imp.w)*1.0204` : "fract(imp.w)*2."};
 ${
@@ -23108,6 +23245,7 @@ vUv=(vec2(mod(iN,iP),floor(iN/iP))+vec2(iU+.5,imp.y))/vec2(iP,${(K.H / K.T).toFi
 vU2=(vec2(mod(iM,iP),floor(iM/iP))+vec2(iV+.5,imp.y))/vec2(iP,${(K.H / K.T).toFixed(1)});`,
       );
     // (the empty part of a picture is black: divided out, so the edges do not darken)
+    if (K === IMP) sh.fragmentShader = sh.fragmentShader.replace("#include <color_fragment>", "").replace("#include <common>", "#include <common>\nvarying vec3 vRof;uniform sampler2D uMk;");
     sh.fragmentShader = sh.fragmentShader
       .replace("#include <common>", "#include <common>\nvarying vec2 vU2;varying vec2 vWL;varying vec4 vHz;varying float vGl;")
       .replace("#include <map_pars_fragment>", "#include <map_pars_fragment>\n" + (K.ELS ? impElsF(K) : ""))
@@ -23115,7 +23253,8 @@ vU2=(vec2(mod(iM,iP),floor(iM/iP))+vec2(iV+.5,imp.y))/vec2(iP,${(K.H / K.T).toFi
         "#include <map_fragment>",
         (K.far ? `if(vWL.y>${K.far - 400}.&&(vWL.y-${K.far - 400}.)/400.>fract(52.98*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584)))))discard;\n` : "") +
           (K.ELS ? "if(vGl>0.&&" + FDN + "<vGl)discard;\n" : "") +
-          (K.ELS ? "vec4 iT=elT();diffuseColor*=vec4(iT.rgb/max(iT.a,.02),iT.a);" : "vec4 iT;if(vWL.x<.01)iT=texture2D(map,vUv);else if(vWL.x>.99)iT=texture2D(map,vU2);else iT=mix(texture2D(map,vUv),texture2D(map,vU2),vWL.x);diffuseColor*=vec4(iT.rgb/max(iT.a,.02),iT.a);"),
+          (K.ELS ? "vec4 iT=elT();diffuseColor*=vec4(iT.rgb/max(iT.a,.02),iT.a);" : "vec4 iT;if(vWL.x<.01)iT=texture2D(map,vUv);else if(vWL.x>.99)iT=texture2D(map,vU2);else iT=mix(texture2D(map,vUv),texture2D(map,vU2),vWL.x);diffuseColor*=vec4(iT.rgb/max(iT.a,.02),iT.a);") +
+          (K === IMP ? "vec4 iK=vWL.x<.5?texture2D(uMk,vUv):texture2D(uMk,vU2);iK.rg/=max(iK.a,.02);diffuseColor.rgb*=mix(vec3(1.),vRof,iK.r)*mix(vec3(1.),vColor,iK.g);" : ""),
       )
       // as pale with distance as the land around them (25j)
       .replace(
@@ -23176,11 +23315,19 @@ function impShot(name, v, ry, K = IMP) {
     S = Math.max(pf ? 2 * Math.max(b.max.x, -b.min.x, b.max.z, -b.min.z) : Math.hypot(s.x, s.z), s.y * 1.06) * 1.1,
     w = new THREE.Group();
   m.position.set(m.position.x - c.x, m.position.y - b.min.y, m.position.z - c.z);
+  const sub = SUBM.includes(name);
+  if (sub) subPaint(m, "n");
   w.add(m);
   w.rotation.y = (q * Math.PI) / 2;
   IMPS.sc.add(w);
   if (K.ELS) K.ELS.forEach((el, l) => impRender(K, w, S, K.n * K.N + (l * per * K.H) / K.T / 3, el));
   else impRender(K, w, S, K.n * K.N, K.el);
+  if (K === IMP) {
+    if (!IMPS.mk) IMPS.mk = [new THREE.MeshBasicMaterial({ color: 0, side: THREE.DoubleSide }), new THREE.MeshBasicMaterial({ map: subTex("m"), side: THREE.DoubleSide })];
+    IMPS.sc.overrideMaterial = IMPS.mk[sub ? 1 : 0];
+    impRender(K, w, S, K.n * K.N, K.el, K.mk);
+    IMPS.sc.overrideMaterial = null;
+  }
   IMPS.sc.remove(w);
   K.n++;
   K.ms += performance.now() - t0;
@@ -23220,8 +23367,10 @@ function impEdges(w, S, row) {
   IMPE.u.value.needsUpdate = true;
 }
 // the K.N pictures of the thing in the studio (w, size S) onto K's sheet from picture number first on
-function impRender(K, w, S, first, el) {
-  const per = K.W / K.T,
+// R: another sheet, half as big (K.mk)
+function impRender(K, w, S, first, el, R = K.rt) {
+  const T = R === K.rt ? K.T : K.T / 2,
+    per = K.W / K.T,
     oc = IMPS.oc;
   oc.left = -S / 2;
   oc.right = S / 2;
@@ -23234,8 +23383,7 @@ function impRender(K, w, S, first, el) {
   const rt0 = ren.getRenderTarget(),
     ac = ren.autoClear,
     cc = ren.getClearColor(new THREE.Color()).clone(),
-    ca = ren.getClearAlpha(),
-    R = K.rt;
+    ca = ren.getClearAlpha();
   ren.setClearColor(0x000000, 0);
   ren.autoClear = false;
   R.texture.generateMipmaps = false;
@@ -23243,10 +23391,10 @@ function impRender(K, w, S, first, el) {
   for (let i = 0; i < K.N; i++) {
     const k = first + i,
       a = (i / K.N) * 2 * Math.PI,
-      x = (k % per) * K.T,
-      y = Math.floor(k / per) * K.T;
-    R.viewport.set(x, y, K.T, K.T);
-    R.scissor.set(x, y, K.T, K.T);
+      x = (k % per) * T,
+      y = Math.floor(k / per) * T;
+    R.viewport.set(x, y, T, T);
+    R.scissor.set(x, y, T, T);
     oc.position.set(Math.sin(a) * Math.cos(el), Math.sin(el), Math.cos(a) * Math.cos(el)).multiplyScalar(S * 3);
     oc.lookAt(0, 0, 0);
     if (i == K.N - 1) R.texture.generateMipmaps = true; // the small copies are made once, after the last picture
@@ -23254,16 +23402,17 @@ function impRender(K, w, S, first, el) {
     ren.clear();
     ren.render(IMPS.sc, oc);
   }
-  R.viewport.set(0, 0, K.W, K.H);
-  R.scissor.set(0, 0, K.W, K.H);
+  R.viewport.set(0, 0, R.width, R.height);
+  R.scissor.set(0, 0, R.width, R.height);
   R.scissorTest = false;
   ren.setRenderTarget(rt0);
   ren.autoClear = ac;
   ren.setClearColor(cc, ca);
 }
-// one far house of the place being made: model, place-local x z, which way it is turned, footprint in metres, tint.
+// one far house of the place being made: model, place-local x z, which way it is turned, footprint in metres, sc = its
+// colours (13b) or nothing.
 // Noted in L; false = no picture, make the box
-function impAdd(L, name, x, z, ry, fp, v, tint) {
+function impAdd(L, name, x, z, ry, fp, v, sc) {
   let e = null;
   try {
     e = impShot(name, v, ry);
@@ -23274,8 +23423,8 @@ function impAdd(L, name, x, z, ry, fp, v, tint) {
   // the sheet stands a quarter of the house's depth nearer the camera (in the fraction of the number, metres / 64): between
   // its front wall and its roof ridge (half made the roof 10 % too high)
   const off = Math.min(63.9, 0.25 * fp * (0.5 + 0.5 * (e.mn || 1)));
-  const h = [x, z, e.k * fp, e.first + off / 64, tint == null ? 0xffffff : tint];
-  h.h = { nm: name, v: v ? 1 : 0, ry, fp }; // for its copy (25y)
+  const h = [x, z, e.k * fp, e.first + off / 64, sc == null ? 0xffffff : subCol(sc, 1), sc == null ? null : subCol(sc, 0)];
+  h.h = { nm: name, v: v ? 1 : 0, ry, fp, sc }; // for its copy (25y)
   L.push(h);
   return true;
 }
@@ -23285,10 +23434,13 @@ function impMesh(L, K = IMP) {
     P = new Float32Array(n * 12),
     I = new Float32Array(n * 16),
     C = new Float32Array(n * 12),
+    RF = K === IMP ? new Float32Array(n * 12).fill(1) : null,
     X = new Uint16Array(n * 6),
     c = new THREE.Color();
-  L.forEach(([x, z, s, f, t], i) => {
-    c.setHex(t);
+  L.forEach(([x, z, s, f, t, rf], i) => {
+    if (t.length) c.setRGB(...t);
+    else c.setHex(t);
+    if (RF && rf) for (let k = 0; k < 4; k++) RF.set(rf, (i * 4 + k) * 3);
     for (let k = 0; k < 4; k++) {
       P.set([x, 0, z], (i * 4 + k) * 3);
       I.set([k & 1 ? 0.5 : -0.5, k >> 1, s, f], (i * 4 + k) * 4);
@@ -23300,6 +23452,7 @@ function impMesh(L, K = IMP) {
   g.setAttribute("position", new THREE.BufferAttribute(P, 3));
   g.setAttribute("imp", new THREE.BufferAttribute(I, 4));
   g.setAttribute("color", new THREE.BufferAttribute(C, 3));
+  if (RF) g.setAttribute("rof", new THREE.BufferAttribute(RF, 3));
   g.setIndex(new THREE.BufferAttribute(X, 1));
   g.computeBoundingSphere();
   g.boundingSphere.radius += 60;
@@ -23310,15 +23463,11 @@ function impUpd() {
   IMPC.value.copy(cam.position);
   for (const K of [IMP, IMT, IMV, IMK]) {
     if (K.mat) K.mat.color.setRGB(GENV.value.x, GENV.value.y, GENV.value.z);
-    if (K === IMT && PFM.m) PFM.m.color.setRGB(GENV.value.x, GENV.value.y, GENV.value.z); // the real trees (17c)
+    if (K === IMT) for (const k in PFM) if (PFM[k]) PFM[k].color.setRGB(GENV.value.x, GENV.value.y, GENV.value.z); // the real trees (17c), those half there too (they shone in the dark; user, 1.1.2027)
     // the pictures of the parks' things and of the cars give way to the real ones within 170 m in flight; on foot the
     // real ones fade out at 100-120 m and the far pass starts there, so no cut (it left a gap: things vanished, 25x)
     if (K.un) K.un.value = FLYING ? K.near || 0 : 0;
   }
-}
-// the tint a real house gets (bld in 13-towns.js), from its place in the world
-function houseTint(x, z) {
-  return TINTS[(((Math.round(x) * 73856093) ^ (Math.round(z) * 19349663)) >>> 0) % TINTS.length];
 }
 function comVarAt(x, z) {
   const v = Math.sin(x * 12.9898 + z * 78.233 + 1.7) * 43758.5453;
@@ -23370,7 +23519,7 @@ function impAll() {
     }
     for (const nm of ["ind-hangar", "ind-depot", "ind-barracks"]) impShot(nm, 0, 0);
     for (const nm of NG.slice(0, 3)) impShot(nm, 0, 0); // the trees behind the houses of a town (townDecor, 14)
-    for (const nm of ["sub-a", "sub-c", "sub-g", "sub-h", "sub-k"]) add(nm, [0, 1, 2, 3], [0]);
+    for (const nm of SUBM) add(nm, [0, 1, 2, 3], [0]); // (villages and parks: any house, any way round)
   } catch (e) {
     (window.ERRL = window.ERRL || []).push("impostors: " + e.message);
   }
@@ -25944,6 +26093,8 @@ function hcKind(name, v) {
     if (!o.isMesh || !o.geometry || Array.isArray(o.material)) return;
     tri += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3;
     const q = isPf(name) ? pfMat() : o.material.clone(); // (a tree behind the houses keeps its own light, 17c: a clone would lose it)
+    const sub = SUBM.includes(name) && subCopyMat(o.material); // (one material for all houses of the kit Suburban: 13b)
+    if (sub) return P.push({ g: o.geometry, m: sub, t: o.matrixWorld.clone(), sub: 1 });
     // a piece without a texture gets a white one: then all copies share one shader program (built in the warm-up, 25g)
     if (q.isMeshPhongMaterial && !q.map) {
       if (!HCP.white) (HCP.white = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1, THREE.RGBAFormat)).needsUpdate = true;
@@ -25963,11 +26114,19 @@ function hcSet(k, near, cap) {
   if (o && o.cap >= cap) return o;
   const n = { cap: Math.max(cap, HCP.CAP), H: [], n: 0, ch: true, I: [] };
   for (const p of k.P) {
-    const im = new THREE.InstancedMesh(p.g, p.m, n.cap);
+    let ge = p.g;
+    if (p.sub) {
+      // the same points, and the colours of each copy
+      ge = new THREE.BufferGeometry();
+      for (const k in p.g.attributes) ge.setAttribute(k, p.g.attributes[k]);
+      ge.setIndex(p.g.index);
+      ge.setAttribute("aSc", new THREE.InstancedBufferAttribute(new Float32Array(n.cap * 2), 2).setUsage(THREE.DynamicDrawUsage));
+    }
+    const im = new THREE.InstancedMesh(ge, p.m, n.cap);
     // (not for the trees: they have no tint, and their material is shared with the batches of the real trees (25ub), which have none
     // either. three.js r128 keeps one program a material and does not look whether a mesh has colours: the batches got the program
     // with colours and every frame broke off there: no ground, no weapon, no stick; the user's picture, 1.1.2027)
-    if (p.m !== pfMat()) im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n.cap * 3).fill(1), 3);
+    if (p.m !== pfMat() && !p.sub) im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n.cap * 3).fill(1), 3);
     im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     im.frustumCulled = false; // (hcDraw leaves out what is not seen)
     im.matrixAutoUpdate = false;
@@ -25990,12 +26149,12 @@ const HCM = new THREE.Matrix4(),
   HCU = new THREE.Vector3(0, 1, 0),
   HCD = new THREE.Vector3();
 function hcHouse(h, ox, oz) {
-  const [x, z, tint, q] = h,
+  const [x, z, , q] = h,
     k = q && hcKind(q.nm, q.v);
   if (!k || !k.P.length) return null;
   const s = k.u * q.fp;
   HCM.compose(new THREE.Vector3(x + ox, 0, z + oz), HCQ.setFromAxisAngle(HCU, q.ry), new THREE.Vector3(s, s, s));
-  return { k, x: x + ox, z: z + oz, r: k.r * q.fp, c: new THREE.Color(tint), M: k.P.map((p) => HCM.clone().multiply(p.t)) };
+  return { k, x: x + ox, z: z + oz, r: k.r * q.fp, sc: [q.sc >> 3, q.sc & 7], M: k.P.map((p) => HCM.clone().multiply(p.t)) };
 }
 function hcOff() {
   for (const k of HCP.K.values())
@@ -26059,6 +26218,7 @@ function hcDraw() {
         for (const im of o.I) {
           im.instanceMatrix.needsUpdate = true;
           if (im.instanceColor) im.instanceColor.needsUpdate = true;
+          if (im.geometry.attributes.aSc) im.geometry.attributes.aSc.needsUpdate = true;
         }
       }
     }
@@ -26070,7 +26230,8 @@ function hcPut(o, j, h) {
   o.ch = true;
   o.I.forEach((im, i) => {
     h.M[i].toArray(im.instanceMatrix.array, j * 16);
-    if (im.instanceColor) h.c.toArray(im.instanceColor.array, j * 3);
+    const a = im.geometry.attributes.aSc;
+    if (a) a.array.set(h.sc, j * 2);
   });
 }
 

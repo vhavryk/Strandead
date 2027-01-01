@@ -1,14 +1,15 @@
 // ---- impostors: far houses in flight ----
 // Every house model is photographed once from 16 sides (lit like by day, in each way it is turned) into one big texture.
 // Far away a house is a flat picture that always faces the plane and shows the side it is seen from, with its roof,
-// walls and windows, instead of a grey box. A whole village is one draw call. 83 of the sheet's 96 rows are used.
+// walls and windows, instead of a grey box. A whole village is one draw call. 122 of the sheet's 128 rows are used.
 // K: a sheet of pictures (IMP houses, IMT trees). N pictures per thing, T pixels each, on a sheet of W x H; el: how high the
 // photo camera looks from (radians): the plane sees far houses from 3-11 degrees up, trees also from closer; houses: the one nearest photo, not two blended
 // (24.12.2026: blended, the windows of a tall house came out double, zigzag); houses at 2.3
 // degrees (24.12.2026: from 6 they were 10-15 % taller than the real house on foot, the roof showed); far: they
 // dissolve over the last 400 m before this distance, so none pops up; hz: from how many metres on they get as pale as the land
 // there. Between two views the pictures are blended, so a thing does not jump as the plane passes it
-const IMP = { N: 16, T: 64, W: 2048, H: 3072, el: 0.04, hz: 600, rt: null, e: new Map(), n: 0, mat: null, ms: 0 };
+// mk: a second sheet, half as big: where a house of the kit Suburban has its roof (red) and its walls (green), so each gets its own colours (13b)
+const IMP = { mk: null, N: 16, T: 64, W: 2048, H: 4096, el: 0.04, hz: 600, rt: null, e: new Map(), n: 0, mat: null, ms: 0 };
 // the trees: photographed from 3 heights (ELS, radians: 2, 20 and 45 degrees up), one under the other on the sheet, 128 pictures each. The card
 // stands square to the look and each photo is stretched by its own angle, so a picture is as big as the real tree from any height (the
 // user, 31.12.2026: "the real trees are a little bigger than the pictures": with the one photo from 20 degrees they were 2 to 9 % taller from
@@ -27,6 +28,7 @@ function impInit(K) {
     magFilter: THREE.LinearFilter,
     generateMipmaps: true,
   });
+  if (K === IMP) K.mk = new THREE.WebGLRenderTarget(K.W / 2, K.H / 2, { minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true });
   if (!IMPS.sc) {
     // the studio: the day's two lights, and a fog that does nothing (so the models use the shader programs already made)
     const s = (IMPS.sc = new THREE.Scene());
@@ -50,15 +52,15 @@ function impInit(K) {
     sh.uniforms.uCam = IMPC;
     sh.uniforms.uEnv = GENV;
     sh.uniforms.uHz = GHZ;
-    if (K === IMP) sh.uniforms.uEx = IMPE.u;
+    if (K === IMP) (sh.uniforms.uEx = IMPE.u), (sh.uniforms.uMk = { value: K.mk.texture });
     sh.uniforms.uNr = K.un = K.un || { value: K.near || 0 }; // (the near cut: in flight only, impUpd)
     sh.vertexShader = sh.vertexShader
-      .replace("#include <common>", "#include <common>\nattribute vec4 imp;" + (K === IMP ? "uniform highp sampler2D uEx;" : "") + "uniform vec3 uCam,uEnv,uHz;uniform float uNr;varying vec2 vU2;varying vec2 vWL;varying vec4 vHz;varying float vGl;")
+      .replace("#include <common>", "#include <common>\nattribute vec4 imp;" + (K === IMP ? "attribute vec3 rof;varying vec3 vRof;uniform highp sampler2D uEx;" : "") + "uniform vec3 uCam,uEnv,uHz;uniform float uNr;varying vec2 vU2;varying vec2 vWL;varying vec4 vHz;varying float vGl;")
       .replace("#include <uv_vertex>", "")
       .replace(
         "#include <begin_vertex>",
         // imp: corner x (-0.5 / 0.5), corner y (0 / 1), size in metres, number of the first picture (+ the turn / 2 pi if K.yaw)
-        `vec2 iD=uCam.xz-(modelMatrix*vec4(position,1.)).xz;
+        `${K === IMP ? "vRof=rof;" : ""}vec2 iD=uCam.xz-(modelMatrix*vec4(position,1.)).xz;
 float iB=floor(imp.w);float iA=atan(iD.x,iD.y)*${(K.N / (2 * Math.PI)).toFixed(6)}${K.yaw ? `-fract(imp.w)*${K.N}.` : ""},iF=floor(iA),iN=mod(iF,${K.N}.)+iB,iM=mod(iF+1.,${K.N}.)+iB;
 float iL=length(iD);iD/=max(iL,.01);vGl=${K.yaw || K === IMP ? "0." : K.ELS ? `uNr>0.?clamp((uNr+8.-iL)/16.,0.,1.):fract(imp.w)*1.0204` : "fract(imp.w)*2."};
 ${
@@ -79,6 +81,7 @@ vUv=(vec2(mod(iN,iP),floor(iN/iP))+vec2(iU+.5,imp.y))/vec2(iP,${(K.H / K.T).toFi
 vU2=(vec2(mod(iM,iP),floor(iM/iP))+vec2(iV+.5,imp.y))/vec2(iP,${(K.H / K.T).toFixed(1)});`,
       );
     // (the empty part of a picture is black: divided out, so the edges do not darken)
+    if (K === IMP) sh.fragmentShader = sh.fragmentShader.replace("#include <color_fragment>", "").replace("#include <common>", "#include <common>\nvarying vec3 vRof;uniform sampler2D uMk;");
     sh.fragmentShader = sh.fragmentShader
       .replace("#include <common>", "#include <common>\nvarying vec2 vU2;varying vec2 vWL;varying vec4 vHz;varying float vGl;")
       .replace("#include <map_pars_fragment>", "#include <map_pars_fragment>\n" + (K.ELS ? impElsF(K) : ""))
@@ -86,7 +89,8 @@ vU2=(vec2(mod(iM,iP),floor(iM/iP))+vec2(iV+.5,imp.y))/vec2(iP,${(K.H / K.T).toFi
         "#include <map_fragment>",
         (K.far ? `if(vWL.y>${K.far - 400}.&&(vWL.y-${K.far - 400}.)/400.>fract(52.98*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584)))))discard;\n` : "") +
           (K.ELS ? "if(vGl>0.&&" + FDN + "<vGl)discard;\n" : "") +
-          (K.ELS ? "vec4 iT=elT();diffuseColor*=vec4(iT.rgb/max(iT.a,.02),iT.a);" : "vec4 iT;if(vWL.x<.01)iT=texture2D(map,vUv);else if(vWL.x>.99)iT=texture2D(map,vU2);else iT=mix(texture2D(map,vUv),texture2D(map,vU2),vWL.x);diffuseColor*=vec4(iT.rgb/max(iT.a,.02),iT.a);"),
+          (K.ELS ? "vec4 iT=elT();diffuseColor*=vec4(iT.rgb/max(iT.a,.02),iT.a);" : "vec4 iT;if(vWL.x<.01)iT=texture2D(map,vUv);else if(vWL.x>.99)iT=texture2D(map,vU2);else iT=mix(texture2D(map,vUv),texture2D(map,vU2),vWL.x);diffuseColor*=vec4(iT.rgb/max(iT.a,.02),iT.a);") +
+          (K === IMP ? "vec4 iK=vWL.x<.5?texture2D(uMk,vUv):texture2D(uMk,vU2);iK.rg/=max(iK.a,.02);diffuseColor.rgb*=mix(vec3(1.),vRof,iK.r)*mix(vec3(1.),vColor,iK.g);" : ""),
       )
       // as pale with distance as the land around them (25j)
       .replace(
@@ -147,11 +151,19 @@ function impShot(name, v, ry, K = IMP) {
     S = Math.max(pf ? 2 * Math.max(b.max.x, -b.min.x, b.max.z, -b.min.z) : Math.hypot(s.x, s.z), s.y * 1.06) * 1.1,
     w = new THREE.Group();
   m.position.set(m.position.x - c.x, m.position.y - b.min.y, m.position.z - c.z);
+  const sub = SUBM.includes(name);
+  if (sub) subPaint(m, "n");
   w.add(m);
   w.rotation.y = (q * Math.PI) / 2;
   IMPS.sc.add(w);
   if (K.ELS) K.ELS.forEach((el, l) => impRender(K, w, S, K.n * K.N + (l * per * K.H) / K.T / 3, el));
   else impRender(K, w, S, K.n * K.N, K.el);
+  if (K === IMP) {
+    if (!IMPS.mk) IMPS.mk = [new THREE.MeshBasicMaterial({ color: 0, side: THREE.DoubleSide }), new THREE.MeshBasicMaterial({ map: subTex("m"), side: THREE.DoubleSide })];
+    IMPS.sc.overrideMaterial = IMPS.mk[sub ? 1 : 0];
+    impRender(K, w, S, K.n * K.N, K.el, K.mk);
+    IMPS.sc.overrideMaterial = null;
+  }
   IMPS.sc.remove(w);
   K.n++;
   K.ms += performance.now() - t0;
@@ -191,8 +203,10 @@ function impEdges(w, S, row) {
   IMPE.u.value.needsUpdate = true;
 }
 // the K.N pictures of the thing in the studio (w, size S) onto K's sheet from picture number first on
-function impRender(K, w, S, first, el) {
-  const per = K.W / K.T,
+// R: another sheet, half as big (K.mk)
+function impRender(K, w, S, first, el, R = K.rt) {
+  const T = R === K.rt ? K.T : K.T / 2,
+    per = K.W / K.T,
     oc = IMPS.oc;
   oc.left = -S / 2;
   oc.right = S / 2;
@@ -205,8 +219,7 @@ function impRender(K, w, S, first, el) {
   const rt0 = ren.getRenderTarget(),
     ac = ren.autoClear,
     cc = ren.getClearColor(new THREE.Color()).clone(),
-    ca = ren.getClearAlpha(),
-    R = K.rt;
+    ca = ren.getClearAlpha();
   ren.setClearColor(0x000000, 0);
   ren.autoClear = false;
   R.texture.generateMipmaps = false;
@@ -214,10 +227,10 @@ function impRender(K, w, S, first, el) {
   for (let i = 0; i < K.N; i++) {
     const k = first + i,
       a = (i / K.N) * 2 * Math.PI,
-      x = (k % per) * K.T,
-      y = Math.floor(k / per) * K.T;
-    R.viewport.set(x, y, K.T, K.T);
-    R.scissor.set(x, y, K.T, K.T);
+      x = (k % per) * T,
+      y = Math.floor(k / per) * T;
+    R.viewport.set(x, y, T, T);
+    R.scissor.set(x, y, T, T);
     oc.position.set(Math.sin(a) * Math.cos(el), Math.sin(el), Math.cos(a) * Math.cos(el)).multiplyScalar(S * 3);
     oc.lookAt(0, 0, 0);
     if (i == K.N - 1) R.texture.generateMipmaps = true; // the small copies are made once, after the last picture
@@ -225,16 +238,17 @@ function impRender(K, w, S, first, el) {
     ren.clear();
     ren.render(IMPS.sc, oc);
   }
-  R.viewport.set(0, 0, K.W, K.H);
-  R.scissor.set(0, 0, K.W, K.H);
+  R.viewport.set(0, 0, R.width, R.height);
+  R.scissor.set(0, 0, R.width, R.height);
   R.scissorTest = false;
   ren.setRenderTarget(rt0);
   ren.autoClear = ac;
   ren.setClearColor(cc, ca);
 }
-// one far house of the place being made: model, place-local x z, which way it is turned, footprint in metres, tint.
+// one far house of the place being made: model, place-local x z, which way it is turned, footprint in metres, sc = its
+// colours (13b) or nothing.
 // Noted in L; false = no picture, make the box
-function impAdd(L, name, x, z, ry, fp, v, tint) {
+function impAdd(L, name, x, z, ry, fp, v, sc) {
   let e = null;
   try {
     e = impShot(name, v, ry);
@@ -245,8 +259,8 @@ function impAdd(L, name, x, z, ry, fp, v, tint) {
   // the sheet stands a quarter of the house's depth nearer the camera (in the fraction of the number, metres / 64): between
   // its front wall and its roof ridge (half made the roof 10 % too high)
   const off = Math.min(63.9, 0.25 * fp * (0.5 + 0.5 * (e.mn || 1)));
-  const h = [x, z, e.k * fp, e.first + off / 64, tint == null ? 0xffffff : tint];
-  h.h = { nm: name, v: v ? 1 : 0, ry, fp }; // for its copy (25y)
+  const h = [x, z, e.k * fp, e.first + off / 64, sc == null ? 0xffffff : subCol(sc, 1), sc == null ? null : subCol(sc, 0)];
+  h.h = { nm: name, v: v ? 1 : 0, ry, fp, sc }; // for its copy (25y)
   L.push(h);
   return true;
 }
@@ -256,10 +270,13 @@ function impMesh(L, K = IMP) {
     P = new Float32Array(n * 12),
     I = new Float32Array(n * 16),
     C = new Float32Array(n * 12),
+    RF = K === IMP ? new Float32Array(n * 12).fill(1) : null,
     X = new Uint16Array(n * 6),
     c = new THREE.Color();
-  L.forEach(([x, z, s, f, t], i) => {
-    c.setHex(t);
+  L.forEach(([x, z, s, f, t, rf], i) => {
+    if (t.length) c.setRGB(...t);
+    else c.setHex(t);
+    if (RF && rf) for (let k = 0; k < 4; k++) RF.set(rf, (i * 4 + k) * 3);
     for (let k = 0; k < 4; k++) {
       P.set([x, 0, z], (i * 4 + k) * 3);
       I.set([k & 1 ? 0.5 : -0.5, k >> 1, s, f], (i * 4 + k) * 4);
@@ -271,6 +288,7 @@ function impMesh(L, K = IMP) {
   g.setAttribute("position", new THREE.BufferAttribute(P, 3));
   g.setAttribute("imp", new THREE.BufferAttribute(I, 4));
   g.setAttribute("color", new THREE.BufferAttribute(C, 3));
+  if (RF) g.setAttribute("rof", new THREE.BufferAttribute(RF, 3));
   g.setIndex(new THREE.BufferAttribute(X, 1));
   g.computeBoundingSphere();
   g.boundingSphere.radius += 60;
@@ -281,15 +299,11 @@ function impUpd() {
   IMPC.value.copy(cam.position);
   for (const K of [IMP, IMT, IMV, IMK]) {
     if (K.mat) K.mat.color.setRGB(GENV.value.x, GENV.value.y, GENV.value.z);
-    if (K === IMT && PFM.m) PFM.m.color.setRGB(GENV.value.x, GENV.value.y, GENV.value.z); // the real trees (17c)
+    if (K === IMT) for (const k in PFM) if (PFM[k]) PFM[k].color.setRGB(GENV.value.x, GENV.value.y, GENV.value.z); // the real trees (17c), those half there too (they shone in the dark; user, 1.1.2027)
     // the pictures of the parks' things and of the cars give way to the real ones within 170 m in flight; on foot the
     // real ones fade out at 100-120 m and the far pass starts there, so no cut (it left a gap: things vanished, 25x)
     if (K.un) K.un.value = FLYING ? K.near || 0 : 0;
   }
-}
-// the tint a real house gets (bld in 13-towns.js), from its place in the world
-function houseTint(x, z) {
-  return TINTS[(((Math.round(x) * 73856093) ^ (Math.round(z) * 19349663)) >>> 0) % TINTS.length];
 }
 function comVarAt(x, z) {
   const v = Math.sin(x * 12.9898 + z * 78.233 + 1.7) * 43758.5453;
@@ -341,7 +355,7 @@ function impAll() {
     }
     for (const nm of ["ind-hangar", "ind-depot", "ind-barracks"]) impShot(nm, 0, 0);
     for (const nm of NG.slice(0, 3)) impShot(nm, 0, 0); // the trees behind the houses of a town (townDecor, 14)
-    for (const nm of ["sub-a", "sub-c", "sub-g", "sub-h", "sub-k"]) add(nm, [0, 1, 2, 3], [0]);
+    for (const nm of SUBM) add(nm, [0, 1, 2, 3], [0]); // (villages and parks: any house, any way round)
   } catch (e) {
     (window.ERRL = window.ERRL || []).push("impostors: " + e.message);
   }

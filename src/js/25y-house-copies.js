@@ -29,6 +29,8 @@ function hcKind(name, v) {
     if (!o.isMesh || !o.geometry || Array.isArray(o.material)) return;
     tri += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3;
     const q = isPf(name) ? pfMat() : o.material.clone(); // (a tree behind the houses keeps its own light, 17c: a clone would lose it)
+    const sub = SUBM.includes(name) && subCopyMat(o.material); // (one material for all houses of the kit Suburban: 13b)
+    if (sub) return P.push({ g: o.geometry, m: sub, t: o.matrixWorld.clone(), sub: 1 });
     // a piece without a texture gets a white one: then all copies share one shader program (built in the warm-up, 25g)
     if (q.isMeshPhongMaterial && !q.map) {
       if (!HCP.white) (HCP.white = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1, THREE.RGBAFormat)).needsUpdate = true;
@@ -48,11 +50,19 @@ function hcSet(k, near, cap) {
   if (o && o.cap >= cap) return o;
   const n = { cap: Math.max(cap, HCP.CAP), H: [], n: 0, ch: true, I: [] };
   for (const p of k.P) {
-    const im = new THREE.InstancedMesh(p.g, p.m, n.cap);
+    let ge = p.g;
+    if (p.sub) {
+      // the same points, and the colours of each copy
+      ge = new THREE.BufferGeometry();
+      for (const k in p.g.attributes) ge.setAttribute(k, p.g.attributes[k]);
+      ge.setIndex(p.g.index);
+      ge.setAttribute("aSc", new THREE.InstancedBufferAttribute(new Float32Array(n.cap * 2), 2).setUsage(THREE.DynamicDrawUsage));
+    }
+    const im = new THREE.InstancedMesh(ge, p.m, n.cap);
     // (not for the trees: they have no tint, and their material is shared with the batches of the real trees (25ub), which have none
     // either. three.js r128 keeps one program a material and does not look whether a mesh has colours: the batches got the program
     // with colours and every frame broke off there: no ground, no weapon, no stick; the user's picture, 1.1.2027)
-    if (p.m !== pfMat()) im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n.cap * 3).fill(1), 3);
+    if (p.m !== pfMat() && !p.sub) im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n.cap * 3).fill(1), 3);
     im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     im.frustumCulled = false; // (hcDraw leaves out what is not seen)
     im.matrixAutoUpdate = false;
@@ -75,12 +85,12 @@ const HCM = new THREE.Matrix4(),
   HCU = new THREE.Vector3(0, 1, 0),
   HCD = new THREE.Vector3();
 function hcHouse(h, ox, oz) {
-  const [x, z, tint, q] = h,
+  const [x, z, , q] = h,
     k = q && hcKind(q.nm, q.v);
   if (!k || !k.P.length) return null;
   const s = k.u * q.fp;
   HCM.compose(new THREE.Vector3(x + ox, 0, z + oz), HCQ.setFromAxisAngle(HCU, q.ry), new THREE.Vector3(s, s, s));
-  return { k, x: x + ox, z: z + oz, r: k.r * q.fp, c: new THREE.Color(tint), M: k.P.map((p) => HCM.clone().multiply(p.t)) };
+  return { k, x: x + ox, z: z + oz, r: k.r * q.fp, sc: [q.sc >> 3, q.sc & 7], M: k.P.map((p) => HCM.clone().multiply(p.t)) };
 }
 function hcOff() {
   for (const k of HCP.K.values())
@@ -144,6 +154,7 @@ function hcDraw() {
         for (const im of o.I) {
           im.instanceMatrix.needsUpdate = true;
           if (im.instanceColor) im.instanceColor.needsUpdate = true;
+          if (im.geometry.attributes.aSc) im.geometry.attributes.aSc.needsUpdate = true;
         }
       }
     }
@@ -155,6 +166,7 @@ function hcPut(o, j, h) {
   o.ch = true;
   o.I.forEach((im, i) => {
     h.M[i].toArray(im.instanceMatrix.array, j * 16);
-    if (im.instanceColor) h.c.toArray(im.instanceColor.array, j * 3);
+    const a = im.geometry.attributes.aSc;
+    if (a) a.array.set(h.sc, j * 2);
   });
 }

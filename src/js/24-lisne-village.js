@@ -2,7 +2,7 @@
 let MAGOBJ = null,
   magMsgT = 0;
 function buildLisne(g) {
-  buildTown(g, { axis: "x", seed: 61, models: ["sub-a", "sub-c", "sub-g", "sub-h", "sub-k"], noWeap: 1 });
+  buildTown(g, TOWND.lisne);
 }
 let MAGTAKEN = 0;
 function magUpd(dt) {

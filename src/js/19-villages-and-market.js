@@ -6,10 +6,10 @@ function vilDesc(i, j, ax) {
   return {
     axis: ax,
     seed: ((i * 73856093) ^ (j * 19349663) ^ (ax == "z" ? 0x5bd1e995 : 0)) >>> 0,
-    models: ["sub-a", "sub-c", "sub-g", "sub-h", "sub-k", "sub-a"],
+    models: SUBM,
+    own: 1, // how many houses, which and where: villLay (13b)
     noWeap: 1,
-    slots: [-32, -16, 0, 16, 32],
-    decor: [-40, 40],
+    slots: [-48, -32, -16, 0, 16, 32, 48], // (names of the places: a house keeps its medkit in old saves)
   };
 }
 function buildVillage(g, i, j, ax) {
@@ -57,13 +57,13 @@ function villageEnsure2(px, pz) {
         id: "vil2_" + (a < 0 ? "m" + -a : a) + "_" + (b < 0 ? "m" + -b : b),
         x,
         z,
-        r: 60,
+        r: villR(vilDesc(a + 7, b + 7, "z"), x, z),
         vil: 1,
         vg: 1,
         td: vilDesc(a + 7, b + 7, "z"),
         build: (g) => buildVillage(g, a + 7, b + 7, "z"),
       });
-      cleanArea(x, z, 62);
+      cleanArea(x, z, POIS[POIS.length - 1].r + 2);
     }
 }
 function villageEnsure(px, pz) {
@@ -89,13 +89,13 @@ function villageEnsure(px, pz) {
         id: "vil_" + (a < 0 ? "m" + -a : a) + "_" + (b < 0 ? "m" + -b : b),
         x,
         z,
-        r: 60,
+        r: villR(vilDesc(a, b), x, z),
         vil: 1,
         vg: 1,
         td: vilDesc(a, b),
         build: (g) => buildVillage(g, a, b),
       });
-      cleanArea(x, z, 62);
+      cleanArea(x, z, POIS[POIS.length - 1].r + 2);
     }
 }
 function signTex(txt, w, h2, bg, fg) {

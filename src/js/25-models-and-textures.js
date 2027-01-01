@@ -88,8 +88,11 @@ KST.generateMipmaps = false;
 const kl = THREE.GLTFLoader ? new THREE.GLTFLoader() : null;
 var KT0 = performance.now();
 let kleft = KD.i.length;
-const kdone = () => {
-  if (--kleft == 0) {
+const kdone = (again) => {
+  if (again !== true) kleft--;
+  if (kleft == 0) {
+    // (the map of the houses' colours must be there: 13b; it waits for it 2 s at most)
+    if (!subPx() && (kdone.n = (kdone.n || 0) + 1) < 40) return setTimeout(kdone, 50, true);
     kenney();
     shWarm(); // all models in: build the GPU programs now, not mid-game (25g-shader-warmup.js)
   }
@@ -117,7 +120,7 @@ if (!kl) {
               } else if (k.startsWith("ap-")) m.color.multiplyScalar(1.5);
               else if (k.startsWith("lp-")) m.color.multiplyScalar(1.6);
               // the white of the plane is the golden cream of polya-flight (the user, 31.12.2026), then darker (235 / 205 / 140), then much lighter again: in the sun about 255 / 238 / 165
-              if (k == "ap-plane" && m.name == "White") m.color.setRGB(0.64, 0.635, 0.472);
+              if (k == "ap-plane" && m.name == "White") m.color.setRGB(0.66, 0.665, 0.56), m.emissive.setRGB(0.14, 0.135, 0.105); // (lighter once more, and a light of its own for the dusk and the rain; user, 1.1.2027)
               if (
                 !k.startsWith("tile-") &&
                 !k.startsWith("rd-") &&
@@ -734,17 +737,17 @@ function poiFar0(p, L) {
     g.add(m);
   };
   // a town-like place (village, Lisne, downtown, old town): boxes from the same plan buildTown uses
-  const td = p.td || TOWND[id] || (id == "lisne" ? { axis: "x", seed: 61, models: ["sub-a", "sub-c", "sub-g", "sub-h", "sub-k"] } : null);
+  const td = p.td || TOWND[id];
   if (td) {
     const cl = id == "downtown" ? 0xaeb4be : 0xb8a898;
-    for (const m of td.models) if (!kmodels[m]) return undefined;
+    for (const m of [...td.models, ...SUBM]) if (!kmodels[m]) return undefined;
     if (!kmodels["sub-fence"] || NG.slice(0, 3).some((m) => !kmodels[m])) return undefined;
     // the tall trees behind the houses: they were not in the picture and jumped out with the real place (24.12.2026)
     for (const [nm, lx, lz] of townDecor(td, p.x, p.z)) impAdd(L, nm, lx, lz, 0, treeTW(nm, p.x + lx, p.z + lz), 0, null);
-    for (const [nm, lx, lz, face, fp] of townPlan(td, p.x, p.z)) {
+    for (const [nm, lx, lz, face, fp, sc] of townPlan(td, p.x, p.z)) {
       const com = nm.startsWith("com-");
       if (
-        impAdd(L, nm, lx, lz, Math.atan2(face[0], face[1]) + (com ? Math.PI : 0), fp, com && KTX.coma && comVarAt(p.x + lx, p.z + lz), nm.startsWith("sub-") ? houseTint(p.x + lx, p.z + lz) : null)
+        impAdd(L, nm, lx, lz, Math.atan2(face[0], face[1]) + (com ? Math.PI : 0), fp, com && KTX.coma && comVarAt(p.x + lx, p.z + lz), sc)
       )
         continue;
       const mm = kmodels[nm].clone(true);
@@ -803,58 +806,12 @@ function poiFar0(p, L) {
     const P = PARKS.find((q) => q[0] == id) || parkNode(p.x, p.z);
     if (!P) return null;
     const k = parkNo(P);
-    for (const m of ["sub-a", "sub-c", "sub-g", "sub-h", "sub-k"]) if (!kmodels[m]) return undefined;
+    for (const m of SUBM) if (!kmodels[m]) return undefined;
     // the round place under the fountain; trees, fountain, gazebo, pond: 25p-park-flight.js
     const pz = new THREE.Mesh(new THREE.CylinderGeometry(7, 7, 0.1, 16), new THREE.MeshBasicMaterial({ color: 0xe8dcb8 }));
     pz.position.y = 0.6;
     g.add(pz);
-    const hr = rng(k * 131 + 7),
-      HM = ["sub-a", "sub-c", "sub-g", "sub-h", "sub-k"];
-    for (const [sx, sz] of [
-      [1, 0],
-      [-1, 0],
-      [0, 1],
-      [0, -1],
-    ])
-      for (const t of [-36, -18, 18, 36]) {
-        const lx = sx ? sx * 66 : t,
-          lz = sz ? sz * 66 : t,
-          wx = p.x + lx,
-          wz = p.z + lz;
-        let bad = false;
-        for (let a = -7; a <= 7 && !bad; a += 7)
-          for (let b = -7; b <= 7; b += 7)
-            if (onRoad(wx + a, wz + b) || inWater(wx + a * 1.4, wz + b * 1.4)) { // no houses on roads or in the river
-              bad = true;
-              break;
-            }
-        if (bad) continue;
-        const nm = HM[Math.floor(hr() * HM.length)];
-        {
-          const mm = kmodels[nm].clone(true);
-          mm.updateMatrixWorld(true);
-          const bb = new THREE.Box3().setFromObject(mm),
-            sz2 = bb.getSize(new THREE.Vector3()),
-            kb = szH(p.x + lx, p.z + lz),
-            sh = (kb - 1) * 12 * 0.35,
-            hx = lx + sx * sh,
-            hz = lz + sz * sh;
-          if (impAdd(L, nm, hx, hz, Math.atan2(-sx, -sz), 12 * kb, 0, houseTint(p.x + hx, p.z + hz))) {
-            if (hr() < 0.5) hr();
-            continue;
-          }
-          const kk = (12 * kb) / Math.max(sz2.x, sz2.z, 0.01);
-          box(sz2.x * kk, sz2.y * kk, sz2.z * kk, 0, 0, 0xb8a898);
-          const o = g.children[g.children.length - 1];
-          g.remove(o);
-          const w = new THREE.Group();
-          w.position.set(lx + sx * sh, 0, lz + sz * sh);
-          w.rotation.y = Math.atan2(-sx, -sz);
-          w.add(o);
-          g.add(w);
-        }
-        if (hr() < 0.5) hr();
-      }
+    for (const h of parkHouses(p.x, p.z)) impAdd(L, h.nm, h.lx, h.lz, Math.atan2(-h.sx, -h.sz), h.fp, 0, h.sc);
   } else if (id == "base") {
     // same plan as buildBase: walls, buildings, watchtowers
     for (const [x0, z0, x1, z1] of BWALLS) {

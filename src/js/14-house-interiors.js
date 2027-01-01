@@ -402,38 +402,20 @@ const TOWND = {
   suburb: {
     axis: "x",
     seed: 11,
-    models: [
-      "sub-a",
-      "sub-b",
-      "sub-c",
-      "sub-d",
-      "sub-e",
-      "sub-f",
-      "sub-g",
-      "sub-h",
-      "sub-i",
-      "sub-j",
-      "sub-k",
-      "sub-l",
-      "sub-m",
-      "sub-n",
-      "sub-o",
-      "sub-p",
-      "sub-q",
-      "sub-r",
-      "sub-s",
-      "sub-t",
-      "sub-u",
-    ],
+    models: SUBM,
   },
   downtown: { axis: "z", seed: 23, models: ["com-a", "com-c", "com-sky-b", "com-c", "com-tower-e"] },
   oldtown: { axis: "x", seed: 37, models: ["sub-a", "sub-h", "com-a", "com-c", "com-c"] },
+  lisne: { axis: "x", seed: 61, models: ["sub-a", "sub-c", "sub-g", "sub-h", "sub-k"], noWeap: 1 },
 };
 // where the houses stand along the street: 10 m between neighbouring houses. The random numbers are drawn in exactly the
 // order buildTown draws them; the house size comes from its original slot, and houses that no longer fit in the street are dropped
 const HGAP = 10;
+// Which house of the kit Suburban it is and its colours: subDeal (13b), not the model drawn here. A village (d.own): villLay, 13b
 function townLay(d, px, pz) {
+  if (d.own) return villLay(d, px, pz);
   const rnd = rng(d.seed),
+    deal = subDeal(px, pz),
     slots = d.slots || [-48, -32, -16, 0, 16, 32, 48],
     ax = d.axis == "x",
     M = new Map(),
@@ -464,6 +446,7 @@ function townLay(d, px, pz) {
       end = pos + h.w;
       pos = end + HGAP;
     }
+    for (const h of L) if (h.T != null && h.nm.startsWith("sub-")) [h.nm, h.sc] = deal();
     const sh = (hi - end) / 2; // centre the row in the street
     for (const h of L) if (h.T != null) h.T += sh;
   }
@@ -472,9 +455,11 @@ function townLay(d, px, pz) {
 }
 // the trees buildTown puts behind the houses (name, position): for the far mockups
 function townDecor(d, px, pz) {
-  const rnd = townLay(d, px, pz).rnd,
+  const M = townLay(d, px, pz),
+    rnd = M.rnd,
     ax = d.axis == "x",
     out = [];
+  if (M.tr) return M.tr;
   for (const side of [-1, 1])
     for (const t of d.decor || [-40, -8, 24, 56]) {
       if (rnd() < 0.4) continue;
@@ -494,7 +479,7 @@ function townPlan(d, px, pz) {
       face = ax ? [0, -side] : [-side, 0],
       fb = h.nm.startsWith("com-sky") ? 14 : 12,
       sh = (h.kb - 1) * fb * 0.35;
-    out.push([h.nm, lx - face[0] * sh, lz - face[1] * sh, face, fb * h.kb]);
+    out.push([h.nm, lx - face[0] * sh, lz - face[1] * sh, face, fb * h.kb, h.sc]);
   }
   return out;
 }
@@ -507,10 +492,12 @@ function buildTown(g, d) {
   for (const side of [-1, 1])
     for (let si = 0; si < slots.length; si++) {
       const t0 = slots[si];
-      if (rnd() < 0.2) continue;
-      const nm = d.models[Math.floor(rnd() * d.models.length)],
-        lat = side * (24 + (rnd() < 0.3 ? 4 : 0)),
-        h = LAY.get(side + ":" + si),
+      const h = LAY.get(side + ":" + si);
+      if (d.own ? !h : rnd() < 0.2) continue;
+      const nm0 = d.models[Math.floor(rnd() * d.models.length)],
+        lat0 = side * (24 + (rnd() < 0.3 ? 4 : 0)),
+        nm = h && h.T != null ? h.nm : nm0,
+        lat = d.own ? h.lat : lat0,
         on = h && h.T != null,
         t = on ? h.T : t0,
         lx = ax ? t : lat,
@@ -523,7 +510,7 @@ function buildTown(g, d) {
           sh = (kb - 1) * fb * 0.35,
           lx2 = lx - face[0] * sh,
           lz2 = lz - face[1] * sh;
-        inf = bld(g, nm, lx2, lz2, face, fb * kb);
+        inf = bld(g, nm, lx2, lz2, face, fb * kb, undefined, h.sc);
         if (inf) mkHouseEnt(g, d, id, side, t0, lx2, lz2, face, inf); // the key keeps the slot: saves stay valid
         if (nm.startsWith("sub-")) yard(g, id, lx2, lz2, face, inf, Math.abs(lat) + sh, rnd);
       } else if (nm.startsWith("sub-") && kmodels[nm] && kmodels["sub-fence"]) rnd(); // the yard's random number
@@ -544,7 +531,8 @@ function buildTown(g, d) {
         if (on && (Math.floor(Math.abs(sx * 13 + sz * 7 + g.position.x + g.position.z)) & 1) == 0) sickAt(g, sx, sz);
       }
     }
-  for (const side of [-1, 1])
+  for (const [nm, lx, lz] of LAY.tr || []) bld(g, nm, lx, lz, [0, 1], treeTW(nm, g.position.x + lx, g.position.z + lz), 0);
+  for (const side of LAY.tr ? [] : [-1, 1])
     for (const t of d.decor || [-40, -8, 24, 56]) {
       if (rnd() < 0.4) continue;
       const nm = NG[Math.floor(rnd() * 3)],

@@ -148,44 +148,19 @@ function buildPark(g, id, dz, k) {
     )
       pu("bush", x, z, a, 0.8);
   }
-  const hr = rng(k * 131 + 7),
-    HM = ["sub-a", "sub-c", "sub-g", "sub-h", "sub-k"],
-    gx = g.position.x,
+  // the ring of houses: how many, which and where: parkHouses (13b)
+  const gx = g.position.x,
     gz = g.position.z;
-  for (const [sx, sz] of [
-    [1, 0],
-    [-1, 0],
-    [0, 1],
-    [0, -1],
-  ])
-    for (const t of [-36, -18, 18, 36]) later(() => {
-      const lx = sx ? sx * 66 : t,
-        lz = sz ? sz * 66 : t,
-        wx = gx + lx,
-        wz = gz + lz;
-      let bad = false;
-      for (let a = -7; a <= 7 && !bad; a += 7)
-        for (let b = -7; b <= 7; b += 7)
-          if (onRoad(wx + a, wz + b) || inWater(wx + a * 1.4, wz + b * 1.4)) { // no houses on roads or in the river
-            bad = true;
-            break;
-          }
-      if (bad) return;
-      const nm = HM[Math.floor(hr() * HM.length)];
-      {
-        const kb = szH(gx + lx, gz + lz),
-          sh = (kb - 1) * 12 * 0.35,
-          lx2 = lx + sx * sh,
-          lz2 = lz + sz * sh,
-          inf = bld(g, nm, lx2, lz2, [-sx, -sz], 12 * kb);
-        if (inf) mkHouseEnt(g, {}, g.userData.id, sx * 2 + sz, t, lx2, lz2, [-sx, -sz], inf);
-      }
-      if (hr() < 0.5) {
-        const cn = CNAMES[Math.floor(hr() * CNAMES.length)];
-        const cx = sx ? sx * 58 : t + (t < 0 ? 6 : -6),
-          cz = sz ? sz * 58 : t + (t < 0 ? 6 : -6);
-        if (!onRoad(gx + cx, gz + cz)) carAt(g, cn, cx, cz, sx ? Math.PI / 2 : 0);
-      }
+  for (const h of parkHouses(gx, gz))
+    later(() => {
+      const { sx, sz } = h,
+        inf = bld(g, h.nm, h.lx, h.lz, [-sx, -sz], h.fp, undefined, h.sc);
+      if (inf) mkHouseEnt(g, {}, g.userData.id, sx * 2 + sz, h.t, h.lx, h.lz, [-sx, -sz], inf);
+      if (h.car < 0) return;
+      const c = h.T + (h.T < 0 ? 6 : -6),
+        cx = sx ? sx * 58 : c,
+        cz = sz ? sz * 58 : c;
+      if (!onRoad(gx + cx, gz + cz)) carAt(g, CNAMES[Math.floor(h.car * CNAMES.length)], cx, cz, sx ? Math.PI / 2 : 0);
     });
   later(() => medMin(g));
   if (far) later(() => carsClear("poi:" + id)); // (poiBuild ran it before these cars existed)

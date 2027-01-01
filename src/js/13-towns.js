@@ -4,27 +4,6 @@ const NG = ["pf-oak", "pf-birch", "pf-spruce", "pf-oak", "pf-birch", "pf-oak"],
   NC = ["pf-spruce", "pf-pine", "pf-pine2", "pf-spruce2"],
   NA = ["pf-birch", "pf-birch", "pf-oak", "pf-pine"];
 const TW = (nm) => PFW[nm] || 3.4;
-const TINTS = [
-    0xffffff, 0xffe0bd, 0xcfe8ff, 0xdcf5c8, 0xffcfd8, 0xe8d6ff, 0xfff0a0, 0xb8c8e0, 0xf0c8a0, 0xc8f0e8,
-  ],
-  TMC = new Map();
-function tintMat(mt, c) {
-  const k = mt.uuid + "_" + c;
-  let q = TMC.get(k);
-  if (!q) {
-    q = mt.clone();
-    q.color = mt.color ? mt.color.clone().multiply(new THREE.Color(c)) : new THREE.Color(c);
-    TMC.set(k, q);
-  }
-  return q;
-}
-function tintModel(m, c) {
-  if (c == 0xffffff) return;
-  m.traverse((o) => {
-    if (o.isMesh && o.material)
-      o.material = Array.isArray(o.material) ? o.material.map((x) => tintMat(x, c)) : tintMat(o.material, c);
-  });
-}
 // ordinary houses are 1..2 times bigger, picked from their position (the same every run)
 function szH(x, z) {
   const v = Math.sin(x * 3.1416 + z * 17.2791 + 5.37) * 24634.6345;
@@ -50,17 +29,11 @@ function comVar(m, x, z, force) {
 }
 // building footprints: { g, lx, lz, hx, hz, id }
 var FPR = [];
-function bld(g, name, lx, lz, face, fp, col) {
+// sc: the colours of a house of the kit Suburban (13b)
+function bld(g, name, lx, lz, face, fp, col, sc) {
   if (!kmodels[name]) return null;
   const m = kmodels[name].clone(true);
-  if (name.startsWith("sub-") && !EXT[g.userData.id])
-    tintModel(
-      m,
-      TINTS[
-        (((Math.round(g.position.x + lx) * 73856093) ^ (Math.round(g.position.z + lz) * 19349663)) >>> 0) %
-          TINTS.length
-      ],
-    );
+  if (sc !== undefined) subPaint(m, sc);
   if (name.startsWith("com-") && !EXT[g.userData.id]) comVar(m, g.position.x + lx, g.position.z + lz);
   m.updateMatrixWorld(true);
   const b = new THREE.Box3().setFromObject(m),

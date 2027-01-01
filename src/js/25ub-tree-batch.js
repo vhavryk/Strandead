@@ -2,11 +2,11 @@
 // before, each tree in view was one. The trees stay in the scene as they were (they lean, fall, sink), but their meshes are on layer 31,
 // which the camera does not draw; right before drawing the places of those in view are copied into the batches ----
 const TB = { M: new Map(), n: 0, d: new THREE.Vector3(), p: new THREE.Vector3(), q: new THREE.Quaternion(), s: new THREE.Vector3(), o: new THREE.Matrix4(), w: new THREE.Matrix4() };
-// ---- simpler copies of a tree further off (the user's own LODs of the trees of polya-flight, 1.1.2027; pf-*_1 and _2, tools/tree_lods.py): the
-// tree itself to TL.A metres from the eye, its first copy to TL.B, then the second, then its picture (25x, 25i). One gives way to the other
-// pixel by pixel in TL.T seconds, never both in one pixel; in flight over 6 m ----
-const TL = { A: 25, B: 60, T: 0.35, M: new Map(), f: 0, t: 0 };
-// the three shapes of the tree with this geometry; all in the same measure, so one matrix does for all
+// ---- a simpler copy of a tree further off (the user's own LODs of the trees of polya-flight, 1.1.2027; pf-*_1, tools/tree_lods.py): the tree
+// itself to TL.A metres from the eye, then the copy, then its picture (25x, 25i). One gives way to the other pixel by pixel in TL.T seconds,
+// never both in one pixel; in flight over 20 m. (First at 25 and 60 m, with a third shape, in 0.35 s: from the car one saw the trees change) ----
+const TL = { A: 70, T: 1, M: new Map(), f: 0, t: 0 };
+// the two shapes of the tree with this geometry; all in the same measure, so one matrix does for all
 function tlGeo(geo) {
   let L = TL.M.get(geo);
   if (L) return L;
@@ -17,12 +17,12 @@ function tlGeo(geo) {
   };
   for (const nm in PFW)
     if (one(nm) === geo) {
-      L = [geo, one(nm + "_1"), one(nm + "_2")];
-      if (L[1] && L[2]) TL.M.set(geo, L); // (else: not loaded yet)
+      L = [geo, one(nm + "_1")];
+      if (L[1]) TL.M.set(geo, L); // (else: not loaded yet)
       else L = null;
       break;
     }
-  return L || [geo, geo, geo];
+  return L || [geo, geo];
 }
 // a tree's mesh leaves the ordinary drawing (kskin, 02)
 function tbAdd(n) {
@@ -104,14 +104,12 @@ function tbUpd() {
           // (where it takes the picture's place it is 2 % smaller, as the pictures come out, and grows to its size over 40 m)
           TB.o.compose(TB.p.set(x, 0, z), TB.q.setFromAxisAngle(YB.up, (q * Math.PI) / 2), TB.s.setScalar(s * (1 - 0.02 * Math.max(0, Math.min(1, (Math.hypot(x - cx, z - cz) - 80) / 40)))));
           const fd = Math.min(1, (IMT.near + 8 - Math.hypot(x - cx, z - cz)) / 16),
-            d3 = Math.hypot(x - cx, z - cz, cam.position.y),
-            l = d3 < (TL.A + TL.B) / 2 ? 0 : 1, // which of the two borders is the nearer one
-            u = Math.max(0, Math.min(1, (d3 - (l ? TL.B : TL.A) + 3) / 6));
+            u = Math.max(0, Math.min(1, (Math.hypot(x - cx, z - cz, cam.position.y) - TL.A + 10) / 20));
           for (const [geo, mat, t] of ybParts(nm, treeW(nm))) {
             const L = tlGeo(geo),
               el = TB.w.multiplyMatrices(TB.o, t).elements;
-            if (u < 1) tbPut(L[l], mat, el, u > 0 ? -u : fd);
-            if (u > 0) tbPut(L[l + 1], mat, el, u < 1 ? u : fd);
+            if (u < 1) tbPut(L[0], mat, el, u > 0 ? -u : fd);
+            if (u > 0) tbPut(L[1], mat, el, u < 1 ? u : fd);
           }
         });
     } else
@@ -132,10 +130,9 @@ function tbUpd() {
         }
         if (!vis || q !== scene) continue;
         TB.n++;
-        // which copy: 2 m further before it goes back. Just come into view or half a picture: at once
-        const d = Math.hypot(n.x - cx, n.z - cz),
-          lo = n.lo || 0,
-          w = d > TL.B + (lo > 1 ? -2 : 0) ? 2 : d > TL.A + (lo > 0 ? -2 : 0) ? 1 : 0;
+        // the tree or its copy: 5 m nearer before it goes back. Just come into view or half a picture: at once
+        const lo = n.lo || 0,
+          w = Math.hypot(n.x - cx, n.z - cz) > TL.A - lo * 5 ? 1 : 0;
         if (n.lf !== TL.f - 1 || fd < 1) (n.lo = w), (n.lt = 1);
         else if (n.lt < 1) n.lt += lst;
         else if (w !== lo) (n.lp = lo), (n.lo = w), (n.lt = 0.001);

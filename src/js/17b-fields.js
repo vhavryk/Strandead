@@ -8,11 +8,11 @@
 // cuts of each strip; 4-12 = the fields (colour; which picture and which way the rows run); 13-16 = the place by each corner (its meadow).
 // FLD.ln: the lines.
 const FLD = { S: 496, N: 32, W: 17, R: 2600, J: 45, RF: 560, tx: null, ln: null, uB: { value: null }, uN: { value: null }, id: [], fly: 0, m: new Map() };
-// the kinds of trees that stand together, as in polya-flight: conifers, leafy ones, the user's leafy trees with a pine among them. No
-// birches: the leafy tree pf-leafy stands in their places; the bent pine (pf-pine2) only on slopes, elsewhere the straight one (user, 1.1.2027)
+// the kinds of trees that stand together, as in polya-flight: conifers, leafy ones, oaks with a pine among them. No birches: oaks stand
+// in their places; the bent pine (pf-pine2) only on slopes, elsewhere the straight one (user, 1.1.2027)
 const FIRS = ["pf-spruce", "pf-pine", "pf-pine2", "pf-spruce2"],
-  LEAFY = ["pf-oak", "pf-leafy"],
-  ORANGE = ["pf-leafy", "pf-leafy", "pf-pine"];
+  LEAFY = ["pf-oak"],
+  ORANGE = ["pf-oak", "pf-oak", "pf-pine"];
 const treeW = (nm) => TW(nm);
 // crops: from the user's own game polya-flight (30.12.2026, "copy the ground and the river"): four kinds (young green, wheat, stubble,
 // green), each with its share and five tints; the pictures of the fields are in FLDT

@@ -1,8 +1,8 @@
 // ---- towns: buildings (Kenney City Kits) with parked cars and sick people ----
 // resource trees (17c-trees.js): leafy (NG, the first 3 are also used by buildTown), conifers (NC), NA: where the land is yellow
-const NG = ["pf-oak", "pf-leafy", "pf-spruce", "pf-oak", "pf-leafy", "pf-oak"],
+const NG = ["pf-oak", "pf-oak", "pf-spruce", "pf-oak", "pf-oak", "pf-oak"],
   NC = ["pf-spruce", "pf-pine", "pf-pine", "pf-spruce2"],
-  NA = ["pf-leafy", "pf-leafy", "pf-oak", "pf-pine"];
+  NA = ["pf-oak", "pf-oak", "pf-oak", "pf-pine"];
 const TW = (nm) => PFW[nm] || 3.4;
 // ordinary houses are 1..2 times bigger, picked from their position (the same every run)
 function szH(x, z) {

@@ -12,7 +12,7 @@ const LAKES = [],
   LKC = new Map(), // the square's number -> its lake
   LKR = { D: 3000, R: 15000, P: null, K: 36, G: 10 };
 // the kinds: s = strips [x0, z0, x1, z1, r] or round pieces [x, z, r] (metres from the middle), i = islands [x, z, r], w = how wavy,
-// t = trees: rows round the lake, share of places taken, kind (0 leafy, 1 conifers, 2 leafy trees with pines), arcs without trees
+// t = trees: rows round the lake, share of places taken, kind (0 leafy, 1 conifers, 2 oaks with pines), arcs without trees
 const LKK = [
   { n: "round", s: [[0, 0, 185]], i: [], w: 1, t: [3, 0.6, 0, 1] },
   { n: "long", s: [[-265, 45, -80, -35, 52], [-80, -35, 95, 25, 62], [95, 25, 270, -45, 48]], i: [], w: 0.7, t: [4, 0.8, 1, 0] },

@@ -110,7 +110,7 @@ FAR.HT = 0.3;
 // a tree does it another way (the user, 1.1.2027: "in the car they jump too": for a moment the picture and the real tree stood in each other
 // and looked thicker, then the picture went at once): the picture dissolves into the real tree in FAR.TF seconds, pixel by pixel, never both in
 // one pixel (as in polya-flight). The real tree n is drawn by its share n.fd (25ub), the picture by the fraction of imp.w (25i)
-FAR.TF = 0.45;
+FAR.TF = 1; // (0.45 before: in the car one still saw them change; user, 1.1.2027)
 FAR.NK = null; // the trees by place, made when one is looked for
 function farNode(x, z) {
   const k = (a, b) => Math.round(a * 10) * 4e6 + Math.round(b * 10);
@@ -146,7 +146,8 @@ function farTrack(m, kind, p) {
   if (m.userData.hl) m.userData.fx.hc = m.userData.hl.map((h) => ({ h, o: null })); // the houses as copies (25y)
   FAR.T.add(m);
 }
-function farShowAll(m) {
+// gone: the pictures are thrown away (new ones come, pkMake): the real trees stay as they are
+function farShowAll(m, gone) {
   const F = m.userData.fx,
     a = m.geometry.attributes.imp;
   if (!F || !F.nh) return;
@@ -156,7 +157,7 @@ function farShowAll(m) {
         a.array[(i * 4 + k) * 4 + 2] = F.sz[i];
         if (F.tr) a.array[(i * 4 + k) * 4 + 3] = F.first[i];
       }
-      if (F.nd[i]) F.nd[i].fd = undefined;
+      if (F.nd[i] && !gone) F.nd[i].fd = undefined;
     }
   F.f.fill(0);
   F.nd.length = 0;
@@ -195,7 +196,7 @@ function farHide() {
     // (a place's picture sits in its mockup group: when the place is dropped only the group leaves the scene, and the old
     // picture stayed in the list: its houses would be copied twice. farTrack puts it back when the group comes back)
     if (!m.parent || (m.parent !== scene && m.parent.parent !== scene)) {
-      farShowAll(m);
+      farShowAll(m, 1);
       FAR.T.delete(m);
       continue;
     }
@@ -254,10 +255,16 @@ function farHide() {
         else here = Math.hypot(x, z) < 45 || V.some((p) => Math.hypot(x - p.x, z - p.z) < (p.fr || p.r || 40) + 25);
       }
       if (F.tr) {
-        const f0 = F.f[i];
-        let n = F.nd[i];
+        let f0 = F.f[i],
+          n = F.nd[i];
         if (n && (n.off || !n.m.parent)) n = F.nd[i] = null;
         if (here && !n) n = F.nd[i] = farNode(x, z);
+        // a new picture of a tree that stands there already (the pictures of the parks are made anew every 600 m): it is hidden at once. It
+        // came up again over the tree and dissolved once more (the user, 1.1.2027: "trees jump out in the car")
+        if (n && !f0 && n.fd > 0) {
+          F.f[i] = f0 = Math.min(0.999, n.fd);
+          F.nh++;
+        }
         if (!here && !f0) continue;
         // (its chunk is gone, or it is past the camera's reach, as after getting out of the car: the picture is back at once)
         const f = here ? Math.min(1, f0 + step) : n && dx * dx + dz * dz < (cam.far - 2) * (cam.far - 2) && nodes.includes(n) ? Math.max(0, f0 - step) : 0;
@@ -275,7 +282,7 @@ function farHide() {
         continue;
       }
       if (here) {
-        if (!F.ht[i]) F.ht[i] = now;
+        if (!F.ht[i]) F.ht[i] = F.seen ? now : now - FAR.HT; // (a new picture of a thing that is there: hidden at once)
         if (!F.hid[i] && now - F.ht[i] >= FAR.HT) {
           F.hid[i] = 1;
           F.nh++;
@@ -293,6 +300,7 @@ function farHide() {
       }
     }
     if (ch) a.needsUpdate = true;
+    F.seen = 1;
   }
   if (FLYING) return;
   // the rest of a place's mockup (its boxes: landmarks) and the far signs of a chunk: whole, by the same rule
@@ -362,7 +370,8 @@ function farUpd() {
     } catch (e) {
       (window.ERRL = window.ERRL || []).push("parks: " + e.message);
     }
-    for (const m of [PKF.t, PKF.o]) if (m) farLay(m);
+    for (const m of [PKF.t, PKF.o]) if (m) farLay(m), farTrack(m, "park");
+    farHide(); // (in this same frame: no picture over its real thing)
   }
   for (const m of [PKF.t, PKF.o]) if (m && !m.parent) scene.add(m);
 }

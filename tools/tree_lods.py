@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """The simpler copies (LOD) of the trees: python3 tools/tree_lods.py <folder of the user's Lumi-Nature *.glb>
--> assets/models/pf-*_1.glb and _2.glb, order.json. Each holds LOD1 and LOD2 of the same tree, made 1 / (height of its LOD0) as big, as
-tools/polya_trees.py did with LOD0, so a copy stands exactly in its tree; the linear colours there as seen on the screen here.
-pf-leafy (Quaternius) came without copies: they are made here, by fast_simplification (pip), its crown and trunk on their own."""
+-> assets/models/pf-*_1.glb, order.json. LOD1 of the same tree, made 1 / (height of its LOD0) as big, as tools/polya_trees.py did with
+LOD0, so a copy stands exactly in its tree; the linear colours there as seen on the screen here. LOD2 (57-232 triangles) looks too
+different from the tree: one saw the change from the car (the user, 1.1.2027), so it is not used."""
 import json, os, struct, sys
 import numpy as np
 D = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'assets', 'models')
@@ -48,23 +48,8 @@ for k, name in NAMES.items():
     h = mesh(j, B, 0)[0][:, 1].max()
     P, N, C, I = mesh(j, B, 0); P0, N0, C0, I0 = mesh(*rd(os.path.join(D, name + '.glb')), 0)
     print(name, 'LOD0 against ours: corners', np.abs(P[I] / h - P0[I0]).max().round(5) if len(I) == len(I0) else 'other order', 'colours', np.abs(srgb(C)[I].astype(int) - C0[I0]).max() if len(I) == len(I0) else '-')
-    for l in (1, 2):
+    for l in (1,):
         P, N, C, I = mesh(j, B, l)
         put(f'{name}_{l}', P / h, N, srgb(C), I); made.append(f'{name}_{l}')
-import fast_simplification as fs
-P, N, C, I = mesh(*rd(os.path.join(D, 'pf-leafy.glb')), 0)
-for l, want in ((1, (330, 70)), (2, (110, 44))):
-    out = []
-    for c, w in zip([C[:, 1] > C[:, 0], C[:, 1] <= C[:, 0]], want):
-        T = I.reshape(-1, 3); T = T[c[T[:, 0]]]
-        U, ix = np.unique(np.round(P[T.ravel()], 5), axis=0, return_inverse=True)
-        V, F = fs.simplify(U.astype('f4'), ix.reshape(-1, 3).astype('i4'), target_count=w)
-        # round normals, as on the tree itself: of each corner all its sides together
-        n = np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]]); M = np.zeros_like(V)
-        for q in range(3): np.add.at(M, F[:, q], n)
-        M /= np.linalg.norm(M, axis=1)[:, None] + 1e-12
-        out.append((V, M, np.tile(C[c][0], (len(V), 1)), F))
-    o = len(out[0][0])
-    put(f'pf-leafy_{l}', np.vstack([q[0] for q in out]), np.vstack([q[1] for q in out]), np.vstack([q[2] for q in out]), np.concatenate([out[0][3].ravel(), out[1][3].ravel() + o])); made.append(f'pf-leafy_{l}')
 p = os.path.join(D, 'order.json'); L = [n for n in json.load(open(p)) if n not in made] + made
 json.dump(L, open(p, 'w'))

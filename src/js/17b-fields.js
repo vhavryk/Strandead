@@ -8,10 +8,11 @@
 // cuts of each strip; 4-12 = the fields (colour; which picture and which way the rows run); 13-16 = the place by each corner (its meadow).
 // FLD.ln: the lines.
 const FLD = { S: 496, N: 32, W: 17, R: 2600, J: 45, RF: 560, tx: null, ln: null, uB: { value: null }, uN: { value: null }, id: [], fly: 0, m: new Map() };
-// the kinds of trees that stand together, as in polya-flight: conifers, leafy ones, birches with a pine among them
+// the kinds of trees that stand together, as in polya-flight: conifers, leafy ones, oaks with a pine among them. No birches for now: oaks
+// stand in their places; the bent pine (pf-pine2) only on slopes, elsewhere the straight one (user, 1.1.2027)
 const FIRS = ["pf-spruce", "pf-pine", "pf-pine2", "pf-spruce2"],
-  LEAFY = ["pf-oak", "pf-birch"],
-  ORANGE = ["pf-birch", "pf-birch", "pf-pine"];
+  LEAFY = ["pf-oak"],
+  ORANGE = ["pf-oak", "pf-oak", "pf-pine"];
 const treeW = (nm) => TW(nm);
 // crops: from the user's own game polya-flight (30.12.2026, "copy the ground and the river"): four kinds (young green, wheat, stubble,
 // green), each with its share and five tints; the pictures of the fields are in FLDT
@@ -288,8 +289,9 @@ function fldRows(i, j) {
     near = POIS.filter((p) => gap(p, 30)),
     // a tree h metres high; rv: how near the river it may stand
     tree = (x, z, h, sort, rv) => {
-      const nm = pick(SORT[sort]),
-        q = Math.floor(r() * (nm == "pf-oak" || nm == "pf-birch" ? 4 : 2)); // (so many of its turns are photographed: impAll, 25i)
+      const k = pick(SORT[sort]),
+        nm = k == "pf-pine2" && hillSlope(x, z) < 0.1 ? "pf-pine" : k,
+        q = Math.floor(r() * (nm == "pf-oak" ? 4 : 2)); // (so many of its turns are photographed: impAll, 25i)
       if (x < B.x0 || x >= B.x1 || z < B.z0 || z >= B.z1) return;
       if (Math.hypot(x, z) < 60 || waterD(x, z) < rv || near.some((p) => Math.hypot(x - p.x, z - p.z) < (p.r || 0) + (/^park/.test(p.id) ? 30 : 12)) || onApproach(x, z)) return;
       if (onRoad(x, z) || onRoad(x + 4, z) || onRoad(x - 4, z) || onRoad(x, z + 4) || onRoad(x, z - 4)) return; // (4 m from the asphalt)

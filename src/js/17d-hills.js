@@ -115,6 +115,10 @@ function hillRaw(x, z) {
       43 * (0.5 + 0.5 * cos(0.002 * x - 0.0017 * z + 2.8)) * (0.5 + 0.5 * cos(0.004 * z + 0.002 * x)))
   );
 }
+// how steep the land is there: metres up a metre, 0 to 0.34 (0.1 = 6 degrees)
+function hillSlope(x, z) {
+  return HILL.city ? Math.hypot(hillRaw(x + 6, z) - hillRaw(x - 6, z), hillRaw(x, z + 6) - hillRaw(x, z - 6)) / 12 : 0;
+}
 function hillInit() {
   if (HILL.tx || !ren.capabilities.isWebGL2 || !THREE.DataUtils) return;
   // places that are not on the lattice: x, z, how far the land is flat
@@ -148,6 +152,7 @@ function hillInit() {
   const N = HILL.N;
   HILL.a = new Float32Array(N * N);
   HILL.h = new Uint16Array(N * N);
+  FLD.m.clear(); // (which pines are bent follows from the slopes)
   HILL.id = new Int32Array(N * N * 2).fill(1 << 30); // which point of the net each place holds now
   const t = (HILL.tx = new THREE.DataTexture(HILL.h, N, N, THREE.RedFormat, THREE.HalfFloatType));
   t.wrapS = t.wrapT = THREE.RepeatWrapping;

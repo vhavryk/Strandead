@@ -117,7 +117,7 @@ const PKOB = {
     })(),
   },
   // the trees of the parks: the kinds that grow between the fields (17b-fields.js)
-  PKT = ["pf-oak", "pf-birch", "pf-spruce", "pf-oak", "pf-pine", "pf-birch", "pf-oak", "pf-spruce2", "pf-birch", "pf-pine2", "pf-oak", "pf-birch"];
+  PKT = ["pf-oak", "pf-oak", "pf-spruce", "pf-oak", "pf-pine", "pf-spruce2", "pf-oak", "pf-spruce2", "pf-oak", "pf-pine", "pf-oak", "pf-spruce"];
 function parkObs(n, x, z, ry, r) {
   const c = Math.cos(ry || 0),
     s = Math.sin(ry || 0);

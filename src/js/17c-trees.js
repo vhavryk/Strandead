@@ -34,7 +34,7 @@ vColor.xyz*=.9*(.84+.1*pn.y+.37*(clamp(.5+.5*dot(pn,vec3(.487,.811,.324)),0.,1.)
     );
     if (!fd) return;
     sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying float vFd;").replace("#include <color_vertex>", "vColor.xyz=color.xyz;vFd=instanceColor.x;");
-    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vFd;").replace("void main() {", "void main() {\nif(" + FDN + ">=vFd)discard;");
+    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vFd;").replace("void main() {", "void main() {\nfloat fdN=" + FDN + ";if(vFd>0.?fdN>=vFd:fdN<-vFd)discard;");
   };
   return m;
 }

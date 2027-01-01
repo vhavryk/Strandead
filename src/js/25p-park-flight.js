@@ -133,6 +133,7 @@ function brFly() {
       g.rotateX(-Math.PI / 2);
       for (let i = 0; i < 4; i++) u.setXY(i, (0.5 + (u.getX(i) - 0.5) * I) / (RTP.W / RTP.C), (0.5 + (u.getY(i) - 0.5) * I * 0.9) / (RTP.H / RTP.C));
       const q = FRM.clone();
+      roadShade(q);
       q.polygonOffsetFactor = -5;
       q.polygonOffsetUnits = -12;
       BRF.r = new THREE.InstancedMesh(g, q, 6 * BRN);

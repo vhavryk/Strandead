@@ -86,6 +86,7 @@ function shWarm() {
     // the ground, the river, the clouds and the fireflies were also built only in the game
     put(GMAT, vc);
     if (typeof WATERM != "undefined" && WATERM) put(WATERM), put(WATERF);
+    put(FRM); // the far roads (10b)
     put(GMATL, vc), put(WATERL), put(WATERG), put(fgMat(1)); // the lakes (17e)
     // the sky, the clouds (20)
     if (!FSH) {

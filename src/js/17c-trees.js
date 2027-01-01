@@ -2,15 +2,16 @@
 // pf-oak, pf-birch, pf-pine (Scots pine), pf-pine2 (a pine bent by the wind), pf-spruce, pf-spruce2 (a young spruce). A model is 1 m high with
 // its trunk at 0, 0, colours at the corners, 324 to 1777 triangles. All of them share one material with the light of that game
 // (litTree), a tenth darker with the land (17b): no lamp of the scene, but soft shades baked for one sun; GENV = the time of day (impUpd, 25i), as on their pictures.
-// No birches for now (the user, 1.1.2027): pf-birch.glb is still in assets/models, but not in order.json. Its width here was 2.195, by houses 0.46.
+// pf-leafy: a leafy tree the user gave in place of the birches (Quaternius; 1044 triangles, "use it as it is", tools/leafy_tree.py, 1.1.2027).
+// No birches: pf-birch.glb is still in assets/models, but not in order.json. Its width here was 2.195, by houses 0.46.
 // PFW: how wide each kind is made (kc measures a model by its width along x), so that at size 1 every kind is 5 m high.
 // The heights are those of polya-flight (the user, 31.12.2026), for all kinds the same: between the fields 6 to 15 m, small ones beside
 // them 3 to 6 m, along the river 8.7 to 17.3 m, by the houses and in the parks 7 to 13 m
-const PFW = { "pf-oak": 4.82, "pf-pine": 3.815, "pf-pine2": 4.045, "pf-spruce": 2.595, "pf-spruce2": 2.42 },
+const PFW = { "pf-oak": 4.82, "pf-leafy": 3.255, "pf-pine": 3.815, "pf-pine2": 4.045, "pf-spruce": 2.595, "pf-spruce2": 2.42 },
   treeH = (r, a, b) => (a + (b - a) * r) / 5, // the size of a tree a to b metres high
   treeR = (s) => Math.min(1, 0.42 * s), // the round of its trunk one bumps into
   // a tree by the houses of a town: its wider side in metres (bld, impAdd); the height follows from the place
-  treeTW = (nm, x, z) => ({ "pf-oak": 0.964, "pf-spruce": 0.558 })[nm] * (7 + 6 * (szk(x, z) - 0.5));
+  treeTW = (nm, x, z) => ({ "pf-oak": 0.964, "pf-leafy": 0.651, "pf-spruce": 0.558 })[nm] * (7 + 6 * (szk(x, z) - 0.5));
 const isPf = (nm) => PFW[nm] !== undefined;
 const PFM = { m: null, f: null };
 // fd: the material of a tree that is just taking the place of its picture: drawn in a share of the pixels, instanceColor.x (25ub, 25x)

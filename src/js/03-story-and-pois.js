@@ -66,10 +66,10 @@ const SURV = [
 
 // dialogue
 const DRH = [
-  "By the way: kill ten of them within a kilometre and a drone comes. Hide inside a building and it loses you.",
-  "Listen, the aliens send a drone when someone makes noise. Three kills in one spot is enough. Get indoors fast.",
+  "By the way: kill ten of them within a kilometre and a drone comes. Hide inside a building: it circles for half a minute and gives up.",
+  "Listen, the aliens send a drone when someone makes noise. Three kills in one spot is enough. Get indoors fast and stay there till it is gone.",
   "Do not fight too long in one area. After ten kills within a kilometre a drone flies in. Houses hide you from it.",
-  "A drone hunts whoever kills a lot of them nearby. Run into any building and wait a few seconds.",
+  "A drone hunts whoever kills a lot of them nearby. Run into any building and wait half a minute.",
 ];
 function droneDone() {
   const U = window.UNL;
@@ -87,7 +87,7 @@ function talkLines(name, lines, cb) {
         U.t_drone = 1;
         const c0 = cb;
         cb = () => {
-          say("Task: kill 10 enemies within 1 km, then hide indoors from the drone");
+          say("Task: kill 10 enemies within 1 km, then hide indoors till the drone flies away");
           if (c0) c0();
         };
       }
@@ -487,7 +487,7 @@ function openTasks() {
     const U = window.UNL || {};
     if (Q.s >= 7 && !gear.rh)
       L.push("Take the rock harvester at Tess's workshop: " + prTxt(PRC.harv));
-    if (U.t_drone == 1) L.push("Drone drill: kill 10 enemies within 1 km, then hide indoors");
+    if (U.t_drone == 1) L.push("Drone drill: kill 10 enemies within 1 km, then hide indoors till the drone flies away");
     else if (U.t_drone == 2 && !U.energy) L.push("Visit the supermarket for the energy drink recipe");
     for (const id of ["pistol", "shotgun", "rifle"])
       if (U["t_" + id] && !gear[id]) {

@@ -68,7 +68,7 @@ function mnTasks() {
     ])
       L.push({ id: "vac_" + k, n: "Vaccinate " + n, d: "Bring a dose of the vaccine.", q: [["Vaccine doses", inv.dose || 0, 1]], x, z, s: VAC[k] ? "d" : "c" });
   if (U.t_drone == 1)
-    L.push({ id: "drone", n: "Drone drill", d: DR.m ? "The drone is coming, hide indoors!" : "Kill enemies within 1 km, then hide indoors from the drone.", q: [["Kills", Math.min(DRONEK, KILLS), DRONEK]], s: "c" });
+    L.push({ id: "drone", n: "Drone drill", d: DR.m ? "The drone is here. Hide indoors and wait 20 to 30 s till it flies away." : "Kill enemies within 1 km, then hide indoors 20 to 30 s, till the drone flies away.", q: [["Kills", Math.min(DRONEK, KILLS), DRONEK]], s: "c" });
   else if (U.t_drone == 2) {
     L.push({ id: "drone", n: "Drone drill: hid from the drone", s: "d" });
     L.push({ id: "energy", n: "Energy drink recipe", d: "Visit the supermarket, the recipe is there.", x: 2000, z: -40, s: U.energy ? "d" : "c" });

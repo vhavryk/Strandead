@@ -1,5 +1,5 @@
 // ---- drone ----
-const DR = { m: null, fire: 10, hide: 0, ang: 0, t: 0, leave: 0, beam: null, flash: 0 };
+const DR = { m: null, fire: 10, wait: 0, wa: null, ang: 0, t: 0, leave: 0, beam: null, flash: 0 };
 function mkDrone() {
   if (!kmodels["ap-ufo"]) return mkDroneOld();
   const o = G(),
@@ -75,6 +75,8 @@ function droneKill() {
   KILLP.length = 0;
   KILLS = 0;
   DR.leave = 0;
+  DR.wait = 0;
+  DR.wa = null;
 }
 const DRM = 3; // m a drone keeps from walls and trunks
 // the obstacles a drone flies round: trees, and everything big but buildings (those: FPR)
@@ -224,6 +226,7 @@ function drTurn(m, dt, slow) {
 // the drones belong to the ship (the user, 25.12.2026): once it is destroyed (14) there are none at all, whoever sends them
 const shipGone = () => Q.s >= 14;
 function droneUpd(dt) {
+  drSeen();
   if (shipGone()) {
     const U = window.UNL;
     if (U && U.t_drone != 2) U.t_drone = 2; // (the drill can not be done any more: the energy drink recipe is open)
@@ -245,7 +248,7 @@ function droneUpd(dt) {
   KILLS = 0;
   for (const k of KILLP) if (Math.hypot(k[0] - px, k[1] - pz) <= 1000) KILLS++;
   if (!DR.m) {
-    if (KILLS >= DRONEK && !hid && !nearShip) {
+    if (KILLS >= DRONEK && !pIn(px, pz) && !nearShip) {
       const a = R() * 6.283;
       DR.m = mkDrone();
       {
@@ -258,7 +261,6 @@ function droneUpd(dt) {
       }
       scene.add(DR.m);
       DR.fire = 10;
-      DR.hide = 0;
       DR.leave = 0;
       DR.t = 0;
       DR.ang = a;
@@ -274,20 +276,21 @@ function droneUpd(dt) {
     KILLP.length = 0;
     KILLS = 0;
   }
-  // hiding loses the drone at once. Inside a building (the interior hall lies elsewhere on the map) it is simply
-  // gone: it used to keep flying to 18 m ahead of the hero, i.e. into the room. Under the cloak it flies away
-  const indoor = pIn(px, pz);
-  if ((indoor || hid) && !D.leave) {
-    // indoors (the room lies elsewhere on the map) or under the cloak: it stops following and flies away
-    // from where it is, up and to the side (~5 s); seen by a hero who comes straight back out
+  // in a building (its rooms lie elsewhere on the map) or under the cloak: it looks for him 20 to 30 s, then flies away
+  if (hid && !D.leave) {
+    if (!drSearch(D, dt)) return;
     D.leave = 1;
     KILLP.length = 0;
     KILLS = 0;
-    say("The drone lost you and flew away");
     droneDone();
   }
-  D.hide = hid ? D.hide + dt : 0;
+  if (!D.leave && D.wait > 0) {
+    drFound(D);
+    D.ph = 1;
+    D.fire = 10;
+  }
   if (D.leave) {
+    m.visible = true;
     drBanner("");
     lzOff(m);
     m.position.y += dt * 18;
@@ -311,23 +314,19 @@ function droneUpd(dt) {
   }
   drView(m, D.t, dt, D.fire < DRS || D.fire > 10 - DRS);
   D.fire -= dt;
-  drBanner(
-    hid ? "Hidden: the drone is losing you" : "DRONE LASER IN " + Math.max(0, Math.ceil(D.fire)) + " s",
-  );
+  drBanner("DRONE LASER IN " + Math.max(0, Math.ceil(D.fire)) + " s");
   // laser: aiming for the last 1.5 s, then the shot (25f-laser.js)
-  if (D.fire <= LZ.CHARGE && D.fire > 0 && !hid) lzAim(m, 1 - D.fire / LZ.CHARGE);
+  if (D.fire <= LZ.CHARGE && D.fire > 0) lzAim(m, 1 - D.fire / LZ.CHARGE);
   else lzOff(m);
   if (D.fire <= 0) {
     D.fire = 10;
-    if (!hid) {
-      const sh = dSh();
-      if (!sh) ((hp -= 100), (bleed = true));
-      DIEBY = "drone";
-      DIET = T;
-      lzFire(m, !sh);
-      ui();
-      if (hp <= 0) die();
-    }
+    const sh = dSh();
+    if (!sh) ((hp -= 100), (bleed = true));
+    DIEBY = "drone";
+    DIET = T;
+    lzFire(m, !sh);
+    ui();
+    if (hp <= 0) die();
   }
 }
 
@@ -364,6 +363,76 @@ function drView(m, t, dt, slow) {
   u.vy = (u.vy || 0) + (((yy - m.position.y) * k) / (dt || 1) - (u.vy || 0)) * (1 - Math.exp(-dt * DRV.A));
   m.position.y += u.vy * dt;
   drTurn(m, dt, slow);
+}
+// ---- the hero is hidden (in a building or under the cloak): the drone does not give up at once. It comes to the place where it saw him last
+// and circles there for 20 to 30 s, round the house if he went into one, then it flies away; who shows himself before that is hunted on
+// (the user, 1.1.2027; before, it flew away in the same moment). The same for all three drones ----
+const DRW = { x: 0, z: 0, r: 9, b: null, on: 0 }; // where he was seen last; r: how wide the circle is; b: the building beside him
+// each frame while there is a drone: where the hero is, as long as he is outside. The building is looked up before he goes in: in the same
+// frame as he does, its place leaves the world
+function drSeen() {
+  if (drIndoor()) {
+    if (!DRW.on && DRW.b) [DRW.x, DRW.z, DRW.r] = DRW.b;
+    DRW.on = 1;
+    return;
+  }
+  DRW.on = 0;
+  DRW.r = 9;
+  DRW.x = DRIVE && VAN ? VAN.x : pl.position.x;
+  DRW.z = DRIVE && VAN ? VAN.z : pl.position.z;
+  DRW.b = null;
+  let bd = 14;
+  for (const r of FPR) {
+    if (!r.g.parent) continue;
+    const x = r.g.position.x + r.lx,
+      z = r.g.position.z + r.lz,
+      d = Math.hypot(Math.max(0, Math.abs(DRW.x - x) - r.hx), Math.max(0, Math.abs(DRW.z - z) - r.hz));
+    if (d < bd) (bd = d), (DRW.b = [x, z, Math.min(45, Math.hypot(r.hx, r.hz) + DRM + 2)]); // round its corners (a wide one: at most 45 m)
+  }
+}
+// one frame of the search; D: the drone's state (D.m, D.wait = s left, D.wa = where on the circle). true: it gives up
+function drSearch(D, dt) {
+  const m = D.m,
+    dx = m.position.x - DRW.x,
+    dz = m.position.z - DRW.z,
+    d = Math.hypot(dx, dz);
+  lzOff(m);
+  if (!(D.wait > 0)) (D.wait = 20 + R() * 10), (D.wa = null);
+  m.visible = !drIndoor(); // (from a room one does not see it)
+  if (D.wa == null) {
+    // on its way: 30 m/s, the 20 to 30 s begin when it is there
+    if (d > DRW.r + 12) {
+      drGo(m, DRW.x, DRW.z, 30 * dt, dt);
+      drBanner("Hidden: drone on its way");
+    } else D.wa = Math.atan2(dx, dz);
+  }
+  const y = 13 + Math.sin(D.wait * 1.1) * 0.6;
+  if (D.wa != null) {
+    D.wait -= dt;
+    D.wa += (11 / DRW.r) * dt; // 11 m/s round the circle
+    drGo(m, DRW.x + Math.sin(D.wa) * DRW.r, DRW.z + Math.cos(D.wa) * DRW.r, 16 * dt, dt);
+    drBanner("Hidden: drone circles " + Math.max(0, Math.ceil(D.wait)) + " s");
+  }
+  m.position.y += (Math.max(m.userData.over ? 18 : 0, D.wa == null ? Math.min(30, y + d * 0.06) : y) - m.position.y) * Math.min(1, dt * 1.5);
+  // it looks about: a slow turn
+  const u = m.userData;
+  u.w = (u.w || 0) + (0.9 - (u.w || 0)) * Math.min(1, dt * 3);
+  m.rotation.y += u.w * dt;
+  if (D.wait > 0) return false;
+  D.wa = null;
+  D.wait = 0;
+  m.visible = true;
+  drBanner("");
+  say("The drone lost you and flew away");
+  return true;
+}
+// he is seen again (or nothing was searched)
+function drFound(D) {
+  if (!(D.wait > 0)) return;
+  D.wait = 0;
+  D.wa = null;
+  if (D.m) D.m.visible = true;
+  say("The drone found you!");
 }
 // flies up and to the side; true once it is gone (~5 s)
 function drAway(m, dt) {

@@ -851,6 +851,8 @@ function zoneKill() {
   }
   ZN.t = 0;
   ZN.ph = 0;
+  ZN.wait = 0;
+  ZN.wa = null;
 }
 function zoneUpd(dt) {
   const sp = POIS.find((q) => q.id == "ship2");
@@ -864,16 +866,24 @@ function zoneUpd(dt) {
     d = Math.hypot(X - 4000, Z + 40),
     ind = drIndoor(),
     prot = cloakOn();
-  // indoors, under the cloak or out of the zone: a drone that is here flies away (seen from outside), then is gone.
-  // Lost indoors, it stays away 30 s of the hero's time outside (it used to come straight back on leaving the house)
-  if (ZN.m && (ind || prot || d >= 1000)) {
-    if (ind && !ZN.lv) ZN.cool = 30;
-    ZN.lv = 1;
+  // indoors or under the cloak: a drone that is here looks for him 20 to 30 s (drSearch, 21), then flies away and stays away 30 s of the
+  // hero's time outside. Out of the zone it flies away at once
+  if (ZN.m && !ZN.lv) {
+    if (!ind && d >= 1000) ZN.lv = 1;
+    else if (ind || prot) {
+      if (!drSearch(ZN, dt)) return;
+      ZN.cool = 30;
+      ZN.lv = 1;
+    } else if (ZN.wait > 0) {
+      drFound(ZN);
+      ZN.ph = 1;
+      ZN.fire = 10;
+    }
   }
   if (!ind && ZN.cool > 0) ZN.cool -= dt;
   if (ZN.lv) {
     drBanner("");
-    if (ZN.m) lzOff(ZN.m);
+    if (ZN.m) lzOff(ZN.m), (ZN.m.visible = true);
     if (!ZN.m || drAway(ZN.m, dt)) {
       ZN.lv = 0;
       zoneKill();
@@ -946,8 +956,11 @@ function rvEnd() {
   if (RV.m) {
     scene.remove(RV.m);
     RV.m = null;
+    if (RV.wait > 0) drBanner("");
   }
   RV.on = 0;
+  RV.wait = 0;
+  RV.wa = null;
 }
 function rvUpd(dt) {
   if (!RV.on) return;
@@ -957,16 +970,15 @@ function rvUpd(dt) {
   }
   const X = DRIVE && VAN ? VAN.x : pl.position.x,
     Z = DRIVE && VAN ? VAN.z : pl.position.z,
-    hid = drIndoor();
-  RV.life += dt;
-  // hidden indoors (or flying): it flies away at once from where it is; not here yet: it does not come at all
-  if ((hid || FLYING) && !RV.lv) {
+    hid = drIndoor() || cloakOn();
+  // hidden in a building or under the cloak: it comes all the same and looks for him 20 to 30 s (drSearch, 21). In the plane: it flies away
+  if (FLYING && !RV.lv) {
     if (!RV.m) {
       rvEnd();
       return;
     }
     RV.lv = 1;
-    say("The drone lost you and flew away");
+    drBanner("");
   }
   if (RV.lv) {
     if (RV.m) lzOff(RV.m);
@@ -976,6 +988,7 @@ function rvUpd(dt) {
     }
     return;
   }
+  if (!(RV.m && hid)) RV.life += dt; // (the search does not count)
   if (RV.life > 120) {
     rvEnd();
     return;
@@ -985,13 +998,22 @@ function rvUpd(dt) {
   if (!RV.m) {
     RV.m = mkDrone();
     const a = R() * 6.283;
-    RV.m.position.set(X + Math.cos(a) * 90, 32, Z + Math.sin(a) * 90);
+    RV.m.position.set(DRW.x + Math.cos(a) * 90, 32, DRW.z + Math.sin(a) * 90); // (he may be in a room: that lies elsewhere)
     scene.add(RV.m);
     RV.f = -1;
     say("An alien drone is hunting you! Hide indoors to lose it");
   }
   const m = RV.m;
-  if (!hid && !FLYING) {
+  if (hid) {
+    if (drSearch(RV, dt)) RV.lv = 1;
+    return;
+  }
+  if (RV.wait > 0) {
+    drFound(RV);
+    drBanner("");
+    RV.f = -8;
+  }
+  if (!FLYING) {
     drView(m, RV.life, dt, RV.f > 2 - DRS || RV.f < -8 + DRS); // in front of the hero, always in view
     RV.f += dt;
     if (RV.f >= 2 - LZ.CHARGE && RV.f < 2) lzAim(m, (RV.f - (2 - LZ.CHARGE)) / LZ.CHARGE);

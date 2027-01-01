@@ -117,7 +117,7 @@ const PKOB = {
     })(),
   },
   // the trees of the parks: the kinds that grow between the fields (17b-fields.js)
-  PKT = ["pf-oak", "pf-oak", "pf-spruce", "pf-oak", "pf-pine", "pf-spruce2", "pf-oak", "pf-spruce2", "pf-oak", "pf-pine", "pf-oak", "pf-spruce"];
+  PKT = ["pf-oak", "pf-leafy", "pf-spruce", "pf-oak", "pf-pine", "pf-leafy", "pf-oak", "pf-spruce2", "pf-leafy", "pf-pine", "pf-oak", "pf-leafy"];
 function parkObs(n, x, z, ry, r) {
   const c = Math.cos(ry || 0),
     s = Math.sin(ry || 0);
@@ -1039,14 +1039,14 @@ function wsShow() {
         pz = pl.position.z;
       return (
         "Drone (10 kills): " +
-        (DR.m ? (DR.leave ? "flying away" : DR.ph ? "hunting" : "inbound") : "none") +
+        (DR.m ? (DR.leave ? "flying away" : DR.wait > 0 ? "searching" : DR.ph ? "hunting" : "inbound") : "none") +
         ", kills near " + KILLS + "/" + DRONEK +
         ", INSIDE " + INSIDE +
         ", in hall area " + inInt(px, pz) +
         ", in house " + !!(typeof HOUSE != "undefined" && HOUSE.cur) +
         ", cloak " + !!cloakOn() +
-        "; nest drone " + (RV.on ? (RV.m ? (RV.lv ? "flying away" : "hunting") : "coming") : "off") +
-        "; ship drone " + (ZN.m ? (ZN.lv ? "flying away" : "on") : "off") +
+        "; nest drone " + (RV.on ? (RV.m ? (RV.lv ? "flying away" : RV.wait > 0 ? "searching" : "hunting") : "coming") : "off") +
+        "; ship drone " + (ZN.m ? (ZN.lv ? "flying away" : ZN.wait > 0 ? "searching" : "on") : "off") +
         (ZN.cool > 0 ? " (back in " + Math.ceil(ZN.cool) + " s outside)" : "")
       );
     })(),

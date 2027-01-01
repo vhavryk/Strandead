@@ -256,7 +256,7 @@ function farHide() {
       if (F.tr) {
         const f0 = F.f[i];
         let n = F.nd[i];
-        if (n && !n.m.parent) n = F.nd[i] = null;
+        if (n && (n.off || !n.m.parent)) n = F.nd[i] = null;
         if (here && !n) n = F.nd[i] = farNode(x, z);
         if (!here && !f0) continue;
         // (its chunk is gone, or it is past the camera's reach, as after getting out of the car: the picture is back at once)

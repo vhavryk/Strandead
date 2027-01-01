@@ -15551,6 +15551,11 @@ function buildPark(g, id, dz, k) {
           kskin(nd);
           o.scale.setScalar(v[1]);
         }
+        nd.g = g; // (goes with the park: poiUnload, 24)
+        // cut a short time ago and the park was built again: it stays gone for the rest of its time (addNode, 01)
+        const e = harvM().get(harvK(nd)),
+          now = performance.now() / 1000;
+        if (e > now) (nd.t = e - now), (nd.m.visible = false);
         nodes.push(nd);
         if (r) {
           const ob0 = obstacles[obstacles.length - 1];
@@ -19801,6 +19806,9 @@ function poiUnload(p) {
         SURV.splice(i, 1);
       }
   });
+  // its trees (a park). They stayed in the list, so after coming back to the park (out of a building) each tree was there twice: the far view
+  // handed its picture over to the old one, that stands nowhere, and the new one was never shown (the user's picture, 1.1.2027)
+  t("trees", () => arrDrop(nodes, (n) => n.g === og && !!og && (n.off = 1)));
   t("obstacles", () => arrDrop(obstacles, (o) => o.c == pk));
   if (p.id == "nest") nestCore = null;
   if (p.id == "ship") shipCore = null;
@@ -22799,7 +22807,7 @@ function whereTxt() {
   try {
     h = location.host || location.protocol;
   } catch (e) {}
-  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build 8d9f5d";
+  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build 5f367e";
 }
 function steerTxt() {
   const st = Math.min(1, Math.hypot(jx, jz));
@@ -26306,7 +26314,7 @@ function farHide() {
       if (F.tr) {
         const f0 = F.f[i];
         let n = F.nd[i];
-        if (n && !n.m.parent) n = F.nd[i] = null;
+        if (n && (n.off || !n.m.parent)) n = F.nd[i] = null;
         if (here && !n) n = F.nd[i] = farNode(x, z);
         if (!here && !f0) continue;
         // (its chunk is gone, or it is past the camera's reach, as after getting out of the car: the picture is back at once)

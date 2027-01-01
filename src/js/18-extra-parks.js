@@ -91,6 +91,11 @@ function buildPark(g, id, dz, k) {
           kskin(nd);
           o.scale.setScalar(v[1]);
         }
+        nd.g = g; // (goes with the park: poiUnload, 24)
+        // cut a short time ago and the park was built again: it stays gone for the rest of its time (addNode, 01)
+        const e = harvM().get(harvK(nd)),
+          now = performance.now() / 1000;
+        if (e > now) (nd.t = e - now), (nd.m.visible = false);
         nodes.push(nd);
         if (r) {
           const ob0 = obstacles[obstacles.length - 1];

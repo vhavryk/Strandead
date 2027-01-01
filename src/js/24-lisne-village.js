@@ -627,6 +627,9 @@ function poiUnload(p) {
         SURV.splice(i, 1);
       }
   });
+  // its trees (a park). They stayed in the list, so after coming back to the park (out of a building) each tree was there twice: the far view
+  // handed its picture over to the old one, that stands nowhere, and the new one was never shown (the user's picture, 1.1.2027)
+  t("trees", () => arrDrop(nodes, (n) => n.g === og && !!og && (n.off = 1)));
   t("obstacles", () => arrDrop(obstacles, (o) => o.c == pk));
   if (p.id == "nest") nestCore = null;
   if (p.id == "ship") shipCore = null;

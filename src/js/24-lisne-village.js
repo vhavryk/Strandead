@@ -719,7 +719,8 @@ function poiFreeUpd() {
     if (typeof TXA != "undefined" && TXA.tex) PFKEEP.tex.add(TXA.tex);
   }
   for (const r of mine) {
-    if (used.has(r) || PFKEEP.has(r)) continue;
+    // (_kp: the lifted copies of materials, 17d. Freed with the last wind farm near, their program was built anew at the next one: a jerk; the user's dump, 1.1.2027)
+    if (used.has(r) || PFKEEP.has(r) || r._kp) continue;
     texOf(mineT, r);
     PFD.push(r);
     if (r.isBufferGeometry) ng++;

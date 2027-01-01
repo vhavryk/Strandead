@@ -75,6 +75,7 @@ function hillKind(o, w) {
     if (!q) {
       q = m.clone();
       q.defines = Object.assign({}, m.defines, { [w]: 1 });
+      q._kp = 1; // (shared by all: never freed with a place, 24)
       HMAT.set(k, q);
     }
     return q;

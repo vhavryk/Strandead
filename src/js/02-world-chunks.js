@@ -200,10 +200,7 @@ function genChunk(cx, cz, defer) {
     x0 = cx * CS,
     z0 = cz * CS,
     grp = new THREE.Group();
-  const LT =
-      FLYING &&
-      Math.max(Math.abs(cx - Math.floor(pl.position.x / CS)), Math.abs(cz - Math.floor(pl.position.z / CS))) >
-        2,
+  const LT = FLYING, // (made in flight: a coarse one without trees, people and things; all of them are made anew on landing)
     // 2 m squares only at the river, whose bed is carved into them; elsewhere the hills need no more than 10 m ones (17d)
     ld = LT ? 1e4 : lakeD(x0 + CS / 2, z0 + CS / 2), // (a lake: 17e; far from its edge the bed is flat)
     lk = ld < 90,
@@ -276,10 +273,7 @@ function genChunk(cx, cz, defer) {
   buildRoads(ch, defer);
   buildRiver(ch);
   if (lk) lakeWater(ch);
-  const lite =
-    FLYING &&
-    Math.max(Math.abs(cx - Math.floor(pl.position.x / CS)), Math.abs(cz - Math.floor(pl.position.z / CS))) >
-      2;
+  const lite = LT;
   if (lite) ch.lite = 1;
   const add = (t, n) => {
     for (let i = 0; i < n; i++) {
@@ -866,7 +860,10 @@ function streamIn() {
     if (!fv) showPpl();
   }
   if (fv) hidePpl();
-  CR = FLYING ? 10 : DRIVE ? 5 : 3;
+  // in flight 1 (10 before; user's dump, 2.1.2027): nothing of these chunks is seen from the plane (land, roads, bridges and water are
+  // drawn by 25j, 25, 25p; signs are off), but 440 of them were made and thrown away, 2 and 3 a frame in half of all frames, in 6 of the 8
+  // jerks of the dump. The few round the plane are for the landing: the posts of the signs (outOf)
+  CR = FLYING ? 1 : DRIVE ? 5 : 3;
   for (const ch of chunks.values())
     if (ch.sgPend && KSOK()) {
       ch.sgPend = 0;
@@ -913,7 +910,6 @@ function streamIn() {
       while (performance.now() - t0 < 6 && nearMiss(cx, cz, 3) && chunkScan(cx, cz));
     }
   }
-  // in flight a whole row (21+ chunks, ~100 graphics buffers) falls behind at once: 3 chunks a frame, so no jerk
   // on the ground 4 a frame: in the car a row of 11 fell behind at once every 40 m (24.12.2026)
   let dr = FLYING ? 3 : 4;
   for (const ch of [...chunks.values()])

@@ -93,7 +93,9 @@ const kdone = (again) => {
   if (kleft == 0) {
     // (the map of the houses' colours must be there: 13b; it waits for it 2 s at most)
     if (!subPx() && (kdone.n = (kdone.n || 0) + 1) < 40) return setTimeout(kdone, 50, true);
+    roadDash();
     kenney();
+    roadShot();
     shWarm(); // all models in: build the GPU programs now, not mid-game (25g-shader-warmup.js)
   }
 };
@@ -286,7 +288,7 @@ const FRM = new THREE.MeshLambertMaterial({ color: 0x737991, side: THREE.DoubleS
 // the mockup also lies under the real road tiles (from 150 m), so no grass shows through gaps between tiles or while
 // a chunk is loading; near the plane only the real tiles are drawn (their curves and corners are not squares)
 function farLive(x, z) {
-  return Math.hypot(x - pl.position.x, z - pl.position.z) < (FLYING ? 150 : 60); // (on foot it is seen past 100 m: 25x)
+  return !FLYING && Math.hypot(x - pl.position.x, z - pl.position.z) < 60; // (on foot it is seen past 100 m: 25x)
 }
 const FPLAN = new Map();
 function farPlan(i, j) {
@@ -388,7 +390,7 @@ const FARN = 5;
 let FARS = FARN; // the next step; FARN = nothing to do
 // writes triangles A into mesh m. Two sets of buffers take turns, so the one on screen is never touched, and they are
 // reused instead of deleted. Normals point up: without them the lit mockup came out much darker than the real tiles.
-function farPut(m, A) {
+function farPut(m, A, U) {
   const S = m.userData.gs || (m.userData.gs = [null, null]),
     i = (m.userData.gi = m.userData.gi ? 0 : 1);
   let g = S[i];
@@ -400,6 +402,13 @@ function farPut(m, A) {
     g = S[i] = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(n), 3).setUsage(THREE.DynamicDrawUsage));
     g.setAttribute("normal", new THREE.BufferAttribute(nn, 3));
+    if (U) g.setAttribute("uv", new THREE.BufferAttribute(new Float32Array((n / 3) * 2), 2).setUsage(THREE.DynamicDrawUsage));
+  }
+  if (U) {
+    const q = g.attributes.uv;
+    q.array.set(U);
+    q.updateRange.count = U.length || -1;
+    q.needsUpdate = true;
   }
   const p = g.attributes.position;
   p.array.set(A);
@@ -428,54 +437,49 @@ function farRoads(step) {
     if (P[4] !== undefined)
       for (let q = -3; q <= 3; q++)
         for (const [u, w] of [[q, -3], [q, 3], [-3, q], [3, q]]) K.add(P[1] / RC + u + "," + (P[2] / RC + w));
-  const quad = (x0, z0, x1, z1, y) => a.push(x0, y, z0, x0, y, z1, x1, y, z0, x1, y, z0, x0, y, z1, x1, y, z1);
+  // one tile: as wide as the real one (16 m, on the ground) up to 700 m, further off a bit wider and higher; a straight one is as wide at each
+  // end as its neighbour there
+  const U = [],
+    IN = RTP.I / RTP.C,
+    hw = (d) => (RC / 2) * (1 + Math.max(0, d - 700) / 1500),
+    yy = (d) => (d < 700 ? 0.02 : Math.min(6, 0.02 + (d - 700) * 0.003)),
+    seen = new Set(),
+    tile = (i, j) => {
+      const x = i * RC,
+        z = j * RC,
+        d = Math.hypot(x - px, z - pz);
+      if (d > 2400 || farLive(x, z)) return;
+      const t = roadTile(i, j),
+        key = i * 65536 + j;
+      if (t < 0 || seen.has(key)) return;
+      seen.add(key);
+      const q = t & 3,
+        n = t >> 2,
+        c = [1, 0, -1, 0][q],
+        s = [0, 1, 0, -1][q],
+        V = [];
+      // corners of the model (u, v: -1 or 1), turned as the real tile (tileCell, 10)
+      for (const [u, v] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) {
+        const ex = x + (u * c * RC) / 2,
+          ez = z - (u * s * RC) / 2,
+          e = n == 0 && d > 690 ? Math.hypot(ex - px, ez - pz) : d,
+          w = hw(e),
+          l = n == 0 ? RC / 2 : w;
+        V.push([x + u * c * l + v * s * w, yy(e), z - u * s * l + v * c * w, ((n % 4) + 0.5 + (u * IN) / 2) / (RTP.W / RTP.C), 0]);
+        // (the sheet is a picture drawn by the chip: its first row is at the bottom, z runs down in it)
+        V[V.length - 1][4] = (Math.floor(n / 4) + 0.5 - (v * IN) / 2) / (RTP.H / RTP.C);
+      }
+      for (const k of [0, 1, 2, 2, 1, 3]) a.push(V[k][0], V[k][1], V[k][2]), U.push(V[k][3], V[k][4]);
+    };
   for (const k of K) {
     if (!mine()) continue;
-    const c = k.split(","),
-      x = c[0] * RC,
-      z = c[1] * RC,
-      d = Math.hypot(x - px, z - pz);
-    if (d > 2400 || !rcHas(+c[0], +c[1]) || farLive(x, z)) continue;
-    // exactly the real tile (16 x 16 m, same centre, on the ground) up to 700 m, only further away a bit wider and higher
-    const h = (RC / 2) * (1 + Math.max(0, d - 700) / 900),
-      y = d < 700 ? 0.02 : Math.min(6, 0.02 + (d - 700) * 0.003);
-    quad(x - h, z - h, x + h, z + h, y);
+    const c = k.split(",");
+    tile(+c[0], +c[1]);
   }
-  const hw = (d) => (RC / 2) * (1 + Math.max(0, d - 700) / 1500),
-    yy = (d) => (d < 700 ? 0.02 : Math.min(6, 0.02 + (d - 700) * 0.003)),
-    ok = (d) => d <= 2400;
-  for (let k = Math.ceil((px - 2500 - 496) / 992); k <= Math.floor((px + 2500 - 496) / 992); k++) {
-    if (!mine()) continue;
-    const x = 496 + 992 * k,
-      ci = Math.round(x / RC),
-      P = [];
-    for (let z = Math.floor((pz - 2400) / RC) * RC; z <= pz + 2400; z += RC) {
-      const d = Math.hypot(x - px, z - pz);
-      P.push({ z, d, h: hw(d), y: yy(d), r: rcHas(ci, Math.round(z / RC)) });
-    }
-    for (let n = 0; n < P.length - 1; n++) {
-      const A = P[n],
-        B = P[n + 1];
-      if (!ok(A.d) || !ok(B.d) || !A.r || !B.r || farLive(x, A.z) || farLive(x, B.z)) continue;
-      a.push(x - A.h, A.y, A.z, x - B.h, B.y, B.z, x + A.h, A.y, A.z, x + A.h, A.y, A.z, x - B.h, B.y, B.z, x + B.h, B.y, B.z);
-    }
-  }
-  for (let m = Math.ceil((pz - 2500) / 992); m <= Math.floor((pz + 2500) / 992); m++) {
-    if (!mine()) continue;
-    const z = 992 * m,
-      cj = Math.round(z / RC),
-      P = [];
-    for (let x = Math.floor((px - 2400) / RC) * RC; x <= px + 2400; x += RC) {
-      const d = Math.hypot(x - px, z - pz);
-      P.push({ x, d, h: hw(d), y: yy(d), r: rcHas(Math.round(x / RC), cj) });
-    }
-    for (let n = 0; n < P.length - 1; n++) {
-      const A = P[n],
-        B = P[n + 1];
-      if (!ok(A.d) || !ok(B.d) || !A.r || !B.r || farLive(A.x, z) || farLive(B.x, z)) continue;
-      a.push(A.x, A.y, z - A.h, A.x, A.y, z + A.h, B.x, B.y, z - B.h, B.x, B.y, z - B.h, A.x, A.y, z + A.h, B.x, B.y, z + B.h);
-    }
-  }
+  for (let k = Math.ceil((px - 2500 - 496) / 992); k <= Math.floor((px + 2500 - 496) / 992); k++)
+    if (mine()) for (let j = Math.floor((pz - 2400) / RC); j <= (pz + 2400) / RC; j++) tile(31 + 62 * k, j);
+  for (let m = Math.ceil((pz - 2500) / 992); m <= Math.floor((pz + 2500) / 992); m++)
+    if (mine()) for (let i = Math.floor((px - 2400) / RC); i <= (px + 2400) / RC; i++) tile(i, 62 * m);
   if (!FARR) {
     FARR = new THREE.Mesh(new THREE.BufferGeometry(), FRM);
     FARR.frustumCulled = false;
@@ -489,7 +493,7 @@ function farRoads(step) {
     m.frustumCulled = false;
     FARR.add(m);
   }
-  farPut(m, a);
+  farPut(m, a, U);
   FARR.cells[step] = a.length / 18;
 }
 // the last step: the far river and the sign mockups along the far roads

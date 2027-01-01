@@ -156,6 +156,7 @@ function shWarm() {
     splInit();
     brFly(); // the bridges of the plane (25p)
     if (BRF.m) BRF.m.visible = false;
+    if (BRF.r) BRF.r.visible = false;
     scene.add(g);
     ren.compile(scene, cam);
     // the held things and the hands have a scene of their own without fog: other programs, built until now at the first

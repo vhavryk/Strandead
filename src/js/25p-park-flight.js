@@ -94,7 +94,7 @@ function pkShow(on) {
 }
 // ---- the bridges from the plane: the real model for all within 2.3 km, one draw call (6 at most, 10 pieces each) ----
 // (not a picture: a flat picture of a long bridge seen along the road would be wrong.) The chunks' own bridges are hidden in flight
-const BRF = { m: null };
+const BRF = { m: null, r: null }; // r: the road on them (10b; before 1.1.2027 the deck was white)
 const BRFM = new THREE.Matrix4(); // (brFly: reused each frame)
 function brFly() {
   if (!BRP.g) {
@@ -126,6 +126,20 @@ function brFly() {
     BRF.m.frustumCulled = false;
     BRF.m.renderOrder = 0.7;
     scene.add(BRF.m);
+    if (RTP.rt) {
+      const g = new THREE.PlaneGeometry(RC, RC * 0.9),
+        u = g.attributes.uv,
+        I = RTP.I / RTP.C;
+      g.rotateX(-Math.PI / 2);
+      for (let i = 0; i < 4; i++) u.setXY(i, (0.5 + (u.getX(i) - 0.5) * I) / (RTP.W / RTP.C), (0.5 + (u.getY(i) - 0.5) * I * 0.9) / (RTP.H / RTP.C));
+      const q = FRM.clone();
+      q.polygonOffsetFactor = -5;
+      q.polygonOffsetUnits = -12;
+      BRF.r = new THREE.InstancedMesh(g, q, 6 * BRN);
+      BRF.r.frustumCulled = false;
+      BRF.r.renderOrder = 0.71;
+      scene.add(BRF.r);
+    }
   }
   const M = BRFM,
     px = pl.position.x,
@@ -139,12 +153,16 @@ function brFly() {
     if (d < 2300)
       for (let k = 0; k < BRN; k++) {
         M.makeRotationY(k % 2 ? Math.PI : 0).setPosition(x + (k - (BRN - 1) / 2) * RC, 1.5 + Math.max(0, d - 600) * 0.003, z);
-        BRF.m.setMatrixAt(n++, M);
+        BRF.m.setMatrixAt(n, M);
+        M.elements[13] += 0.1;
+        if (BRF.r) BRF.r.setMatrixAt(n, M);
+        n++;
       }
   }
   BRF.m.count = n;
   BRF.m.visible = n > 0;
   BRF.m.instanceMatrix.needsUpdate = true;
+  if (BRF.r) (BRF.r.count = n), (BRF.r.visible = BRF.m.visible), (BRF.r.instanceMatrix.needsUpdate = true);
 }
 // once a frame in flight: a real one enters the scene nearer than 170 m, where its picture ends
 function pkUpd() {

@@ -95,12 +95,45 @@ function waterD(x, z) {
 function waterOut(x, z) {
   const L = lakeAt(x, z);
   if (!L || lakeD(x, z) > RBK + 3) return [inWater(x, z) ? riverOut(x, z) : x, z];
-  const l = Math.hypot(x - L.x, z - L.z) || 1,
-    a = l > 1 ? (x - L.x) / l : 1,
-    b = l > 1 ? (z - L.z) / l : 0;
+  const l = Math.hypot(x - L.x, z - L.z),
+    a = l > 0.01 ? (x - L.x) / l : 1,
+    b = l > 0.01 ? (z - L.z) / l : 0;
   let r = L.R + 40;
   while (r > 0 && lakeD(L.x + a * (r - 2), L.z + b * (r - 2)) > RBK + 3) r -= 2;
   return [L.x + a * r, L.z + b * r];
+}
+// an alien f at p has just gone from ox, oz: it never stands on the water (the user, 1.1.2027: "enemies on the lakes and the river": one that
+// came into being there, or was pushed there, stayed for good, and the bosses walked over it). At the bank it runs along it, the side nearer
+// to where it wants to go
+function dryStep(f, p, ox, oz) {
+  if (!inWater(p.x, p.z)) return false;
+  const e = waterD(p.x, p.z),
+    g = (x, z) => {
+      const a = waterD(x + 1, z) - waterD(x - 1, z),
+        b = waterD(x, z + 1) - waterD(x, z - 1),
+        l = Math.hypot(a, b) || 1;
+      return [a / l, b / l]; // away from the water
+    };
+  if (inWater(ox, oz)) {
+    // in it already: a little way back to the top of the bank, from further out at once to the nearest shore
+    if (e > RBK - 4) {
+      const [a, b] = g(p.x, p.z);
+      p.x += a * (RBK - e + 0.2);
+      p.z += b * (RBK - e + 0.2);
+    }
+    if (inWater(p.x, p.z)) [p.x, p.z] = waterOut(p.x, p.z);
+    return true;
+  }
+  const mx = p.x - ox,
+    mz = p.z - oz,
+    L = Math.hypot(mx, mz),
+    [a, b] = g(ox, oz),
+    t = mx * -b + mz * a; // along the bank
+  if (Math.abs(t) > 0.3 * L || !f.wsd) f.wsd = t < 0 ? -1 : 1;
+  p.x = ox - b * f.wsd * L + a * 0.02;
+  p.z = oz + a * f.wsd * L + b * 0.02;
+  if (inWater(p.x, p.z)) (p.x = ox), (p.z = oz);
+  return true;
 }
 // the ground underfoot at a lake: GMAT with the bank and the bed of a lake
 const GMATL = new THREE.MeshLambertMaterial({ color: GMAT.color.getHex(), vertexColors: true, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });

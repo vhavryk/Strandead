@@ -229,26 +229,14 @@ const PHG = new THREE.BoxGeometry(RC, 0.08, RC),
     q.polygonOffsetUnits = -6;
     return q;
   })();
-// in flight the road tiles are drawn with the far road mockup's material (FRM), so near and far roads have one colour
+// in flight the real tiles are not drawn: the pictures of the far roads lie there (farRoads, 25; 10b)
 function roadFlyMat(o, on) {
-  o.traverse((m) => {
-    if (!m.isMesh) return;
-    if (on) {
-      if (m.material !== FRM) {
-        m.userData.om = m.material;
-        m.material = FRM;
-      }
-    } else if (m.userData.om) {
-      m.material = m.userData.om;
-      m.userData.om = null;
-    }
-  });
+  o.visible = !on;
 }
 function tileCell(n, th) {
   if (n.startsWith("rd-")) {
     const sg = new THREE.Group(),
       md = kmodels[n].clone(true);
-    if (FLYING) roadFlyMat(md, true);
     sg.add(md);
     sg.scale.set(RC, 1, RC);
     const c = new THREE.Group();

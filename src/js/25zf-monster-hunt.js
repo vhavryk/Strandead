@@ -219,7 +219,7 @@ function bhGoal(f, d) {
   if (d < 100 && !cloakOn()) return false;
   if (!f.go || Math.hypot(f.go[0] - p.x, f.go[1] - p.z) < 8) {
     const n = f.nest || p,
-      L = POIS.filter((q) => (/^(suburb|downtown|oldtown|park)/.test(q.id) || q.vil) && Math.hypot(q.x - n.x, q.z - n.z) < 1500);
+      L = POIS.filter((q) => (/^(suburb|downtown|oldtown|park)/.test(q.id) || q.vil) && Math.hypot(q.x - n.x, q.z - n.z) < 1500 && q.x < RX(q.z) == p.x < RX(p.z)); // (on its own side of the river: it does not go into the water, 17e)
     L.sort((a, c) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(c.x - p.x, c.z - p.z));
     // it runs about in a place, four times across it, before it goes on to one of the three next
     if (!f.pl || (f.plN = (f.plN || 0) - 1) <= 0) {

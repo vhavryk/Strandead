@@ -852,7 +852,12 @@ function streamIn() {
               else if (c.userData.sgt) c.visible = true;
               else if (c.userData.sgl) c.visible = false;
             }
-    if (fv && !FARR) for (let i = 0; i < FARN; i++) farRoads(i);
+    if (fv) {
+      for (let i = 0; i < FARN; i++) farRoads(i); // (at once: in flight the real tiles are off)
+      FARX = pl.position.x;
+      FARZ = pl.position.z;
+      FARS = FARN;
+    }
     if (FARR) FARR.visible = !!fv;
     if (fv && !FARG) fgMake();
     if (FARG) FARG.visible = !!fv;

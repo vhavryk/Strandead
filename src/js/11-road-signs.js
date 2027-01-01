@@ -726,7 +726,7 @@ function mergeTiles(ch) {
         k = (mt.name || "") + ":" + mt.color.getHex();
       let g = G2.get(k);
       if (!g) {
-        g = { mat: mt, it: [], om: m.userData.om || null }; // om: the tile's own material while it flies with FRM
+        g = { mat: mt, it: [] };
         G2.set(k, g);
       }
       g.it.push(m);
@@ -781,7 +781,7 @@ function mergeTiles(ch) {
     bg.computeBoundingSphere();
     const mm = new THREE.Mesh(bg, g.mat);
     mm.userData.merged = 1;
-    if (g.om) mm.userData.om = g.om;
+    mm.visible = !FLYING; // (10b)
     out.push(mm);
   }
   for (const o of tl) {
@@ -816,6 +816,7 @@ function buildRoads(ch, noSigns) {
         o.position.y = 0.04;
       }
       o.userData.tile = 1;
+      o.visible = !FLYING;
       o.position.x = i * RC;
       o.position.z = j * RC;
       ch.grp.add(o);

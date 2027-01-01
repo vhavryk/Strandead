@@ -469,7 +469,7 @@ function far(f) {
     }
     const a = R() * 6.283,
       d = R() < 0.75 ? 6 + R() * 26 : 40 + R() * 30;
-    return [f.gn.x + Math.cos(a) * d, f.gn.z + Math.sin(a) * d];
+    return waterOut(f.gn.x + Math.cos(a) * d, f.gn.z + Math.sin(a) * d);
   }
   if (SHIPACT && f && f.ship) {
     const a = R() * 6.283,
@@ -489,6 +489,14 @@ function far(f) {
       break;
     }
   }
+  // by a lake or on a bridge every try may have been water: once more without looking where the hero looks, then the shore itself
+  for (let i = 0; i < 20 && !ok && inWater(x, z); i++) {
+    const a = R() * 6.283,
+      d = 55 + R() * 40;
+    x = pl.position.x + Math.cos(a) * d;
+    z = pl.position.z + Math.sin(a) * d;
+  }
+  if (RIVOK) [x, z] = waterOut(x, z); // (the first ones are made while the game loads)
   FARBAD = !ok && KZ.length > 0 && inKZ(x, z); // only spots in a fresh kill zone: the enemy waits
   return [x, z];
 }
@@ -2982,12 +2990,7 @@ function foeStep(f, dt) {
     }
     p.x += (wx + f.vx) * dt;
     p.z += (wz + f.vz) * dt;
-    if (inWater(p.x, p.z) && !f.boss) {
-      p.x = ox;
-      p.z = oz;
-    } else {
-      if (!(f.gh > T)) foeWalls(f, p);
-    }
+    if (!dryStep(f, p, ox, oz) && !(f.gh > T)) foeWalls(f, p); // (17e)
   }
   if (!f.boss && typeof FPR != "undefined") foeInB(f, p);
   const lv = Math.pow(f.boss ? 0.9 : 0.935, dt * 60); // the leap dies away (the same at any frame rate)

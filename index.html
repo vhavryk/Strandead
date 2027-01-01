@@ -912,7 +912,7 @@ function far(f) {
     }
     const a = R() * 6.283,
       d = R() < 0.75 ? 6 + R() * 26 : 40 + R() * 30;
-    return [f.gn.x + Math.cos(a) * d, f.gn.z + Math.sin(a) * d];
+    return waterOut(f.gn.x + Math.cos(a) * d, f.gn.z + Math.sin(a) * d);
   }
   if (SHIPACT && f && f.ship) {
     const a = R() * 6.283,
@@ -932,6 +932,14 @@ function far(f) {
       break;
     }
   }
+  // by a lake or on a bridge every try may have been water: once more without looking where the hero looks, then the shore itself
+  for (let i = 0; i < 20 && !ok && inWater(x, z); i++) {
+    const a = R() * 6.283,
+      d = 55 + R() * 40;
+    x = pl.position.x + Math.cos(a) * d;
+    z = pl.position.z + Math.sin(a) * d;
+  }
+  if (RIVOK) [x, z] = waterOut(x, z); // (the first ones are made while the game loads)
   FARBAD = !ok && KZ.length > 0 && inKZ(x, z); // only spots in a fresh kill zone: the enemy waits
   return [x, z];
 }
@@ -3425,12 +3433,7 @@ function foeStep(f, dt) {
     }
     p.x += (wx + f.vx) * dt;
     p.z += (wz + f.vz) * dt;
-    if (inWater(p.x, p.z) && !f.boss) {
-      p.x = ox;
-      p.z = oz;
-    } else {
-      if (!(f.gh > T)) foeWalls(f, p);
-    }
+    if (!dryStep(f, p, ox, oz) && !(f.gh > T)) foeWalls(f, p); // (17e)
   }
   if (!f.boss && typeof FPR != "undefined") foeInB(f, p);
   const lv = Math.pow(f.boss ? 0.9 : 0.935, dt * 60); // the leap dies away (the same at any frame rate)
@@ -4480,7 +4483,12 @@ function streamIn() {
               else if (c.userData.sgt) c.visible = true;
               else if (c.userData.sgl) c.visible = false;
             }
-    if (fv && !FARR) for (let i = 0; i < FARN; i++) farRoads(i);
+    if (fv) {
+      for (let i = 0; i < FARN; i++) farRoads(i); // (at once: in flight the real tiles are off)
+      FARX = pl.position.x;
+      FARZ = pl.position.z;
+      FARS = FARN;
+    }
     if (FARR) FARR.visible = !!fv;
     if (fv && !FARG) fgMake();
     if (FARG) FARG.visible = !!fv;
@@ -9315,26 +9323,14 @@ const PHG = new THREE.BoxGeometry(RC, 0.08, RC),
     q.polygonOffsetUnits = -6;
     return q;
   })();
-// in flight the road tiles are drawn with the far road mockup's material (FRM), so near and far roads have one colour
+// in flight the real tiles are not drawn: the pictures of the far roads lie there (farRoads, 25; 10b)
 function roadFlyMat(o, on) {
-  o.traverse((m) => {
-    if (!m.isMesh) return;
-    if (on) {
-      if (m.material !== FRM) {
-        m.userData.om = m.material;
-        m.material = FRM;
-      }
-    } else if (m.userData.om) {
-      m.material = m.userData.om;
-      m.userData.om = null;
-    }
-  });
+  o.visible = !on;
 }
 function tileCell(n, th) {
   if (n.startsWith("rd-")) {
     const sg = new THREE.Group(),
       md = kmodels[n].clone(true);
-    if (FLYING) roadFlyMat(md, true);
     sg.add(md);
     sg.scale.set(RC, 1, RC);
     const c = new THREE.Group();
@@ -9354,6 +9350,135 @@ function tileCell(n, th) {
   c.rotation.y = th;
   c.position.y = 0.01;
   return c;
+}
+
+// ---- the broken line of the roads and their picture for the distance (the user, 1.1.2027) ----
+// The models of Kenney's road kit have one solid line. roadDash (once, when they are loaded) takes it out and puts dashes of 4 m with gaps of
+// 4 m in its place, in the same plane (16 m a tile: two dashes, half a gap at each end); in a bend every other piece of the arc; none on a junction.
+// Far away and from the plane a road was one grey strip. Now each far tile (farRoads, 25) shows a picture of the real tile from above:
+// kerbs, gutters, asphalt and dashes, taken by roadShot from the very models, with smaller copies, so nothing flickers. In flight the real
+// tiles are not drawn at all
+const RTK = ["rd-s", "rd-b", "rd-t", "rd-x", "rd-e"]; // the order of the pictures
+const RTP = { W: 1024, H: 512, C: 256, I: 160, rt: null, k: new Map() }; // a picture: 160 points for the tile itself, 48 round it for the smaller copies
+function roadDash() {
+  const A = [0.281, 0.875], // the asphalt and the line on the kit's map
+    isL = (u, v) => Math.abs(u - 0.406) < 0.004 && Math.abs(v - 0.875) < 0.004;
+  for (const n of RTK) {
+    if (!kmodels[n] || kmodels[n].userData.dash) continue;
+    kmodels[n].userData.dash = 1;
+    kmodels[n].traverse((o) => {
+      if (!o.isMesh) return;
+      const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry,
+        p = g.attributes.position.array,
+        u = g.attributes.uv.array,
+        P = [],
+        U = [];
+      let y = 0.01,
+        x0 = 1,
+        x1 = -1;
+      for (let i = 0; i < p.length / 3; i += 3) {
+        const line = isL(u[i * 2], u[i * 2 + 1]);
+        if (line) {
+          y = p[i * 3 + 1];
+          for (let k = 0; k < 3; k++) (x0 = Math.min(x0, p[(i + k) * 3])), (x1 = Math.max(x1, p[(i + k) * 3]));
+          if (n == "rd-s" || n == "rd-e") continue; // (put again below, in pieces)
+        }
+        let c = line ? A : null;
+        if (line && n == "rd-b") {
+          // the arc round the corner -0.5, 0.5: 12 pieces, gap 2, dash 3, gap 2, dash 3, gap 2
+          const a = Math.atan2(0.5 - (p[i * 3 + 2] + p[i * 3 + 5] + p[i * 3 + 8]) / 3, (p[i * 3] + p[i * 3 + 3] + p[i * 3 + 6]) / 3 + 0.5) / (Math.PI / 24);
+          if ((a > 2 && a < 5) || (a > 7 && a < 10)) c = null;
+        }
+        for (let k = 0; k < 3; k++) {
+          P.push(p[(i + k) * 3], p[(i + k) * 3 + 1], p[(i + k) * 3 + 2]);
+          U.push(...(c || [u[(i + k) * 2], u[(i + k) * 2 + 1]]));
+        }
+      }
+      if (n == "rd-s" || n == "rd-e") {
+        const E = [x0, ...[-0.375, -0.125, 0.125, 0.375].filter((x) => x > x0 + 0.01), x1],
+          w = 0.01;
+        for (let i = 0; i < E.length - 1; i++) {
+          const a = E[i],
+            b = E[i + 1],
+            m = Math.abs((a + b) / 2),
+            c = m > 0.125 && m < 0.375 ? [0.406, 0.875] : A;
+          for (const [x, z] of [[a, -w], [a, w], [b, w], [a, -w], [b, w], [b, -w]]) P.push(x, y, z), U.push(...c);
+        }
+      }
+      const q = new THREE.BufferGeometry();
+      q.setAttribute("position", new THREE.Float32BufferAttribute(P, 3));
+      q.setAttribute("uv", new THREE.Float32BufferAttribute(U, 2));
+      q.computeVertexNormals();
+      o.geometry = q;
+    });
+  }
+}
+// the five tiles from above on one sheet; what goes on past an open side is there too, so the smaller copies are right at the seams
+function roadShot() {
+  if (RTP.rt || RTK.some((n) => !kmodels[n])) return;
+  RTP.rt = new THREE.WebGLRenderTarget(RTP.W, RTP.H, { minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true, depthBuffer: true });
+  RTP.rt.texture.anisotropy = Math.min(8, ren.capabilities.getMaxAnisotropy());
+  const s = new THREE.Scene(),
+    m = new THREE.MeshBasicMaterial({ map: KTX.rd, side: THREE.DoubleSide }),
+    r = (RTP.C / RTP.I) / 2,
+    c = new THREE.OrthographicCamera(-r, r, r, -r, 0.1, 10),
+    R = RTP.rt,
+    rt0 = ren.getRenderTarget(),
+    ac = ren.autoClear,
+    cc = ren.getClearColor(new THREE.Color()).clone(),
+    ca = ren.getClearAlpha();
+  c.position.set(0, 5, 0);
+  c.up.set(0, 0, -1); // (x to the right, z down)
+  c.lookAt(0, 0, 0);
+  ren.setClearColor(0xbdc6ee, 1); // (the kerb)
+  ren.autoClear = false;
+  R.texture.generateMipmaps = false;
+  R.scissorTest = true;
+  RTK.forEach((n, i) => {
+    const w = new THREE.Group(),
+      add = (nm, x, z, ry) => {
+        const o = kmodels[nm].clone(true);
+        o.traverse((q) => q.isMesh && (q.material = m));
+        o.position.set(x, 0, z);
+        o.rotation.y = ry;
+        w.add(o);
+      };
+    add(n, 0, 0, 0);
+    TK.find((q) => q[0] == n)[1].forEach((v, k) => v && add("rd-s", DIRS[k][0], DIRS[k][1], k & 1 ? 0 : Math.PI / 2));
+    s.add(w);
+    const x = (i % 4) * RTP.C,
+      y = Math.floor(i / 4) * RTP.C;
+    R.viewport.set(x, y, RTP.C, RTP.C);
+    R.scissor.set(x, y, RTP.C, RTP.C);
+    if (i == RTK.length - 1) R.texture.generateMipmaps = true;
+    ren.setRenderTarget(R);
+    ren.clear();
+    ren.render(s, c);
+    s.remove(w);
+  });
+  R.viewport.set(0, 0, RTP.W, RTP.H);
+  R.scissor.set(0, 0, RTP.W, RTP.H);
+  R.scissorTest = false;
+  ren.setRenderTarget(rt0);
+  ren.autoClear = ac;
+  ren.setClearColor(cc, ca);
+  FRM.map = R.texture;
+  FRM.color.setHex(0xffffff);
+  FRM.needsUpdate = true;
+}
+// which tile lies at i, j: number of the picture * 4 + quarter turns; -1: no road
+function roadTile(i, j) {
+  const k = i * 65536 + j;
+  let t = RTP.k.get(k);
+  if (t !== undefined) return t;
+  t = -1;
+  if (rcHas(i, j)) {
+    const p = tilePick([rcHas(i, j - 1), rcHas(i + 1, j), rcHas(i, j + 1), rcHas(i - 1, j)].map(Number)) || ["rd-s", 0];
+    t = RTK.indexOf(p[0]) * 4 + (Math.round(p[1] / (Math.PI / 2)) & 3);
+  }
+  if (RTP.k.size > 60000) RTP.k.clear();
+  RTP.k.set(k, t);
+  return t;
 }
 
 // ---- road signs at junctions ----
@@ -10084,7 +10209,7 @@ function mergeTiles(ch) {
         k = (mt.name || "") + ":" + mt.color.getHex();
       let g = G2.get(k);
       if (!g) {
-        g = { mat: mt, it: [], om: m.userData.om || null }; // om: the tile's own material while it flies with FRM
+        g = { mat: mt, it: [] };
         G2.set(k, g);
       }
       g.it.push(m);
@@ -10139,7 +10264,7 @@ function mergeTiles(ch) {
     bg.computeBoundingSphere();
     const mm = new THREE.Mesh(bg, g.mat);
     mm.userData.merged = 1;
-    if (g.om) mm.userData.om = g.om;
+    mm.visible = !FLYING; // (10b)
     out.push(mm);
   }
   for (const o of tl) {
@@ -10174,6 +10299,7 @@ function buildRoads(ch, noSigns) {
         o.position.y = 0.04;
       }
       o.userData.tile = 1;
+      o.visible = !FLYING;
       o.position.x = i * RC;
       o.position.z = j * RC;
       ch.grp.add(o);
@@ -15069,12 +15195,45 @@ function waterD(x, z) {
 function waterOut(x, z) {
   const L = lakeAt(x, z);
   if (!L || lakeD(x, z) > RBK + 3) return [inWater(x, z) ? riverOut(x, z) : x, z];
-  const l = Math.hypot(x - L.x, z - L.z) || 1,
-    a = l > 1 ? (x - L.x) / l : 1,
-    b = l > 1 ? (z - L.z) / l : 0;
+  const l = Math.hypot(x - L.x, z - L.z),
+    a = l > 0.01 ? (x - L.x) / l : 1,
+    b = l > 0.01 ? (z - L.z) / l : 0;
   let r = L.R + 40;
   while (r > 0 && lakeD(L.x + a * (r - 2), L.z + b * (r - 2)) > RBK + 3) r -= 2;
   return [L.x + a * r, L.z + b * r];
+}
+// an alien f at p has just gone from ox, oz: it never stands on the water (the user, 1.1.2027: "enemies on the lakes and the river": one that
+// came into being there, or was pushed there, stayed for good, and the bosses walked over it). At the bank it runs along it, the side nearer
+// to where it wants to go
+function dryStep(f, p, ox, oz) {
+  if (!inWater(p.x, p.z)) return false;
+  const e = waterD(p.x, p.z),
+    g = (x, z) => {
+      const a = waterD(x + 1, z) - waterD(x - 1, z),
+        b = waterD(x, z + 1) - waterD(x, z - 1),
+        l = Math.hypot(a, b) || 1;
+      return [a / l, b / l]; // away from the water
+    };
+  if (inWater(ox, oz)) {
+    // in it already: a little way back to the top of the bank, from further out at once to the nearest shore
+    if (e > RBK - 4) {
+      const [a, b] = g(p.x, p.z);
+      p.x += a * (RBK - e + 0.2);
+      p.z += b * (RBK - e + 0.2);
+    }
+    if (inWater(p.x, p.z)) [p.x, p.z] = waterOut(p.x, p.z);
+    return true;
+  }
+  const mx = p.x - ox,
+    mz = p.z - oz,
+    L = Math.hypot(mx, mz),
+    [a, b] = g(ox, oz),
+    t = mx * -b + mz * a; // along the bank
+  if (Math.abs(t) > 0.3 * L || !f.wsd) f.wsd = t < 0 ? -1 : 1;
+  p.x = ox - b * f.wsd * L + a * 0.02;
+  p.z = oz + a * f.wsd * L + b * 0.02;
+  if (inWater(p.x, p.z)) (p.x = ox), (p.z = oz);
+  return true;
 }
 // the ground underfoot at a lake: GMAT with the bank and the bed of a lake
 const GMATL = new THREE.MeshLambertMaterial({ color: GMAT.color.getHex(), vertexColors: true, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
@@ -19700,7 +19859,9 @@ const kdone = (again) => {
   if (kleft == 0) {
     // (the map of the houses' colours must be there: 13b; it waits for it 2 s at most)
     if (!subPx() && (kdone.n = (kdone.n || 0) + 1) < 40) return setTimeout(kdone, 50, true);
+    roadDash();
     kenney();
+    roadShot();
     shWarm(); // all models in: build the GPU programs now, not mid-game (25g-shader-warmup.js)
   }
 };
@@ -19893,7 +20054,7 @@ const FRM = new THREE.MeshLambertMaterial({ color: 0x737991, side: THREE.DoubleS
 // the mockup also lies under the real road tiles (from 150 m), so no grass shows through gaps between tiles or while
 // a chunk is loading; near the plane only the real tiles are drawn (their curves and corners are not squares)
 function farLive(x, z) {
-  return Math.hypot(x - pl.position.x, z - pl.position.z) < (FLYING ? 150 : 60); // (on foot it is seen past 100 m: 25x)
+  return !FLYING && Math.hypot(x - pl.position.x, z - pl.position.z) < 60; // (on foot it is seen past 100 m: 25x)
 }
 const FPLAN = new Map();
 function farPlan(i, j) {
@@ -19995,7 +20156,7 @@ const FARN = 5;
 let FARS = FARN; // the next step; FARN = nothing to do
 // writes triangles A into mesh m. Two sets of buffers take turns, so the one on screen is never touched, and they are
 // reused instead of deleted. Normals point up: without them the lit mockup came out much darker than the real tiles.
-function farPut(m, A) {
+function farPut(m, A, U) {
   const S = m.userData.gs || (m.userData.gs = [null, null]),
     i = (m.userData.gi = m.userData.gi ? 0 : 1);
   let g = S[i];
@@ -20007,6 +20168,13 @@ function farPut(m, A) {
     g = S[i] = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(n), 3).setUsage(THREE.DynamicDrawUsage));
     g.setAttribute("normal", new THREE.BufferAttribute(nn, 3));
+    if (U) g.setAttribute("uv", new THREE.BufferAttribute(new Float32Array((n / 3) * 2), 2).setUsage(THREE.DynamicDrawUsage));
+  }
+  if (U) {
+    const q = g.attributes.uv;
+    q.array.set(U);
+    q.updateRange.count = U.length || -1;
+    q.needsUpdate = true;
   }
   const p = g.attributes.position;
   p.array.set(A);
@@ -20035,54 +20203,49 @@ function farRoads(step) {
     if (P[4] !== undefined)
       for (let q = -3; q <= 3; q++)
         for (const [u, w] of [[q, -3], [q, 3], [-3, q], [3, q]]) K.add(P[1] / RC + u + "," + (P[2] / RC + w));
-  const quad = (x0, z0, x1, z1, y) => a.push(x0, y, z0, x0, y, z1, x1, y, z0, x1, y, z0, x0, y, z1, x1, y, z1);
+  // one tile: as wide as the real one (16 m, on the ground) up to 700 m, further off a bit wider and higher; a straight one is as wide at each
+  // end as its neighbour there
+  const U = [],
+    IN = RTP.I / RTP.C,
+    hw = (d) => (RC / 2) * (1 + Math.max(0, d - 700) / 1500),
+    yy = (d) => (d < 700 ? 0.02 : Math.min(6, 0.02 + (d - 700) * 0.003)),
+    seen = new Set(),
+    tile = (i, j) => {
+      const x = i * RC,
+        z = j * RC,
+        d = Math.hypot(x - px, z - pz);
+      if (d > 2400 || farLive(x, z)) return;
+      const t = roadTile(i, j),
+        key = i * 65536 + j;
+      if (t < 0 || seen.has(key)) return;
+      seen.add(key);
+      const q = t & 3,
+        n = t >> 2,
+        c = [1, 0, -1, 0][q],
+        s = [0, 1, 0, -1][q],
+        V = [];
+      // corners of the model (u, v: -1 or 1), turned as the real tile (tileCell, 10)
+      for (const [u, v] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) {
+        const ex = x + (u * c * RC) / 2,
+          ez = z - (u * s * RC) / 2,
+          e = n == 0 && d > 690 ? Math.hypot(ex - px, ez - pz) : d,
+          w = hw(e),
+          l = n == 0 ? RC / 2 : w;
+        V.push([x + u * c * l + v * s * w, yy(e), z - u * s * l + v * c * w, ((n % 4) + 0.5 + (u * IN) / 2) / (RTP.W / RTP.C), 0]);
+        // (the sheet is a picture drawn by the chip: its first row is at the bottom, z runs down in it)
+        V[V.length - 1][4] = (Math.floor(n / 4) + 0.5 - (v * IN) / 2) / (RTP.H / RTP.C);
+      }
+      for (const k of [0, 1, 2, 2, 1, 3]) a.push(V[k][0], V[k][1], V[k][2]), U.push(V[k][3], V[k][4]);
+    };
   for (const k of K) {
     if (!mine()) continue;
-    const c = k.split(","),
-      x = c[0] * RC,
-      z = c[1] * RC,
-      d = Math.hypot(x - px, z - pz);
-    if (d > 2400 || !rcHas(+c[0], +c[1]) || farLive(x, z)) continue;
-    // exactly the real tile (16 x 16 m, same centre, on the ground) up to 700 m, only further away a bit wider and higher
-    const h = (RC / 2) * (1 + Math.max(0, d - 700) / 900),
-      y = d < 700 ? 0.02 : Math.min(6, 0.02 + (d - 700) * 0.003);
-    quad(x - h, z - h, x + h, z + h, y);
+    const c = k.split(",");
+    tile(+c[0], +c[1]);
   }
-  const hw = (d) => (RC / 2) * (1 + Math.max(0, d - 700) / 1500),
-    yy = (d) => (d < 700 ? 0.02 : Math.min(6, 0.02 + (d - 700) * 0.003)),
-    ok = (d) => d <= 2400;
-  for (let k = Math.ceil((px - 2500 - 496) / 992); k <= Math.floor((px + 2500 - 496) / 992); k++) {
-    if (!mine()) continue;
-    const x = 496 + 992 * k,
-      ci = Math.round(x / RC),
-      P = [];
-    for (let z = Math.floor((pz - 2400) / RC) * RC; z <= pz + 2400; z += RC) {
-      const d = Math.hypot(x - px, z - pz);
-      P.push({ z, d, h: hw(d), y: yy(d), r: rcHas(ci, Math.round(z / RC)) });
-    }
-    for (let n = 0; n < P.length - 1; n++) {
-      const A = P[n],
-        B = P[n + 1];
-      if (!ok(A.d) || !ok(B.d) || !A.r || !B.r || farLive(x, A.z) || farLive(x, B.z)) continue;
-      a.push(x - A.h, A.y, A.z, x - B.h, B.y, B.z, x + A.h, A.y, A.z, x + A.h, A.y, A.z, x - B.h, B.y, B.z, x + B.h, B.y, B.z);
-    }
-  }
-  for (let m = Math.ceil((pz - 2500) / 992); m <= Math.floor((pz + 2500) / 992); m++) {
-    if (!mine()) continue;
-    const z = 992 * m,
-      cj = Math.round(z / RC),
-      P = [];
-    for (let x = Math.floor((px - 2400) / RC) * RC; x <= px + 2400; x += RC) {
-      const d = Math.hypot(x - px, z - pz);
-      P.push({ x, d, h: hw(d), y: yy(d), r: rcHas(Math.round(x / RC), cj) });
-    }
-    for (let n = 0; n < P.length - 1; n++) {
-      const A = P[n],
-        B = P[n + 1];
-      if (!ok(A.d) || !ok(B.d) || !A.r || !B.r || farLive(A.x, z) || farLive(B.x, z)) continue;
-      a.push(A.x, A.y, z - A.h, A.x, A.y, z + A.h, B.x, B.y, z - B.h, B.x, B.y, z - B.h, A.x, A.y, z + A.h, B.x, B.y, z + B.h);
-    }
-  }
+  for (let k = Math.ceil((px - 2500 - 496) / 992); k <= Math.floor((px + 2500 - 496) / 992); k++)
+    if (mine()) for (let j = Math.floor((pz - 2400) / RC); j <= (pz + 2400) / RC; j++) tile(31 + 62 * k, j);
+  for (let m = Math.ceil((pz - 2500) / 992); m <= Math.floor((pz + 2500) / 992); m++)
+    if (mine()) for (let i = Math.floor((px - 2400) / RC); i <= (px + 2400) / RC; i++) tile(i, 62 * m);
   if (!FARR) {
     FARR = new THREE.Mesh(new THREE.BufferGeometry(), FRM);
     FARR.frustumCulled = false;
@@ -20096,7 +20259,7 @@ function farRoads(step) {
     m.frustumCulled = false;
     FARR.add(m);
   }
-  farPut(m, a);
+  farPut(m, a, U);
   FARR.cells[step] = a.length / 18;
 }
 // the last step: the far river and the sign mockups along the far roads
@@ -22451,7 +22614,7 @@ function whereTxt() {
   try {
     h = location.host || location.protocol;
   } catch (e) {}
-  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build 0eb428";
+  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build b6e0f3";
 }
 function steerTxt() {
   const st = Math.min(1, Math.hypot(jx, jz));
@@ -22945,6 +23108,7 @@ function shWarm() {
     splInit();
     brFly(); // the bridges of the plane (25p)
     if (BRF.m) BRF.m.visible = false;
+    if (BRF.r) BRF.r.visible = false;
     scene.add(g);
     ren.compile(scene, cam);
     // the held things and the hands have a scene of their own without fog: other programs, built until now at the first
@@ -24408,7 +24572,7 @@ function pkShow(on) {
 }
 // ---- the bridges from the plane: the real model for all within 2.3 km, one draw call (6 at most, 10 pieces each) ----
 // (not a picture: a flat picture of a long bridge seen along the road would be wrong.) The chunks' own bridges are hidden in flight
-const BRF = { m: null };
+const BRF = { m: null, r: null }; // r: the road on them (10b; before 1.1.2027 the deck was white)
 const BRFM = new THREE.Matrix4(); // (brFly: reused each frame)
 function brFly() {
   if (!BRP.g) {
@@ -24440,6 +24604,20 @@ function brFly() {
     BRF.m.frustumCulled = false;
     BRF.m.renderOrder = 0.7;
     scene.add(BRF.m);
+    if (RTP.rt) {
+      const g = new THREE.PlaneGeometry(RC, RC * 0.9),
+        u = g.attributes.uv,
+        I = RTP.I / RTP.C;
+      g.rotateX(-Math.PI / 2);
+      for (let i = 0; i < 4; i++) u.setXY(i, (0.5 + (u.getX(i) - 0.5) * I) / (RTP.W / RTP.C), (0.5 + (u.getY(i) - 0.5) * I * 0.9) / (RTP.H / RTP.C));
+      const q = FRM.clone();
+      q.polygonOffsetFactor = -5;
+      q.polygonOffsetUnits = -12;
+      BRF.r = new THREE.InstancedMesh(g, q, 6 * BRN);
+      BRF.r.frustumCulled = false;
+      BRF.r.renderOrder = 0.71;
+      scene.add(BRF.r);
+    }
   }
   const M = BRFM,
     px = pl.position.x,
@@ -24453,12 +24631,16 @@ function brFly() {
     if (d < 2300)
       for (let k = 0; k < BRN; k++) {
         M.makeRotationY(k % 2 ? Math.PI : 0).setPosition(x + (k - (BRN - 1) / 2) * RC, 1.5 + Math.max(0, d - 600) * 0.003, z);
-        BRF.m.setMatrixAt(n++, M);
+        BRF.m.setMatrixAt(n, M);
+        M.elements[13] += 0.1;
+        if (BRF.r) BRF.r.setMatrixAt(n, M);
+        n++;
       }
   }
   BRF.m.count = n;
   BRF.m.visible = n > 0;
   BRF.m.instanceMatrix.needsUpdate = true;
+  if (BRF.r) (BRF.r.count = n), (BRF.r.visible = BRF.m.visible), (BRF.r.instanceMatrix.needsUpdate = true);
 }
 // once a frame in flight: a real one enters the scene nearer than 170 m, where its picture ends
 function pkUpd() {
@@ -27759,7 +27941,7 @@ function bhGoal(f, d) {
   if (d < 100 && !cloakOn()) return false;
   if (!f.go || Math.hypot(f.go[0] - p.x, f.go[1] - p.z) < 8) {
     const n = f.nest || p,
-      L = POIS.filter((q) => (/^(suburb|downtown|oldtown|park)/.test(q.id) || q.vil) && Math.hypot(q.x - n.x, q.z - n.z) < 1500);
+      L = POIS.filter((q) => (/^(suburb|downtown|oldtown|park)/.test(q.id) || q.vil) && Math.hypot(q.x - n.x, q.z - n.z) < 1500 && q.x < RX(q.z) == p.x < RX(p.z)); // (on its own side of the river: it does not go into the water, 17e)
     L.sort((a, c) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(c.x - p.x, c.z - p.z));
     // it runs about in a place, four times across it, before it goes on to one of the three next
     if (!f.pl || (f.plN = (f.plN || 0) - 1) <= 0) {

@@ -418,8 +418,9 @@ function farPut(m, A, U) {
 function farRoads(step) {
   WS.tg.push("far roads " + step);
   if (step == FARN - 1) return farRiver();
-  let qn = 0;
-  const mine = () => qn++ % (FARN - 1) == step; // this step's quarter
+  // this step's quarter: by the road's or the tile's own number, never by counting: with a new road or park in reach the count shifted, whole
+  // roads went over to a quarter not built yet and were gone for 1 to 3 frames (user, 1.1.2027: "the road appears abruptly from the plane")
+  const mine = (n) => (n & 3) == step;
   const px = pl.position.x,
     pz = pl.position.z,
     a = [],
@@ -431,7 +432,7 @@ function farRoads(step) {
     K.add("0," + -n);
   }
   // the square of road round each lattice park
-  for (const P of parksNear(px, pz, 2450))
+  for (const P of parksNear(px, pz, 2950))
     if (P[4] !== undefined)
       for (let q = -3; q <= 3; q++)
         for (const [u, w] of [[q, -3], [q, 3], [-3, q], [3, q]]) K.add(P[1] / RC + u + "," + (P[2] / RC + w));
@@ -446,7 +447,7 @@ function farRoads(step) {
       const x = i * RC,
         z = j * RC,
         d = Math.hypot(x - px, z - pz);
-      if (d > 2400 || farLive(x, z)) return;
+      if (d > 2900 || farLive(x, z)) return; // (as far as the land: at 2400 m the roads at the sides of the screen ended before the haze hid them)
       const t = roadTile(i, j),
         key = i * 65536 + j;
       if (t < 0 || seen.has(key)) return;
@@ -470,14 +471,14 @@ function farRoads(step) {
       for (const k of [0, 1, 2, 2, 1, 3]) a.push(V[k][0], V[k][1], V[k][2]), U.push(V[k][3], V[k][4]);
     };
   for (const k of K) {
-    if (!mine()) continue;
     const c = k.split(",");
+    if (!mine(+c[0] + +c[1])) continue;
     tile(+c[0], +c[1]);
   }
-  for (let k = Math.ceil((px - 2500 - 496) / 992); k <= Math.floor((px + 2500 - 496) / 992); k++)
-    if (mine()) for (let j = Math.floor((pz - 2400) / RC); j <= (pz + 2400) / RC; j++) tile(31 + 62 * k, j);
-  for (let m = Math.ceil((pz - 2500) / 992); m <= Math.floor((pz + 2500) / 992); m++)
-    if (mine()) for (let i = Math.floor((px - 2400) / RC); i <= (px + 2400) / RC; i++) tile(i, 62 * m);
+  for (let k = Math.ceil((px - 3000 - 496) / 992); k <= Math.floor((px + 3000 - 496) / 992); k++)
+    if (mine(k)) for (let j = Math.floor((pz - 2900) / RC); j <= (pz + 2900) / RC; j++) tile(31 + 62 * k, j);
+  for (let m = Math.ceil((pz - 3000) / 992); m <= Math.floor((pz + 3000) / 992); m++)
+    if (mine(m + 2)) for (let i = Math.floor((px - 2900) / RC); i <= (px + 2900) / RC; i++) tile(i, 62 * m);
   if (!FARR) {
     FARR = new THREE.Mesh(new THREE.BufferGeometry(), FRM);
     FARR.frustumCulled = false;

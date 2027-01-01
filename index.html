@@ -14779,15 +14779,14 @@ vec3 fldC(vec2 p,vec2 fw){
 #endif
  const float pt=1.025;
  vec3 X=ln(p.x,.25),Z=ln(p.y,.75);vec2 c=vec2(X.z,Z.z),a=p-vec2(X.x,Z.x),b=vec2(X.y,Z.y)-p;
- // grass
+ // grass: a lawn, one even green as a stripe of the green fields, with their grain, on foot and from the plane (user, 1.1.2027: "like a green
+ // stripe, but only one, like a lawn"; before, a darker green, on foot with soft waves of two greens)
 #ifdef FLYG
- const float nz=0.,gw=.5; // from the plane one even green (near by, the gradient showed as dark spots; user, 31.12.2026)
+ float nz=.08*(hs(floor(mod(p,512.)*1.5))-.5)*(1.-smoothstep(.2,.6,max(fw.x,fw.y)));
 #else
- float nz=sin(p.x*.071+p.y*.039)*sin(p.y*.064-p.x*.031);
- // a smooth gradient between a dark cool green and a light warm one, about 25 m from one to the other, in soft waves
- float gw=.5+.5*sin(p.x*.1257+1.5*sin(p.y*.083))*(1.-smoothstep(6.,25.,max(fw.x,fw.y)));
+ float nz=.07*(hs(floor(mod(p,256.)*9.))-.5)*(1.-smoothstep(.03,.15,max(fw.x,fw.y)));
 #endif
- vec3 gs=mix(vec3(.315,.435,.18),vec3(.355,.48,.20),gw)*(1.+.03*nz),col=gs;
+ vec3 gs=vec3(.415,.575,.165)*(1.+nz),col=gs;
  // the field at p: first the strip of the square, then the field in it. f0, f1: its corners in metres from the square's
  vec2 W=vec2(X.y-X.x,Z.y-Z.x),q=a/W*255.;vec4 A=by(bk(c,0.));float al=A.z,u=mix(q.x,q.y,al),v=mix(q.y,q.x,al);
  float s=u<A.x?0.:u<A.y?1.:2.;vec2 U=s<.5?vec2(0.,A.x):s<1.5?A.xy:vec2(A.y,255.),B=by(bk(c,1.+s)).xy;
@@ -20368,8 +20367,9 @@ function farPut(m, A, U) {
 function farRoads(step) {
   WS.tg.push("far roads " + step);
   if (step == FARN - 1) return farRiver();
-  let qn = 0;
-  const mine = () => qn++ % (FARN - 1) == step; // this step's quarter
+  // this step's quarter: by the road's or the tile's own number, never by counting: with a new road or park in reach the count shifted, whole
+  // roads went over to a quarter not built yet and were gone for 1 to 3 frames (user, 1.1.2027: "the road appears abruptly from the plane")
+  const mine = (n) => (n & 3) == step;
   const px = pl.position.x,
     pz = pl.position.z,
     a = [],
@@ -20381,7 +20381,7 @@ function farRoads(step) {
     K.add("0," + -n);
   }
   // the square of road round each lattice park
-  for (const P of parksNear(px, pz, 2450))
+  for (const P of parksNear(px, pz, 2950))
     if (P[4] !== undefined)
       for (let q = -3; q <= 3; q++)
         for (const [u, w] of [[q, -3], [q, 3], [-3, q], [3, q]]) K.add(P[1] / RC + u + "," + (P[2] / RC + w));
@@ -20396,7 +20396,7 @@ function farRoads(step) {
       const x = i * RC,
         z = j * RC,
         d = Math.hypot(x - px, z - pz);
-      if (d > 2400 || farLive(x, z)) return;
+      if (d > 2900 || farLive(x, z)) return; // (as far as the land: at 2400 m the roads at the sides of the screen ended before the haze hid them)
       const t = roadTile(i, j),
         key = i * 65536 + j;
       if (t < 0 || seen.has(key)) return;
@@ -20420,14 +20420,14 @@ function farRoads(step) {
       for (const k of [0, 1, 2, 2, 1, 3]) a.push(V[k][0], V[k][1], V[k][2]), U.push(V[k][3], V[k][4]);
     };
   for (const k of K) {
-    if (!mine()) continue;
     const c = k.split(",");
+    if (!mine(+c[0] + +c[1])) continue;
     tile(+c[0], +c[1]);
   }
-  for (let k = Math.ceil((px - 2500 - 496) / 992); k <= Math.floor((px + 2500 - 496) / 992); k++)
-    if (mine()) for (let j = Math.floor((pz - 2400) / RC); j <= (pz + 2400) / RC; j++) tile(31 + 62 * k, j);
-  for (let m = Math.ceil((pz - 2500) / 992); m <= Math.floor((pz + 2500) / 992); m++)
-    if (mine()) for (let i = Math.floor((px - 2400) / RC); i <= (px + 2400) / RC; i++) tile(i, 62 * m);
+  for (let k = Math.ceil((px - 3000 - 496) / 992); k <= Math.floor((px + 3000 - 496) / 992); k++)
+    if (mine(k)) for (let j = Math.floor((pz - 2900) / RC); j <= (pz + 2900) / RC; j++) tile(31 + 62 * k, j);
+  for (let m = Math.ceil((pz - 3000) / 992); m <= Math.floor((pz + 3000) / 992); m++)
+    if (mine(m + 2)) for (let i = Math.floor((px - 2900) / RC); i <= (px + 2900) / RC; i++) tile(i, 62 * m);
   if (!FARR) {
     FARR = new THREE.Mesh(new THREE.BufferGeometry(), FRM);
     FARR.frustumCulled = false;
@@ -22799,7 +22799,7 @@ function whereTxt() {
   try {
     h = location.host || location.protocol;
   } catch (e) {}
-  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build b7091a";
+  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build 8d9f5d";
 }
 function steerTxt() {
   const st = Math.min(1, Math.hypot(jx, jz));

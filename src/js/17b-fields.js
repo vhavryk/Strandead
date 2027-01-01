@@ -439,15 +439,14 @@ vec3 fldC(vec2 p,vec2 fw){
 #endif
  const float pt=1.025;
  vec3 X=ln(p.x,.25),Z=ln(p.y,.75);vec2 c=vec2(X.z,Z.z),a=p-vec2(X.x,Z.x),b=vec2(X.y,Z.y)-p;
- // grass
+ // grass: a lawn, one even green as a stripe of the green fields, with their grain, on foot and from the plane (user, 1.1.2027: "like a green
+ // stripe, but only one, like a lawn"; before, a darker green, on foot with soft waves of two greens)
 #ifdef FLYG
- const float nz=0.,gw=.5; // from the plane one even green (near by, the gradient showed as dark spots; user, 31.12.2026)
+ float nz=.08*(hs(floor(mod(p,512.)*1.5))-.5)*(1.-smoothstep(.2,.6,max(fw.x,fw.y)));
 #else
- float nz=sin(p.x*.071+p.y*.039)*sin(p.y*.064-p.x*.031);
- // a smooth gradient between a dark cool green and a light warm one, about 25 m from one to the other, in soft waves
- float gw=.5+.5*sin(p.x*.1257+1.5*sin(p.y*.083))*(1.-smoothstep(6.,25.,max(fw.x,fw.y)));
+ float nz=.07*(hs(floor(mod(p,256.)*9.))-.5)*(1.-smoothstep(.03,.15,max(fw.x,fw.y)));
 #endif
- vec3 gs=mix(vec3(.315,.435,.18),vec3(.355,.48,.20),gw)*(1.+.03*nz),col=gs;
+ vec3 gs=vec3(.415,.575,.165)*(1.+nz),col=gs;
  // the field at p: first the strip of the square, then the field in it. f0, f1: its corners in metres from the square's
  vec2 W=vec2(X.y-X.x,Z.y-Z.x),q=a/W*255.;vec4 A=by(bk(c,0.));float al=A.z,u=mix(q.x,q.y,al),v=mix(q.y,q.x,al);
  float s=u<A.x?0.:u<A.y?1.:2.;vec2 U=s<.5?vec2(0.,A.x):s<1.5?A.xy:vec2(A.y,255.),B=by(bk(c,1.+s)).xy;

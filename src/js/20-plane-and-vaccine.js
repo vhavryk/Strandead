@@ -1,59 +1,200 @@
 // ---- plane + vaccine flight ----
-function mkPlane() {
-  if (!kmodels["ap-plane"]) return mkPlaneOld();
-  const o = G(),
-    c = kmodels["ap-plane"].clone(true),
-    w = G(),
-    S = 1.7;
-  c.traverse((q) => {
-    if (q.isMesh) q.frustumCulled = false;
-  });
-  // the model's wings are not level (right tip 0.26 m higher over an 11 m span): roll it back by that angle
-  c.rotation.z = -Math.atan2(0.255, 11.07);
-  w.add(c);
-  w.rotation.y = Math.PI;
-  w.scale.setScalar(S);
-  w.position.y = 1.143 * S;
-  o.add(w);
-  let pr = null;
-  c.traverse((q) => {
-    if (!pr && q.name && q.name.indexOf("Propeller") == 0) pr = q;
-  });
-  o.userData.prop = pr || G();
-  return hillKind(o, "HUP"); // (17d: it flies over the hills, it does not bend with them)
-}
-function mkPlaneOld() {
-  const o = G(),
-    y = 0xf2c230,
-    w = 0xf4f4f4;
-  A(o, Cy(0.8, 0.55, 7, 10), y, 0, 1.6, 0).rotation.x = Math.PI / 2;
-  A(o, Co(0.8, 1.4, 10), 0x6a7078, 0, 1.6, 3.9).rotation.x = Math.PI / 2;
-  A(o, Bx(11, 0.18, 1.9), w, 0, 2.3, 0.6);
-  A(o, Bx(0.18, 1.7, 1.4), y, 0, 2.5, -3.1);
-  A(o, Bx(3.6, 0.16, 1), w, 0, 2.2, -3.1);
-  A(o, Bx(0.9, 0.6, 1.4), 0x6ab8ff, 0, 2.2, 0.7, 0x1a4a7a);
-  for (const x of [-1.3, 1.3]) {
-    A(o, Cy(0.3, 0.3, 0.2, 8), 0x2a2d33, x, 0.5, 1.3).rotation.z = Math.PI / 2;
-    A(o, Bx(0.1, 1.2, 0.1), 0x2a2d33, x, 1.1, 1.3);
+// the plane of polya-flight (user, 1.1.2027: "take the plane from polya"), built from numbers as there (planeKit), 1.52 times as
+// big: 19 m wings as the old one (the Kenney plane ap-plane is gone). 1680 triangles, 2 draw calls, a light of its own as the
+// trees (17c): flat sides by the slopes of the picture, a golden sun, a glint; GENV = time of day and rain.
+// gr: it stands on the ground, on its tail wheel (nose 10 degrees up)
+const PLK = { S: 1.52, g: null, m: null };
+function plkGeo() {
+  const red = 0xf02e23,
+    scarlet = 0xd61c20,
+    ice = 0xfffcf0,
+    navy = 0x163548,
+    chrome = 0xbfcfdb,
+    TAU = Math.PI * 2;
+  let P = [],
+    C = [];
+  const tone = (c, k) => [16, 8, 0].reduce((a, s) => a | (Math.min(255, Math.round(((c >> s) & 255) * k)) << s), 0),
+    v = (p, c) => (P.push(p[0], p[1], p[2]), C.push((c >> 16) / 255, ((c >> 8) & 255) / 255, (c & 255) / 255)),
+    tri = (a, b, c, k) => (v(a, k), v(b, k), v(c, k)),
+    q = (a, b, c, d, k) => (tri(a, b, c, k), tri(a, c, d, k)),
+    bake = () => {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3));
+      g.setAttribute("color", new THREE.Float32BufferAttribute(C, 3));
+      g.userData.keep = 1;
+      P = [];
+      C = [];
+      return g;
+    };
+  function box(x, y, z, w, h, d, c) {
+    const a = x - w / 2,
+      b = x + w / 2,
+      f = z - d / 2,
+      g = z + d / 2,
+      t = y + h;
+    q([a, t, f], [b, t, f], [b, t, g], [a, t, g], c);
+    q([a, t, f], [a, t, g], [a, y, g], [a, y, f], c);
+    q([b, t, f], [b, t, g], [b, y, g], [b, y, f], c);
+    q([a, t, f], [b, t, f], [b, y, f], [a, y, f], c);
+    q([a, t, g], [b, t, g], [b, y, g], [a, y, g], c);
+    q([a, y, f], [b, y, f], [b, y, g], [a, y, g], c);
   }
-  A(o, Cy(0.35, 0.35, 3, 8), 0x4aa04a, 0, 1.0, 0.4, 0x1a5a1a).rotation.x = Math.PI / 2;
-  const pr = G();
-  pr.position.set(0, 1.6, 4.6);
-  o.add(pr);
-  A(pr, Bx(0.15, 3, 0.08), 0x2a2d33, 0, 0, 0);
-  o.userData.prop = pr;
+  function pipe(a, c, r, k, n = 7, r2 = r) {
+    const u = new THREE.Vector3(...a),
+      w = new THREE.Vector3(...c),
+      t = w.clone().sub(u).normalize(),
+      i = new THREE.Vector3(0, 1, 0);
+    if (Math.abs(t.y) > 0.92) i.set(0, 0, 1);
+    i.cross(t).normalize();
+    const j = i.clone().cross(t).normalize(),
+      ra = (p, g, e) => p.clone().addScaledVector(i, e * Math.cos(g)).addScaledVector(j, e * Math.sin(g)).toArray();
+    for (let l = 0; l < n; l++) {
+      const e = (TAU * l) / n,
+        d = (TAU * (l + 1)) / n,
+        p0 = ra(u, e, r),
+        p1 = ra(u, d, r),
+        p2 = ra(w, d, r2),
+        p3 = ra(w, e, r2);
+      q(p0, p1, p2, p3, k);
+      tri(a, p0, p1, k);
+      tri(c, p2, p3, k);
+    }
+  }
+  // the body: cuts along it (z, half width, half height, middle); the nose looks to -z
+  const body = [[-3.49, 0.29, 0.32, 0.02], [-3.27, 0.58, 0.54, 0.02], [-2.8, 0.72, 0.62, 0], [-1.83, 0.84, 0.7, 0.02], [-1.18, 0.88, 0.94, 0.11], [0.08, 0.85, 0.96, 0.14], [0.74, 0.75, 0.76, 0.08], [1.35, 0.62, 0.58, 0.02], [3.4, 0.32, 0.32, 0.12], [4.25, 0.19, 0.24, 0.18], [4.65, 0.09, 0.14, 0.18]],
+    pt = ([z, w, h, y], k) => [w * Math.sin((k * Math.PI) / 8), y + h * Math.cos((k * Math.PI) / 8), z];
+  for (let l = 0; l < body.length - 1; l++)
+    for (let i = 0; i < 16; i++) {
+      const s = i > 7 ? 15 - i : i;
+      let c = ice;
+      if (l <= 1) c = red;
+      if (l >= 3 && l <= 5 && s <= 2) c = [0x759fb0, 0x29516a, 0x17384c][s];
+      if (s === 3 || s === 4) c = red;
+      if (s >= 5) c = l < 7 ? scarlet : ice;
+      if (l >= 7 && s < 2) c = red;
+      if (l === 6 && s === 0) c = 0x729caf;
+      q(pt(body[l], i), pt(body[l], i + 1), pt(body[l + 1], i + 1), pt(body[l + 1], i), c);
+    }
+  for (const s of [-1, 1]) {
+    for (const l of [4, 5, 6]) for (let i = 0; i < 3; i++) pipe(pt(body[l], s * i), pt(body[l], s * (i + 1)), 0.034, ice, 5);
+    pipe([s * 0.65, 0.03, -1.19], [s * 3.97, 1.09, -1.09], 0.052, navy);
+    pipe([s * 0.56, -0.28, -0.65], [s * 3.89, 1.09, -0.3], 0.046, navy);
+    pipe([s * 0.43, -0.37, -1.5], [s * 1.2, -1.35, -1.47], 0.065, navy);
+    pipe([s * 0.58, -0.22, -0.44], [s * 1.2, -1.35, -1.47], 0.045, navy);
+    pipe([s * 1.11, -1.35, -1.47], [s * 1.3, -1.35, -1.47], 0.295, 0x233140, 12);
+    pipe([s * 1.305, -1.35, -1.47], [s * 1.32, -1.35, -1.47], 0.14, chrome, 10);
+    // a wing (tail: the small one): narrower to its tip, a little raised
+    const foil = (tail) => {
+      const f = tail ? 2.43 : 6.25,
+        at = (t, e, dy = 0) => {
+          const w = tail ? 0.26 : 0.16,
+            z = (tail ? 3.04 : -1.85) + w * t + 0.1 * t * t + (tail ? 0.42 : 0.19) * t ** 5 + e * ((tail ? 1.4 : 2.01) - (tail ? 0.48 : 0.11) * t ** 2 - 0.18 * t ** 10);
+          return [s * t * f, (tail ? 0.29 : 1.125) + t * (tail ? 0.055 : 0.22) + dy, z];
+        },
+        R = tail ? [0, 0.67, 0.735, 0.875, 0.96, 1] : [0, 0.12, 0.47, 0.695, 0.753, 0.783, 0.818, 0.925, 0.982, 1],
+        H = tail ? 0.068 : 0.127,
+        V = [0, 0.076, 0.28, 0.731, 0.751, 1],
+        L = [0, H * 0.71, H, H * 0.43, H * 0.39, 0];
+      for (let a = 1; a < R.length; a++) {
+        const t = R[a - 1],
+          u = R[a],
+          c = (tail ? t >= 0.875 || t === 0.67 : t >= 0.818 || t === 0.753) ? red : ice;
+        for (let e = 0; e < 5; e++)
+          q(at(t, V[e], L[e]), at(u, V[e], L[e]), at(u, V[e + 1], L[e + 1]), at(t, V[e + 1], L[e + 1]), e === 3 && t < 0.925 && t > 0.1 ? (c === red ? scarlet : 0x94a7b1) : c);
+        q(at(t, 0), at(t, 1), at(u, 1), at(u, 0), tone(c, 0.84));
+        q(at(t, 1), at(u, 1), at(u, 1, -0.046), at(t, 1, -0.046), c === red ? scarlet : 0xc4ced0);
+        if (a === R.length - 1) for (let e = 0; e < 5; e++) q(at(u, V[e]), at(u, V[e], L[e]), at(u, V[e + 1], L[e + 1]), at(u, V[e + 1]), scarlet);
+      }
+    };
+    foil(false);
+    foil(true);
+    // the fin
+    const fin = (y, z) => [s * (0.115 - 0.038 * y), y, z],
+      mi = (p) => [-p[0], p[1], p[2]],
+      f1 = fin(0.34, 2.69),
+      f2 = fin(2.08, 3.88),
+      f3 = fin(2.13, 4.47),
+      f4 = fin(2.02, 4.61),
+      f5 = fin(0.19, 4.66);
+    q(f1, f2, f3, f5, red);
+    tri(f3, f4, f5, red);
+    q([s * 0.125, 0.62, 3.04], [s * 0.085, 1.52, 3.53], [s * 0.085, 1.19, 4.606], [s * 0.125, 0.37, 4.65], ice);
+    q(f1, f2, mi(f2), mi(f1), red);
+    q(f2, f3, f4, mi(f4), red);
+    q(f5, f4, mi(f4), mi(f5), scarlet);
+    box(s * 6.19, 1.31, -0.81, 0.117, 0.107, 0.27, s < 0 ? 0xff6254 : 0x27d6aa);
+  }
+  pipe([0, 0, -3.86], [0, 0, -3.45], 0.076, ice, 12, 0.346);
+  pipe([0, 0, 3.89], [0, -0.49, 4.12], 0.049, navy);
+  pipe([-0.064, -0.48, 4.11], [0.064, -0.48, 4.11], 0.174, 0x1e2c38, 10);
+  const hull = bake();
+  for (let i = 0; i < 3; i++) {
+    const a = (TAU * i) / 3,
+      e = (b) => [Math.cos(b) * 1.37, Math.sin(b) * 1.37, 0];
+    q([-0.06, 0, 0], e(a - 0.07), e(a + 0.051), [0.06, 0.06, 0], navy);
+  }
+  return [hull, bake()];
+}
+function plkMat() {
+  if (PLK.m) return PLK.m;
+  const m = (PLK.m = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+  m.extensions = { derivatives: true };
+  m.customProgramCacheKey = () => "plk";
+  m.defines = { HUP: 1 }; // (17d: it flies over the hills, it does not bend with them)
+  m.onBeforeCompile = (sh) => {
+    hillU(sh);
+    sh.uniforms.uEnv = GENV;
+    sh.vertexShader = sh.vertexShader
+      .replace("#include <common>", "#include <common>\nvarying vec3 vLd;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvLd=(modelMatrix*vec4(position,1.)).xyz-cameraPosition;");
+    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vLd;uniform vec3 uEnv;").replace(
+      "#include <color_fragment>",
+      `#include <color_fragment>
+{vec3 n=normalize(cross(dFdx(vLd),dFdy(vLd)));const vec3 su=vec3(.487,.811,.324);
+diffuseColor.rgb=uEnv*(diffuseColor.rgb*mix(vec3(.56,.58,.68),vec3(1.12,.973,.777),smoothstep(-.81,.56,dot(n,su)))+vec3(.42,.289,.123)*pow(max(0.,dot(reflect(normalize(vLd),n),su)),24.));}`,
+    );
+  };
+  return m;
+}
+function mkPlane(gr) {
+  const o = G(),
+    w = G(),
+    S = PLK.S;
+  if (!PLK.g) PLK.g = plkGeo();
+  const [a, b] = PLK.g.map((g) => {
+    const m = new THREE.Mesh(g, plkMat());
+    m.frustumCulled = false;
+    w.add(m);
+    return m;
+  });
+  b.position.z = -3.55;
+  w.rotation.y = Math.PI; // (our planes look to +z)
+  w.scale.setScalar(S);
+  w.position.y = 1.645 * S; // the wheels on the ground
+  if (gr) {
+    // on the ground: round the wheels until the tail wheel stands too
+    const t = G(),
+      z = 1.47 * S;
+    w.position.z = -z;
+    t.position.z = z;
+    t.rotation.x = -0.1757;
+    t.add(w);
+    o.add(t);
+  } else o.add(w);
+  o.userData.prop = b;
   return o;
 }
 function buildPlane(g) {
   PLANE.g = g;
   if (PARKED || FLYING) g.visible = false;
-  const p = mkPlane();
+  const p = mkPlane(1);
   p.rotation.y = PLANE.h;
   g.add(p);
-  if (!kmodels["ap-plane"]) g.userData.fb = p;
   PLOBS.length = 0;
   // along the body and at the wheels, not one big circle: under the high wings a car and the hero pass
-  for (const [x, z, r] of [[0, -4.2, 0.7], [0, -3.2, 1.1], [0, -1.8, 1.4], [0, -0.2, 1.5], [0, 1.4, 1.5], [0, 3, 1.1], [0, 4.4, 0.8], [-2.1, 1.5, 0.5], [2.1, 1.5, 0.5]]) {
+  const L = [[0, -6.6, 0.5], [0, -5.6, 0.7], [0, -4.2, 0.8], [0, -3, 0.9], [0, -1.6, 1.1], [0, -0.2, 1.4], [0, 1.4, 1.4], [0, 2.8, 1.3], [0, 4.2, 1.1], [0, 5.4, 0.7]];
+  for (const s of [-1, 1]) L.push([1.9 * s, 2.2, 0.5], [1.3 * s, -5.7, 0.8], [2.7 * s, -5.7, 0.8]); // the wheels, the small wing at the tail (1.5 m up)
+  for (const [x, z, r] of L) {
     ob(g, x, z, r, "plane");
     const o = obstacles[obstacles.length - 1];
     o.r0 = r;
@@ -936,9 +1077,6 @@ function flyCam() {
   flyFx();
 }
 // ---- flight look: blob shadow, sky gradient + clouds, wind streaks and camera bank (all cheap: 1 + 1 + 1 + clouds draw calls) ----
-// flight horizon colour: light sky blue at the horizon (fog and the sky dome's bottom share it); the land itself fades to a lighter green in the ground shader
-const FLHZ = 0xedf5f9,
-  GRHZ = 0xd6eaf7;
 let FXON = false,
   FXT = 0,
   FSH = null,
@@ -985,20 +1123,22 @@ function flyFxInit() {
     FSH.renderOrder = 2;
     scene.add(FSH);
   }
-  // sky dome: fog colour at the horizon, deeper blue overhead; drawn first, behind everything
+  // sky dome: the haze at the horizon (skyRain), light blue over it, deep blue overhead; drawn first, behind everything
   {
     const g = new THREE.SphereGeometry(1, 24, 24),
       P = g.attributes.position,
       C = new Float32Array(P.count * 3),
-      hz = new THREE.Color(FLHZ),
       zn = new THREE.Color(0x4f97e3),
       MB = new THREE.Color(0xa9d6f5),
       t = new THREE.Color();
     for (let i = 0; i < P.count; i++) {
-      // white haze band right above the horizon, then light blue, then deep blue overhead
-      const y = Math.max(0, P.getY(i));
-      if (y < 0.12) t.copy(hz).lerp(MB, y / 0.12);
-      else t.copy(MB).lerp(zn, Math.pow((y - 0.12) / 0.88, 0.7));
+      // (the rings of corners lie closer to each other by the horizon: 1, 3.6, 7.4, 12.5 degrees over it)
+      const e = Math.asin(Math.max(-1, Math.min(1, P.getY(i)))) / (Math.PI / 2),
+        u = Math.sign(e) * Math.pow(Math.abs(e), 1.8) * (Math.PI / 2),
+        q = Math.hypot(P.getX(i), P.getZ(i)) || 1,
+        y = Math.max(0, Math.sin(u));
+      P.setXYZ(i, (P.getX(i) / q) * Math.cos(u), Math.sin(u), (P.getZ(i) / q) * Math.cos(u));
+      t.copy(MB).lerp(zn, Math.pow(Math.max(0, y - 0.08) / 0.92, 0.7));
       C[i * 3] = t.r;
       C[i * 3 + 1] = t.g;
       C[i * 3 + 2] = t.b;
@@ -1073,11 +1213,11 @@ function flyFxOff() {
   if (FXON) {
     flyFxShow(false);
   }
-  // on foot and in the car: the same sky as in flight, blue overhead with a white haze at the horizon;
+  // on foot and in the car: the same sky as in flight, blue overhead with a dark haze at the horizon;
   // the fog has the haze colour, so the far ground melts into it
   // fog colour = the sky a few degrees above the horizon (where tall things like signs come out of the fog), so they
   // fade into the sky behind them and do not hang there as pale ghosts
-  const hz = envHz(GRHZ); // the haze colour of the time of day / rain (25d-time-and-rain.js)
+  const hz = envHz(HAZE); // the haze colour of the time of day / rain (25d-time-and-rain.js)
   if (!FSKY.visible || scene.fog.color.getHex() !== hz) {
     FSKY.visible = true;
     scene.fog.color.setHex(hz);
@@ -1085,8 +1225,7 @@ function flyFxOff() {
   }
   FSKY.position.copy(cam.position);
   sunPut(); // (25d)
-  // the white band is stretched twice as high on foot / in the car: tall things (signs, poles, trees) that come out of
-  // the fog at ~100 m stand in front of the white haze, not as pale ghosts against the blue sky
+  // (the dome is stretched twice as high on foot / in the car)
   FSKY.scale.set(cam.far * 0.45, cam.far * 0.9, cam.far * 0.45); // (inside the far plane)
   cloudsGround();
   // (the view no longer widens with the car's speed: the speed changes a little every frame, and the zoom made the
@@ -1188,18 +1327,17 @@ function flyFx() {
   if (!FSH) flyFxInit();
   // the haze colour follows the time of day and rain (25d-time-and-rain.js) in flight too
   {
-    const hz = envHz(FLHZ);
+    const hz = envHz(HAZE);
     if (FXON && scene.fog.color.getHex() !== hz) {
       scene.fog.color.setHex(hz);
       scene.background.setHex(hz);
     }
-    GHZ.value.copy(scene.fog.color); // the far land fades into the same haze
   }
   if (!FXON) {
     flyFxShow(true);
     cloudMode(0);
-    scene.fog.color.setHex(envHz(FLHZ));
-    scene.background.setHex(envHz(FLHZ));
+    scene.fog.color.setHex(envHz(HAZE));
+    scene.background.setHex(envHz(HAZE));
     $("dot").style.display = "none"; // no crosshair in the plane
     FXT = performance.now();
     // scatter the clouds around the plane on every take-off
@@ -1334,7 +1472,7 @@ function landRoad() {
   FLY.sp = false;
   if (PLANE.g) PLANE.g.visible = false;
   if (PARKED) scene.remove(PARKED.m);
-  const pm = mkPlane();
+  const pm = mkPlane(1);
   pm.position.set(T.x, 0, T.z);
   pm.rotation.y = T.yaw;
   scene.add(pm);

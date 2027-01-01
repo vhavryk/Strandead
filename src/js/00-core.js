@@ -147,9 +147,12 @@ const GMAT = new THREE.MeshLambertMaterial({
 let GORD = 0.5; // renderOrder of the ground meshes
 // the flight ground (25j-flight-ground.js): size of the picture in pixels,
 const GRES = { value: new THREE.Vector2(1, 1) },
-  // flight ground: the light of the time of day / rain (25d envUpd) and the horizon haze colour (= the fog's, flyFx)
+  // flight ground: the light of the time of day / rain (25d envUpd)
   GENV = { value: new THREE.Vector3(1, 1, 1) },
-  GHZ = { value: new THREE.Color(0xedf5f9) };
+  // the haze (user, 1.1.2027: "dark as in polya-flight, ours is light and dazzles"): its blue-grey by day. It is the fog of three.js alone, for
+  // land, houses, trees and pictures alike: in flight from 150 to 2250 m (stream, 02), on foot FAR.F0 to F1 (25x); before, the land and the
+  // pictures got a pale green and white of their own on top, and a picture was paler than the real house
+  HAZE = 0x7c8fac;
 var FARG = null;
 // on foot and in the car: the same fields, furrows and dirt roads as from the plane (fldC, 17b-fields.js); the vertex
 // colours are used only for the river's bed. The far ground gets paler
@@ -182,10 +185,6 @@ GMAT.onBeforeCompile = (sh) => {
       "vec2 gF=max(fwidth(vGP),.004);vec3 gC=.8*fldC(vGP,gF);if(abs(vGP.x-288.)<200.)gC=mix(gC,diffuseColor.rgb*vColor,in1(" +
         (RHW + RBK - 0.3).toFixed(1) +
         "-rvD(vGP),max(gF.x,1.)));diffuseColor.rgb=gC;",
-    )
-    .replace(
-      "#include <tonemapping_fragment>",
-      "gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.66,.76,.58),.12*smoothstep(25.,95.,vGD));\n#include <tonemapping_fragment>",
     );
 };
 

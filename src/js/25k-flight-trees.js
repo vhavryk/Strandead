@@ -1,6 +1,6 @@
 // ---- trees seen from the plane: the rows between the fields (fldTrees, 17b-fields.js), as impostors (25i-impostors.js) ----
-// One draw call per square of 2 x 2 blocks of fields. Without shadows.
-const FTR = { B: 2, R: 1500, m: new Map(), q: [] };
+// One draw call a square of fields (496 m). Without shadows.
+const FTR = { B: 1, R: 1500, m: new Map(), q: [] };
 // once a frame in flight
 function ftUpd() {
   if (!(FLYING || farOk()) || !IMT.n || (JT.on && JT.still)) return; // (on foot too: the far view, 25x)
@@ -34,7 +34,7 @@ function ftUpd() {
         break;
       }
   }
-  // a block a frame; right after the start those around the plane at once (the real trees have just been hidden)
+  // a square a frame; right after the start those around the plane at once (the real trees have just been hidden)
   while (FTR.q.length) {
     const nr = far(FTR.q[0]) < 250;
     ftStep(FTR.q[0]);

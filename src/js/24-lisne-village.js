@@ -148,13 +148,6 @@ function poiIdle(p, px, pz) {
 const NPCV = new THREE.Vector3();
 function storyUpd(dt) {
   safe(planeObs);
-  if (PLANE.g && PLANE.g.userData.fb && kmodels["ap-plane"]) {
-    PLANE.g.remove(PLANE.g.userData.fb);
-    const p = mkPlane();
-    p.rotation.y = 0.4;
-    PLANE.g.add(p);
-    PLANE.g.userData.fb = null;
-  }
   if (Q.s >= 6 && !window.UNL.canister) window.UNL.canister = 1;
   if (gear.saw && !window.UNL.fuel) window.UNL.fuel = 1; // chainsaw taken before it needed fuel
   // stage 11 (the cloak) is no longer needed for the ship: straight on to planting the bomb

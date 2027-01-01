@@ -1,10 +1,13 @@
-// ---- farm land: blocks of fields with furrows, dirt roads between them, rows of trees ----
-// Lines about 248 m apart (moved by up to 45 m, so the blocks differ in size) cut the land into blocks; every fourth line is
-// where the real road runs (496 + 992 k) and is not moved. A block is one or two strips of crops along x or z, and has
-// a row of trees on its west and / or north side. What a block looks like follows from its number; towns
-// and other places stand in a round meadow cut out of the fields. FLD.tx holds it all for the ground's shader (fldC: in the plane 25j, underfoot GMAT), 64 x 64 blocks around the plane:
-// 5 pixels a block (cuts and flags, the strips' colours with alpha = how deep the furrows are, the meadow's middle and size). FLD.ln: the lines.
-const FLD = { TWO: 0, S: 248, N: 64, R: 2600, J: 45, RF: 560, tx: null, ln: null, uB: { value: null }, uN: { value: null }, id: [], fly: 0, m: new Map() };
+// ---- farm land: fields of different size with furrows, dirt roads round every few of them, rows of trees ----
+// The fields are cut as in polya-flight (user, 1.1.2027: "of different size as there"; before, one field of ~215 m a block of 248 m): lines
+// about 496 m apart (moved by up to 45 m; where a real road runs, x = 496 + 992 k and z = 992 k, not moved) make squares with a dirt road
+// round them; a square is cut into 2 or 3 strips, each strip again into 2 or 3 fields: 4 to 9 fields a square, 120 to 340 m long and wide,
+// with no road between them. The rows of a field run along its longer side (3 of 4). What a square looks like follows from its number; towns
+// and other places stand in a round meadow cut out of the fields. FLD.tx holds it all for the ground's shader (fldC: in the plane 25j,
+// underfoot GMAT), 32 x 32 squares round the plane, 17 pixels each: 0 = the cuts of the square (255ths of its width) and which way; 1-3 = the
+// cuts of each strip; 4-12 = the fields (colour; which picture and which way the rows run); 13-16 = the place by each corner (its meadow).
+// FLD.ln: the lines.
+const FLD = { S: 496, N: 32, W: 17, R: 2600, J: 45, RF: 560, tx: null, ln: null, uB: { value: null }, uN: { value: null }, id: [], fly: 0, m: new Map() };
 // the kinds of trees that stand together, as in polya-flight: conifers, leafy ones, birches with a pine among them
 const FIRS = ["pf-spruce", "pf-pine", "pf-pine2", "pf-spruce2"],
   LEAFY = ["pf-oak", "pf-birch"],
@@ -149,52 +152,78 @@ function fldTex() {
   }
 }
 const fmod = (a, n) => ((a % n) + n) % n;
-// where line k runs (the same along x and z but for the seed s)
+// a real road runs along line k (s: 0 = lines across x, 1 = across z)
+const fldRoad = (k, s) => fmod(k, 2) == 1 - s;
+// where line k runs
 function fldLine(k, s) {
-  if (fmod(k, 4) == 2) return k * FLD.S; // a real road
+  if (fldRoad(k, s)) return k * FLD.S;
   return k * FLD.S + (Math.round(rng(Math.imul(fmod(k, FLD.N) * 2 + s + 11, 2654435761) | 0)() * 254) / 127 - 1) * FLD.J;
 }
-// block i,j: { b: the 20 bytes for the shader, w, n: trees on the west / north side }
+// square i,j: { b: its bytes for the shader, F: its fields [x, z, width, height] }
 function fldBlock(i, j) {
   const r = rng((Math.imul(i, 374761393) ^ Math.imul(j, 668265263)) | 0),
     x0 = fldLine(i, 0),
     x1 = fldLine(i + 1, 0),
     z0 = fldLine(j, 1),
     z1 = fldLine(j + 1, 1),
-    b = [];
+    W = x1 - x0,
+    H = z1 - z0,
+    b = new Uint8Array(FLD.W * 4).fill(255),
+    F = [];
   villageEnsure((x0 + x1) / 2, (z0 + z1) / 2); // (some villages are only found when one comes near)
-  const FR = (p) => p.fr || (/^park/.test(p.id) ? p.r + 28 : p.r); // (a park: with its ring of houses)
-  // (fr: the meadow round a place that is wider than the place, the airfield)
-  const hit = POIS.filter((p) => FR(p) && !p.wt && // (wind turbines stand in the fields)
-       !/in$/.test(p.id) && Math.hypot(Math.max(x0 - p.x, 0, p.x - x1), Math.max(z0 - p.z, 0, p.z - z1)) < FR(p) + 12),
-    p0 = hit.reduce((a, p) => (!a || FR(p) > FR(a) ? p : a), null),
-    // two places far from each other (or one that is too big to note): one green striped field, no meadow
-    grass = hit.some((p) => FR(p) > 480 || Math.hypot(p.x - p0.x, p.z - p0.z) + FR(p) > FR(p0) + 40),
-    w = r() < 0.72,
-    n = r() < 0.72,
-    along = r() < 0.5,
-    k = r(); // one wide strip or two
-  // (one field a block, ~215 m wide: two strips of ~100 m looked narrow beside polya-flight, the user, 30.12.2026. FLD.TWO = share of blocks with two)
-  b.push(k >= FLD.TWO ? 0 : 105 + Math.floor(r() * 45), 255, (along ? 1 : 0) + (w ? 2 : 0) + (n ? 4 : 0) + (grass ? 8 : 0), p0 && !grass ? (/^park/.test(p0.id) ? 128 : 255) : 0); // (the last: there is a meadow to look up; 128: a park, no dirt road in it either)
-  let last = -1;
-  for (let q = 0; q < 3; q++) {
-    let c = last;
-    while (c == last) {
-      let u = r();
-      c = 0;
-      while (c < CROPS.length - 1 && u > CROPS[c][0]) u -= CROPS[c++][0];
+  const FR = (p) => p.fr || (/^park/.test(p.id) ? p.r + 28 : p.r), // (a park: with its ring of houses)
+    // (fr: the meadow round a place that is wider than the place, the airfield)
+    P = POIS.filter((p) => FR(p) && !p.wt && !/in$/.test(p.id) && Math.hypot(Math.max(x0 - p.x, 0, p.x - x1), Math.max(z0 - p.z, 0, p.z - z1)) < FR(p) + 12), // (wind turbines stand in the fields)
+    green = [],
+    m8 = (v) => Math.max(0, Math.min(255, Math.round(v)));
+  // the meadow in each quarter of the square. Two places in a quarter far from each other (or one that is too big to note): no meadow, green
+  // striped fields up to the houses
+  for (let q = 0; q < 4; q++) {
+    const a0 = x0 + ((q & 1) * W) / 2,
+      c0 = z0 + ((q >> 1) * H) / 2,
+      hit = P.filter((p) => Math.hypot(Math.max(a0 - p.x, 0, p.x - a0 - W / 2), Math.max(c0 - p.z, 0, p.z - c0 - H / 2)) < FR(p) + 12),
+      p0 = hit.reduce((a, p) => (!a || FR(p) > FR(a) ? p : a), null),
+      o = (13 + q) * 4;
+    if (hit.some((p) => FR(p) > 480 || Math.hypot(p.x - p0.x, p.z - p0.z) + FR(p) > FR(p0) + 40)) green.push([a0, c0]);
+    else if (p0) {
+      b.set([m8((p0.x - i * FLD.S) / 6 + 127), m8((p0.z - j * FLD.S) / 6 + 127), m8((FR(p0) + 12) / 2), /^park/.test(p0.id) ? 128 : 255], o); // (128: a park, no dirt road in it either)
+      continue;
     }
-    last = c;
-    // blocks with several places: were plain grass, now one green striped field up to the houses, without round meadows (the user, 31.12.2026)
-    if (grass) c = q % 2 ? 3 : 0;
-    const q0 = CROPS[c][1 + Math.floor(r() * 5)],
-      l = 0.92 + r() * 0.08; // (never over 1: a byte over 255 starts again from 0, yellow fields came out emerald)
-    // (the last byte: which of the 16 pictures)
-    b.push(Math.round((q0 >> 16) * l), Math.round(((q0 >> 8) & 255) * l), Math.round((q0 & 255) * l), (c * 4 + Math.floor(r() * 4)) * 16 + 8);
+    b.set([0, 0, 0, 0], o);
   }
-  const m8 = (v) => Math.max(0, Math.min(255, Math.round(v)));
-  b.push(...(p0 ? [m8((p0.x - i * FLD.S) / 6 + 127), m8((p0.z - j * FLD.S) / 6 + 127), m8((FR(p0) + 12) / 2), 255] : [0, 0, 0, 255]));
-  return { b, w, n, x0, x1, z0, z1 };
+  // the cuts, in 24ths as in polya-flight
+  const cut = () => (r() < 0.53 ? [0, 9 + Math.floor(r() * 6), 24] : [0, 7 + Math.floor(r() * 3), 15 + Math.floor(r() * 3), 24]),
+    put = (o, c) => ((b[o] = c[1] * 10.625), (b[o + 1] = c.length > 3 ? c[2] * 10.625 : 255)),
+    K = (v) => (v == 24 ? 1 : Math.floor(v * 10.625) / 255), // (exactly where the shader sees them)
+    al = r() < 0.5 ? 1 : 0, // first across z
+    A = cut();
+  put(0, A);
+  b[2] = al;
+  b[3] = [13, 14, 15, 16].some((q) => b[q * 4 + 3]) ? 255 : 0; // is there a meadow to look up
+  let last = -1;
+  for (let s = 0; s < A.length - 1; s++) {
+    const C = cut();
+    put(4 + s * 4, C);
+    for (let t = 0; t < C.length - 1; t++) {
+      const u = [K(A[s]), K(A[s + 1]), K(C[t]), K(C[t + 1])],
+        [ax, bx, az, bz] = al ? [u[2], u[3], u[0], u[1]] : u,
+        f = [x0 + ax * W, z0 + az * H, (bx - ax) * W, (bz - az) * H];
+      let c = last;
+      while (c == last) {
+        let u = r();
+        c = 0;
+        while (c < CROPS.length - 1 && u > CROPS[c][0]) u -= CROPS[c++][0];
+      }
+      last = c;
+      if (green.some((g) => f[0] < g[0] + W / 2 && f[0] + f[2] > g[0] && f[1] < g[1] + H / 2 && f[1] + f[3] > g[1])) c = (s + t) % 2 ? 3 : 0;
+      const q0 = CROPS[c][1 + Math.floor(r() * 5)],
+        l = 0.92 + r() * 0.08; // (never over 1: a byte over 255 starts again from 0, yellow fields came out emerald)
+      // (the last byte: which of the 16 pictures; 8 = the rows run along x)
+      b.set([Math.round((q0 >> 16) * l), Math.round(((q0 >> 8) & 255) * l), Math.round((q0 & 255) * l), (c * 4 + Math.floor(r() * 4)) * 16 + 4 + (f[2] > f[3] != r() < 0.25 ? 8 : 0)], (4 + s * 3 + t) * 4);
+      F.push(f);
+    }
+  }
+  return { b, F, x0, x1, z0, z1 };
 }
 function fldInit() {
   if (FLD.tx) return;
@@ -209,9 +238,9 @@ function fldInit() {
     for (let k = 0; k < FLD.N; k++)
       for (let q = 0; q < 4; q++) L[(s * FLD.N + k) * 4 + q] = q == 3 ? 255 : Math.round(((fldLine(k + q - 1, s) - (k + q - 1) * FLD.S) / FLD.J + 1) * 127);
   FLD.uN.value = FLD.ln = t(L, FLD.N, 2);
-  FLD.uB.value = FLD.tx = t(new Uint8Array(FLD.N * FLD.N * 20), FLD.N * 5, FLD.N);
+  FLD.uB.value = FLD.tx = t(new Uint8Array(FLD.N * FLD.N * FLD.W * 4), FLD.N * FLD.W, FLD.N);
 }
-// the blocks that came near are written into the texture, 12 at most at a time; all of them when the block under the
+// the squares that came near are written into the texture, 3 at most at a time; all of them when the one under the
 // hero is missing (start, a jump to another place) or a flight begins
 function fldUpd() {
   fldInit();
@@ -234,14 +263,14 @@ function fldUpd() {
         o = fmod(j, FLD.N) * FLD.N + fmod(i, FLD.N),
         id = i + "," + j;
       if (FLD.id[o] === id) continue;
-      if (!all && k >= 12) break;
+      if (!all && k >= 3) break;
       k++;
       FLD.id[o] = id;
-      FLD.tx.image.data.set(fldBlock(i, j).b, o * 20);
+      FLD.tx.image.data.set(fldBlock(i, j).b, o * FLD.W * 4);
     }
   if (k) FLD.tx.needsUpdate = true;
 }
-// the trees of block i,j: [x, z, kind, size, turn in quarters]. The same trees stand on the ground (genChunk) and are seen from the plane
+// the trees of square i,j: [x, z, kind, size, turn in quarters]. The same trees stand on the ground (genChunk) and are seen from the plane
 // (25k). Planted as in polya-flight (the user, 31.12.2026, "make the trees as there"; its treesFor): one loose wavy row at the edge of a
 // field, of one sort, dense or with gaps, a small tree beside every fifth; woods of up to 35 trees in the corners of fields; along the river
 // belts of 2 to 4 rows. Before: three even rows of mixed trees at each dirt road, no woods
@@ -249,7 +278,7 @@ function fldRows(i, j) {
   const key = i + "," + j;
   let L = FLD.m.get(key);
   if (L) return L;
-  if (FLD.m.size > 600) FLD.m.clear();
+  if (FLD.m.size > 160) FLD.m.clear();
   FLD.m.set(key, (L = []));
   const B = fldBlock(i, j),
     r = rng((Math.imul(i, 2246822519) ^ Math.imul(j, 3266489917)) | 0),
@@ -264,7 +293,7 @@ function fldRows(i, j) {
       if (x < B.x0 || x >= B.x1 || z < B.z0 || z >= B.z1) return;
       if (Math.hypot(x, z) < 60 || waterD(x, z) < rv || near.some((p) => Math.hypot(x - p.x, z - p.z) < (p.r || 0) + (/^park/.test(p.id) ? 30 : 12)) || onApproach(x, z)) return;
       if (onRoad(x, z) || onRoad(x + 4, z) || onRoad(x - 4, z) || onRoad(x, z + 4) || onRoad(x, z - 4)) return; // (4 m from the asphalt)
-      if ((B.w && x - B.x0 < 4.5) || (B.n && z - B.z0 < 4.5)) return; // (the dirt road)
+      if (x - B.x0 < 4.5 || B.x1 - x < 4.5 || z - B.z0 < 4.5 || B.z1 - z < 4.5) return; // (the dirt road)
       L.push([x, z, nm, h / 5, q]);
     };
   // the banks of the river: belts of 2 to 4 rows, the inner ones mostly conifers
@@ -281,36 +310,39 @@ function fldRows(i, j) {
         }
       }
   lakeTrees(B, r, tree); // (17e)
-  // the edges of the fields (with a dirt road: 8 m from it; without: now and then nothing, else right between the fields)
-  for (const side of [0, 1]) {
-    const len = side ? B.x1 - B.x0 : B.z1 - B.z0,
-      dirt = side ? B.n : B.w,
-      mode = r(),
-      sort = pick([0, 0, 0, 0, 1, 2]),
-      off = dirt ? 8 : 2;
-    if (mode < 0.26 && !dirt) continue;
-    for (let q = 6; q < len - 6; q += mode > 0.64 ? 8 : 13) {
-      if (r() < (mode > 0.53 ? 0.15 : 0.48)) continue;
-      const x = B.x0 + (side ? q : off) + r() * 5 + 2 * Math.sin(q * 0.071),
-        z = B.z0 + (side ? off : q) + r() * 5 + 2 * Math.cos(q * 0.067);
-      tree(x, z, 6 + 9 * r(), sort, 18);
-      if (r() > 0.79) tree(x + 3 + r() * 3, z + 3, 3 + r() * 3, sort, 18);
+  // two edges of each field (by a dirt road: 8 m from it, by a real road: 14 m; between two fields: now and then nothing, else right on the edge)
+  for (const [fx, fz, w, h] of B.F)
+    for (const side of [0, 1]) {
+      const len = side ? w : h,
+        edge = side ? fz === B.z0 : fx === B.x0,
+        mode = r(),
+        sort = pick([0, 0, 0, 0, 1, 2]),
+        off = !edge ? 2 : fldRoad(side ? j : i, side) ? 14 : 8;
+      if (mode < 0.26 && !edge) continue;
+      for (let q = 6; q < len - 6; q += mode > 0.64 ? 8 : 13) {
+        if (r() < (mode > 0.53 ? 0.15 : 0.48)) continue;
+        const x = fx + (side ? q : off) + r() * 5 + 2 * Math.sin(q * 0.071),
+          z = fz + (side ? off : q) + r() * 5 + 2 * Math.cos(q * 0.067);
+        tree(x, z, 6 + 9 * r(), sort, 18);
+        if (r() > 0.79) tree(x + 3 + r() * 3, z + 3, 3 + r() * 3, sort, 18);
+      }
     }
-  }
-  // a wood in every second block, at the north edge of the field; not by a place
-  const wood = r() < 0.5,
-    gx = B.x0 + 25 + r() * 0.64 * (B.x1 - B.x0),
-    gz = B.z0 + 13;
-  if (wood && !POIS.some((p) => Math.hypot(gx - p.x, gz - p.z) < (p.r || 0) + 60))
+  // two woods in every square, each at the north edge of a field; not by a place
+  for (let k = 0; k < 2; k++) {
+    const f = pick(B.F),
+      gx = f[0] + 25 + r() * 0.64 * f[2],
+      gz = f[1] + 13;
+    if (POIS.some((p) => Math.hypot(gx - p.x, gz - p.z) < (p.r || 0) + 60)) continue;
     for (let n = 0; n < 35; n++) {
       const dx = r() * 94 - 45,
         dz = r() * 52 - 18;
       if (dx * dx * 0.26 + dz * dz > 680) continue;
       tree(gx + dx, gz + dz, 9 + r() * 11, r() > 0.34 ? 1 : 2, 18);
     }
+  }
   return L;
 }
-// the trees of block i,j as impostors into L: [x, z, size, first picture, tint]
+// the trees of square i,j as impostors into L: [x, z, size, first picture, tint]
 function fldTrees(i, j, L) {
   for (const [x, z, nm, k, q] of fldRows(i, j)) {
     const e = IMT.e.get(nm + q);
@@ -390,7 +422,9 @@ const float S=${FLD.S}.,N=${FLD.N}.;
 // the lines on both sides of coordinate v: (low, high, number of the low one)
 vec3 ln(float v,float row){float i=floor(v/S+.5);vec3 o=(floor(texture2D(uN,vec2((mod(i,N)+.5)/N,row)).rgb*255.+.5)/127.-1.)*${FLD.J}.+(i+vec3(-1.,0.,1.))*S;
  return v<o.y?vec3(o.x,o.y,i-1.):vec3(o.y,o.z,i);}
-vec4 bk(vec2 c,float k){return texture2D(uB,vec2((mod(c.x,N)*5.+k+.5)/(N*5.),(mod(c.y,N)+.5)/N));}
+// pixel k of square c; by: as bytes
+vec4 bk(vec2 c,float k){return texture2D(uB,vec2((mod(c.x,N)*${FLD.W}.+k+.5)/(N*${FLD.W}.),(mod(c.y,N)+.5)/N));}
+vec4 by(vec4 q){return floor(q*255.+.5);}
 // 1 inside (d > 0), 0 outside, one pixel (f metres) soft
 float in1(float d,float f){return clamp(d/f+.5,0.,1.);}
 // furrows every w metres, gone when they get finer than the pixels (f = metres a pixel)
@@ -405,7 +439,6 @@ vec3 fldC(vec2 p,vec2 fw){
 #endif
  const float pt=1.025;
  vec3 X=ln(p.x,.25),Z=ln(p.y,.75);vec2 c=vec2(X.z,Z.z),a=p-vec2(X.x,Z.x),b=vec2(X.y,Z.y)-p;
- vec4 A=floor(bk(c,0.)*255.+.5);float g=A.z,gr=step(7.5,g);g-=gr*8.;float no=step(3.5,g);g-=no*4.;float we=step(1.5,g);float al=g-we*2.;
  // grass
 #ifdef FLYG
  const float nz=0.,gw=.5; // from the plane one even green (near by, the gradient showed as dark spots; user, 31.12.2026)
@@ -415,42 +448,39 @@ vec3 fldC(vec2 p,vec2 fw){
  float gw=.5+.5*sin(p.x*.1257+1.5*sin(p.y*.083))*(1.-smoothstep(6.,25.,max(fw.x,fw.y)));
 #endif
  vec3 gs=mix(vec3(.315,.435,.18),vec3(.355,.48,.20),gw)*(1.+.03*nz),col=gs;
- // the fields: distance to the block's own edges
- // up to the dirt road itself, the trees stand on the field: no green strips between the fields (the user, 31.12.2026; before 11 m of grass,
- // 36 m on the sides with trees)
- vec2 lo=a-3.2,hi=b-3.2,sz=vec2(X.y-X.x,Z.y-Z.x)-6.4;
+ // the field at p: first the strip of the square, then the field in it. f0, f1: its corners in metres from the square's
+ vec2 W=vec2(X.y-X.x,Z.y-Z.x),q=a/W*255.;vec4 A=by(bk(c,0.));float al=A.z,u=mix(q.x,q.y,al),v=mix(q.y,q.x,al);
+ float s=u<A.x?0.:u<A.y?1.:2.;vec2 U=s<.5?vec2(0.,A.x):s<1.5?A.xy:vec2(A.y,255.),B=by(bk(c,1.+s)).xy;
+ float t=v<B.x?0.:v<B.y?1.:2.;vec2 V=t<.5?vec2(0.,B.x):t<1.5?B:vec2(B.y,255.);
+ vec4 k=bk(c,4.+3.*s+t);float kb=floor(k.a*255.+.5),kd=floor(kb/16.),dr=step(7.5,kb-kd*16.);
+ vec2 f0=(al>.5?vec2(V.x,U.x):vec2(U.x,V.x))/255.*W,f1=(al>.5?vec2(V.y,U.y):vec2(U.y,V.y))/255.*W,fs=max(f1-f0,1.),fa=a-f0;
+ // x: across the rows, y: along them
+ vec2 vw=dr>.5?fa.yx:fa.xy,vs=dr>.5?fs.yx:fs,tl=vec2(mod(kd,4.),floor(kd*.25));
+ // up to the dirt road itself, the trees stand on the field: no green strips between the fields (the user, 31.12.2026)
+ vec2 lo=a-3.2,hi=b-3.2;
  float m=in1(lo.x,fw.x)*in1(hi.x,fw.x)*in1(lo.y,fw.y)*in1(hi.y,fw.y);
  float pk=0.;
- if(A.w>9.&&(m>0.||A.w<200.)){vec4 M=floor(bk(c,4.)*255.+.5);float md=M.z*2.-length(p-c*S-(M.xy-127.)*6.);m*=1.-in1(md,max(fw.x,fw.y));if(A.w<200.)pk=smoothstep(8.,16.,md);}
+ if(A.w>9.){vec4 M=by(bk(c,13.+step(.5*W.x,a.x)+2.*step(.5*W.y,a.y)));if(M.w>9.){float md=M.z*2.-length(p-c*S-(M.xy-127.)*6.);m*=1.-in1(md,max(fw.x,fw.y));if(M.w<200.)pk=smoothstep(8.,16.,md);}}
 #ifndef FLYG
  // on foot the picture of the field is read here, for the grass too: inside the branch its slopes were wrong at the field's edge (a dashed
- // line); given slopes cost more. (One field a block only: FLD.TWO = 0)
- float kd=floor(bk(c,2.).a*15.94);
- vec3 tx=texture2D(uAt,(vec2(mod(kd,4.),floor(kd*.25))+.004+.992*clamp(vec2(mix(lo.x,lo.y,al),mix(lo.y,lo.x,al))/vec2(mix(sz.x,sz.y,al),mix(sz.y,sz.x,al)),.03,.97))*.25).rgb; // (.03: without the dark rim of the picture)
+ // line); given slopes cost more, so they are given only right at the edge between two fields
+ vec2 uf=(tl+.004+.992*clamp(vw/vs,.03,.97))*.25; // (.03: without the dark rim of the picture)
+ vec3 tx=texture2D(uAt,uf).rgb;
+ {vec2 e=min(fa,f1-a)-2.5*fw;if(min(e.x,e.y)<0.){vec2 sl=.248/vs*(dr>.5?fw.yx:fw);tx=texture2DGradEXT(uAt,uf,vec2(sl.x,0.),vec2(0.,sl.y)).rgb;}}
 #endif
  if(m>0.){
- // v: across the strips, w: along them
- float v=mix(lo.x,lo.y,al),w=mix(p.y,p.x,al),wd=mix(sz.x,sz.y,al),f=mix(fw.x,fw.y,al),c1=A.x/255.*wd,c2=A.y/255.*wd;
- vec4 k=bk(c,v<c1?1.:v<c2?2.:3.); // (the jump lies under the grass strip)
+ float f=mix(fw.x,fw.y,dr);
 #ifdef FLYG
- // the picture of the whole field, turned along the strip (the slopes of p are given: at the edge of a picture its place jumps)
- float e0=v<c1?0.:v<c2?c1:c2,wd1=(v<c1?c1:v<c2?c2:wd)-e0,lw=mix(sz.y,sz.x,al),w0=mix(lo.y,lo.x,al),kd=floor(k.a*15.94);
- vec2 tl=vec2(mod(kd,4.),floor(kd*.25)),st=.248/vec2(wd1,lw);
- vec2 uv=(tl+.004+.992*clamp(vec2((v-e0)/wd1,w0/lw),.012,.988))*.25; // (.012: without the picture's green rim)
- vec2 dx=mix(gX.xy,gX.yx,al)*st,dy=mix(gY.xy,gY.yx,al)*st;
- vec3 fc=k.rgb*texture2DGradEXT(uAt,uv,dx,dy).rgb*vec3(.881,.922,.929)*pt;
+ // the picture of the whole field, turned along the rows (the slopes of p are given: at the edge of a picture its place jumps)
+ vec2 st=.248/vs,uv=(tl+.004+.992*clamp(vw/vs,.012,.988))*.25; // (.012: without the picture's green rim)
+ vec3 fc=k.rgb*texture2DGradEXT(uAt,uv,(dr>.5?gX.yx:gX)*st,(dr>.5?gY.yx:gY)*st).rgb*vec3(.881,.922,.929)*pt;
 #else
  vec3 fc=k.rgb*tx*vec3(.881,.922,.929)*pt;
-#endif
-#ifndef FLYG
  // from close, where the picture is only a blur (2.5 pixels a metre): furrows, grooves with a light rim, a grain
- if(f<.6){float u=fract(v/FURW*2.+.004*sin(w*1.9))*FURW*.5,fu=f+.05,q=1.-smoothstep(.05,.1,f);
- float fr=q*(.07*(in1(u-FURW*.5+.7,fu)-in1(u-FURW*.5+.35,fu))-.12*in1(u-FURW*.5+.35,fu))+.075*fur(v,6.4,f);
+ if(f<.6){float u=fract(vw.x/FURW*2.+.004*sin(vw.y*1.9))*FURW*.5,fu=f+.05,q=1.-smoothstep(.05,.1,f);
+ float fr=q*(.07*(in1(u-FURW*.5+.7,fu)-in1(u-FURW*.5+.35,fu))-.12*in1(u-FURW*.5+.35,fu))+.075*fur(vw.x,6.4,f);
  fc*=(1.+fr)*(1.+.07*(hs(floor(mod(p,256.)*9.))-.5)*(1.-smoothstep(.03,.15,f)));}
 #endif
- // a grass strip between two crops
- float gp=min(A.x<1.?99.:abs(v-c1),A.y>254.?99.:abs(v-c2));
- fc=mix(fc,gs*1.12,in1(3.-gp,f));
  col=mix(col,fc,m);}
  // dirt roads along the lines: two wheel tracks and a grassy middle
  vec2 l=min(a,b);

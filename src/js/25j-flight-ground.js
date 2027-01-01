@@ -27,7 +27,7 @@ function fgMat(lake) {
   FGM.mat = new THREE.ShaderMaterial({
     extensions: { derivatives: true, shaderTextureLOD: true },
     uniforms: {
-      uB: FLD.uB, uN: FLD.uN, uAt: FLDT.at, uNz: FLDT.nz, uT: WTU, uSM: TSH.uM, uSC4: TSH.uC, uSE4: TSH.uE, uEnv: GENV, uHz: GHZ,
+      uB: FLD.uB, uN: FLD.uN, uAt: FLDT.at, uNz: FLDT.nz, uT: WTU, uSM: TSH.uM, uSC4: TSH.uC, uSE4: TSH.uE,
       uO: u(V()), uF: u(V()), // camera place, forward
       uHT: HUN.uHT, uHC: HUN.uHC, uS: u(V()), uSC: u(new THREE.Color()), // the hills; where the sun is and its colour
       uL: u(new THREE.Color()), uFC: u(new THREE.Color()), uFD: u(new THREE.Vector2(1, 2)),
@@ -39,18 +39,14 @@ vec2 g=vec2(hillAt(w.xz-vec2(12.,0.))-hillAt(w.xz+vec2(12.,0.)),hillAt(w.xz-vec2
 vSl=max(0.,dot(normalize(vec3(g.x,1.,g.y)),uS));
 w.y+=h;vR=w-uO;gl_Position=projectionMatrix*viewMatrix*vec4(uO+vR*1.01,1.);}`,
     fragmentShader: `precision highp float;varying vec3 vR;varying float vSl;
-uniform vec2 uFD;uniform vec3 uEnv,uHz,uO,uF,uL,uSC,uFC;
+uniform vec2 uFD;uniform vec3 uO,uF,uL,uSC,uFC;
 #define FURW 4.5
 #define FLYG
 ${FLDGL}
 void main(){
- vec2 p=uO.xz+vR.xz;float ds=length(vR),t=dot(vR,uF);vec2 fw=max(fwidth(vR.xz),.01);
+ vec2 p=uO.xz+vR.xz;float t=dot(vR,uF);vec2 fw=max(fwidth(vR.xz),.01);
  vec3 col=fldC(p,fw);
  col*=.80*(uL+uSC*vSl);
- // paler with distance, then into the haze
- col=mix(col,vec3(.66,.76,.58)*uEnv,.04+.2*smoothstep(150.,1300.,ds));
- col=mix(col,vec3(.78,.87,.7)*uEnv,.45*smoothstep(1100.,1900.,ds));
- col=mix(col,uHz,.8*smoothstep(1500.,2250.,ds));
  gl_FragColor=vec4(mix(col,uFC,smoothstep(uFD.x,uFD.y,t)),1.);
 }`,
   });

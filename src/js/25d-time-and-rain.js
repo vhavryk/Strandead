@@ -11,21 +11,22 @@ const ENV = {
   base: null,
   hz: 0,
 };
-// colour keys over the day (p = 0..1): sky multiplier, horizon/fog colour, sun colour + strength, sky light strength
+// colour keys over the day (p = 0..1): sky multiplier, haze / fog colour, gl = the sky right over the haze, sun colour + strength, sky light strength
 const ENVK = [
-  { p: 0.0, sky: [1, 1, 1], hz: 0xd6eaf7, sun: 0xffe2b0, si: 0.8, hi: 0.95 }, // day
-  { p: 0.52, sky: [1, 1, 1], hz: 0xd6eaf7, sun: 0xffe2b0, si: 0.8, hi: 0.95 },
-  { p: 0.64, sky: [1.12, 0.86, 0.66], hz: 0xffd2a0, sun: 0xffa458, si: 1.0, hi: 0.85 }, // golden evening
-  { p: 0.74, sky: [0.6, 0.66, 0.92], hz: 0x8f9cc8, sun: 0x9ab0ff, si: 0.38, hi: 0.62 }, // blue dusk
-  { p: 0.84, sky: [1.04, 0.86, 0.88], hz: 0xf2c8cc, sun: 0xffc0a8, si: 0.65, hi: 0.82 }, // dawn
-  { p: 0.94, sky: [1, 1, 1], hz: 0xd6eaf7, sun: 0xffe2b0, si: 0.8, hi: 0.95 },
-  { p: 1.0, sky: [1, 1, 1], hz: 0xd6eaf7, sun: 0xffe2b0, si: 0.8, hi: 0.95 },
+  { p: 0.0, sky: [1, 1, 1], hz: HAZE, gl: 0xb5daf3, sun: 0xffe2b0, si: 0.8, hi: 0.95 }, // day
+  { p: 0.52, sky: [1, 1, 1], hz: HAZE, gl: 0xb5daf3, sun: 0xffe2b0, si: 0.8, hi: 0.95 },
+  { p: 0.64, sky: [1.12, 0.86, 0.66], hz: 0xb8967f, gl: 0xffd2a0, sun: 0xffa458, si: 1.0, hi: 0.85 }, // golden evening
+  { p: 0.74, sky: [0.6, 0.66, 0.92], hz: 0x5c6891, gl: 0x8f9cc8, sun: 0x9ab0ff, si: 0.38, hi: 0.62 }, // blue dusk
+  { p: 0.84, sky: [1.04, 0.86, 0.88], hz: 0xa18f9f, gl: 0xf2c8cc, sun: 0xffc0a8, si: 0.65, hi: 0.82 }, // dawn
+  { p: 0.94, sky: [1, 1, 1], hz: HAZE, gl: 0xb5daf3, sun: 0xffe2b0, si: 0.8, hi: 0.95 },
+  { p: 1.0, sky: [1, 1, 1], hz: HAZE, gl: 0xb5daf3, sun: 0xffe2b0, si: 0.8, hi: 0.95 },
 ];
 const _ea = new THREE.Color(),
   _eb = new THREE.Color(),
   _ehz = new THREE.Color(),
+  _egl = new THREE.Color(),
   _esun = new THREE.Color(),
-  RAINC = new THREE.Color(0xa3aab3);
+  RAINC = new THREE.Color(0x858d99);
 let ENVS = { sky: [1, 1, 1], si: 0.8, hi: 0.95 };
 function envAt(p) {
   let i = 0;
@@ -35,6 +36,7 @@ function envAt(p) {
     k = Math.min(1, Math.max(0, (p - a.p) / Math.max(1e-6, b.p - a.p))),
     s = k * k * (3 - 2 * k);
   _ehz.setHex(a.hz).lerp(_eb.setHex(b.hz), s);
+  _egl.setHex(a.gl).lerp(_eb.setHex(b.gl), s);
   _esun.setHex(a.sun).lerp(_eb.setHex(b.sun), s);
   ENVS = {
     sky: a.sky.map((v, j) => v + (b.sky[j] - v) * s),
@@ -69,17 +71,14 @@ function envUpd(dt) {
   const r = plain ? 0 : ENV.rain;
   // rain greys everything a little and dims the sun
   if (r > 0.001) _ehz.lerp(RAINC, 0.65 * r);
-  // in the plane the horizon is a touch lighter than on the ground (FLHZ vs GRHZ by day): the same shift on any weather
-  if (FLYING) {
-    _ea.setHex(FLHZ);
-    _eb.setHex(GRHZ);
-    _ehz.r = Math.min(1, _ehz.r + _ea.r - _eb.r);
-    _ehz.g = Math.min(1, _ehz.g + _ea.g - _eb.g);
-    _ehz.b = Math.min(1, _ehz.b + _ea.b - _eb.b);
-  }
   const sky = ENVS.sky.map((v) => v * (1 - 0.35 * r) + 0.62 * 0.35 * r);
   if (FSKY) FSKY.material.color.setRGB(sky[0], sky[1], sky[2]);
   SKYG.r.value = Math.min(1, r * 1.15) * 0.95;
+  // the haze over the horizon has the colour of the fog at any hour (the dome is multiplied by the colour of the hour: taken out)
+  _ea.setHex(_ehz.getHex() & 0xfcfcfc);
+  SKYG.hz.value.setRGB(_ea.r / sky[0], _ea.g / sky[1], _ea.b / sky[2]);
+  SKYG.gl.value.setRGB(_egl.r / sky[0], _egl.g / sky[1], _egl.b / sky[2]);
+  if (FSKY) SKYG.b.value = FSKY.scale.y / FSKY.scale.x;
   if (r > 0.001) {
     // (the colour of the hour, which the dome is multiplied by, taken out: a shower in the evening is grey too)
     const l = (sky[0] + sky[1] + sky[2]) / 3;
@@ -109,16 +108,20 @@ function envUpd(dt) {
 }
 // the blue of the dome only got darker in a shower (its colour is multiplied): here it turns grey, light at the horizon (the
 // colour of the haze) and dark overhead (the user, 25.12.2026). In the corners of the dome, not in each pixel: the sky is half the screen
-const SKYG = { r: { value: 0 }, lo: { value: new THREE.Color() }, hi: { value: new THREE.Color() }, LO: [0.819, 0.868, 0.918], HI: [0.53, 0.58, 0.65] };
+// The haze (user, 1.1.2027: dark, as in polya-flight, where it looks like far hills): solid to 1 degree over the horizon, gone at 6
+const SKYG = { r: { value: 0 }, hz: { value: new THREE.Color(HAZE) }, gl: { value: new THREE.Color(0xb5daf3) }, b: { value: 1 }, lo: { value: new THREE.Color() }, hi: { value: new THREE.Color() }, LO: [0.66, 0.705, 0.76], HI: [0.47, 0.52, 0.59] };
 function skyRain(m) {
   m.defines = { HSKY: 1 };
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uSkR = SKYG.r;
     sh.uniforms.uSkLo = SKYG.lo;
     sh.uniforms.uSkHi = SKYG.hi;
+    sh.uniforms.uSkH = SKYG.hz;
+    sh.uniforms.uSkG = SKYG.gl;
+    sh.uniforms.uSkB = SKYG.b;
     sh.vertexShader = sh.vertexShader
-      .replace("#include <common>", "#include <common>\nuniform float uSkR;uniform vec3 uSkLo,uSkHi;")
-      .replace("#include <color_vertex>", "#include <color_vertex>\nvColor=mix(vColor,mix(uSkHi,uSkLo,smoothstep(.55,.92,dot(vColor,vec3(.3,.59,.11)))),uSkR);");
+      .replace("#include <common>", "#include <common>\nuniform float uSkR,uSkB;uniform vec3 uSkLo,uSkHi,uSkH,uSkG;")
+      .replace("#include <color_vertex>", "#include <color_vertex>\nfloat sY=position.y*uSkB;vColor=mix(uSkG,vColor,smoothstep(.02,.26,sY));vColor=mix(vColor,mix(uSkLo,uSkHi,smoothstep(.05,.5,position.y)),uSkR);vColor=mix(uSkH,vColor,smoothstep(.02,.1,sY));");
   };
 }
 // ---- drops hitting the ground round the hero: a small ring and three spikes of water, 0.28 s each (one draw call, only in a shower) ----

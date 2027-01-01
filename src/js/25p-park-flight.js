@@ -2,7 +2,7 @@
 // The trees of the parks within 2.4 km (the start park too) are one draw call of pictures at any distance, like the trees of the fields.
 // The gazebo, fountain, pond and sandbox are pictures from 170 m to 1500 m, one draw call too; nearer stand real ones, made
 // here and not by the place: so nothing changes when a park is built or freed on the way.
-const IMK = { N: 16, T: 128, W: 1024, H: 1024, el: 0.35, hz: 300, far: 1500, near: 170, yaw: 1, rt: null, e: new Map(), n: 0, mat: null, ms: 0 };
+const IMK = { N: 16, T: 128, W: 1024, H: 1024, el: 0.35, far: 1500, near: 170, yaw: 1, rt: null, e: new Map(), n: 0, mat: null, ms: 0 };
 const PKB = ["ic-gazebo", "ic-fountain", "ic-pond", "ic-sandbox"]; // (the sheet has room for these four)
 const PKF = { t: null, o: null, R: [], x: 0, z: 0 }; // trees, things; R: the real ones [mesh, x, z]; x, z: where it was made
 // the big things of park k (0..5; -1: the start park): [name, x, z, turn], from its middle
@@ -102,7 +102,6 @@ function brFly() {
     mkBridge(1);
   }
   if (!BRF.m) {
-    // as pale with distance as the land around it
     const mt = BRP.m.clone();
     mt.customProgramCacheKey = () => "brfly";
     mt.polygonOffset = true; // over the far road and the water
@@ -110,17 +109,6 @@ function brFly() {
     mt.polygonOffsetUnits = -6;
     mt.onBeforeCompile = (sh) => {
       hillU(sh);
-      sh.uniforms.uEnv = GENV;
-      sh.uniforms.uHz = GHZ;
-      sh.vertexShader = sh.vertexShader
-        .replace("#include <common>", "#include <common>\nvarying float vBD;")
-        .replace("#include <project_vertex>", "#include <project_vertex>\nvBD=length(mvPosition.xyz);");
-      sh.fragmentShader = sh.fragmentShader
-        .replace("#include <common>", "#include <common>\nvarying float vBD;uniform vec3 uEnv,uHz;")
-        .replace(
-          "#include <fog_fragment>",
-          "gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.66,.76,.58)*uEnv,.32*smoothstep(300.,1300.,vBD));gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.78,.87,.7)*uEnv,.45*smoothstep(1100.,1900.,vBD));gl_FragColor.rgb=mix(gl_FragColor.rgb,uHz,.8*smoothstep(1500.,2250.,vBD));\n#include <fog_fragment>",
-        );
     };
     BRF.m = new THREE.InstancedMesh(BRP.g, mt, 6 * BRN);
     BRF.m.frustumCulled = false;

@@ -41,7 +41,8 @@ function farPass() {
   FAR.on = any;
   farSky(any);
   if (!any) {
-    if (HCP.n) hcOff();
+    if (FLYING) hcDraw();
+    else if (HCP.n) hcOff();
     if (FCR.I && !FLYING && FCR.n) fcHide(), (FCR.n = 0);
     return false;
   }
@@ -168,6 +169,7 @@ function farHide() {
   const now = performance.now() / 1000,
     px = pl.position.x,
     pz = pl.position.z,
+    R = FLYING ? HCP.RF : HCP.R,
     D = cam.far - FAR.W,
     D2 = D * D,
     DB = (D + 8) * (D + 8),
@@ -202,18 +204,22 @@ function farHide() {
       ox = e[12],
       oz = e[14],
       bs = m.geometry.boundingSphere;
-    if (!F.nh && Math.hypot(bs.center.x + ox - px, bs.center.z + oz - pz) - bs.radius > (F.hc ? HCP.R : D)) continue;
+    if (FLYING && !F.hc) {
+      farShowAll(m); // (in flight every other picture is shown: the plane has its own handover)
+      continue;
+    }
+    if (!F.nh && Math.hypot(bs.center.x + ox - px, bs.center.z + oz - pz) - bs.radius > (F.hc ? R : D)) continue;
     const a = m.geometry.attributes.imp;
     let ch = false;
     if (F.hc) {
       if (!m.parent.visible) continue;
       // a house: nearer than HCP.R its copy stands there in place of the picture (25y), until FAR.HT after the real one is
       // there and wholly within the camera's reach. The copy looks the same as the real one, so nothing changes
-      const real = F.p && F.p._rt && now - F.p._rt >= FAR.HT;
+      const real = !FLYING && F.p && F.p._rt && now - F.p._rt >= FAR.HT;
       for (let i = 0; i < F.n; i++) {
         const q = F.hc[i],
           d = Math.hypot(F.xz[2 * i] + ox - px, F.xz[2 * i + 1] + oz - pz);
-        let near = d < HCP.R + (F.hid[i] ? HCP.B : 0);
+        let near = d < R + (F.hid[i] ? HCP.B : 0);
         if (near && !q.o) q.o = hcHouse(q.h, ox, oz);
         if (near && !q.o) near = false; // (the model is not loaded)
         if (near && !q.o.k.on) {
@@ -288,6 +294,7 @@ function farHide() {
     }
     if (ch) a.needsUpdate = true;
   }
+  if (FLYING) return;
   // the rest of a place's mockup (its boxes: landmarks) and the far signs of a chunk: whole, by the same rule
   for (const p of POIS)
     if (p.fp && p.fp.parent) {
@@ -306,9 +313,11 @@ function farHide() {
 }
 function farUpd() {
   if (FLYING) {
-    // in flight every picture is shown (the plane has its own handover)
-    if (FAR.T.size) for (const m of FAR.T) farShowAll(m);
     for (const p of POIS) if (p.fp && p._fht) for (const c of p.fp.children) c.visible = true, (p._fht = 0);
+    if (FRN % 3 == 0) {
+      for (const p of POIS) if (p.fp) for (const c of p.fp.children) if (c.userData.hl) farTrack(c, "poi", p);
+      farHide();
+    }
   } else if (farOk() && FRN % 3 == 0) {
     for (const o of FTR.m.values()) if (o.m) farTrack(o.m, "chunk");
     for (const m of [PKF.t, PKF.o]) if (m) farTrack(m, "park");

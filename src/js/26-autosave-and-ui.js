@@ -200,7 +200,7 @@ function applySave(s) {
         restoreCars();
         if (s.parked && !FLYING) {
           if (PARKED) scene.remove(PARKED.m);
-          const pm = mkPlane();
+          const pm = mkPlane(1);
           pm.position.set(s.parked.x, 0, s.parked.z);
           pm.rotation.y = s.parked.yaw;
           scene.add(pm);

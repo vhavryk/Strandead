@@ -6,17 +6,17 @@
 // photo camera looks from (radians): the plane sees far houses from 3-11 degrees up, trees also from closer; houses: the one nearest photo, not two blended
 // (24.12.2026: blended, the windows of a tall house came out double, zigzag); houses at 2.3
 // degrees (24.12.2026: from 6 they were 10-15 % taller than the real house on foot, the roof showed); far: they
-// dissolve over the last 400 m before this distance, so none pops up; hz: from how many metres on they get as pale as the land
-// there. Between two views the pictures are blended, so a thing does not jump as the plane passes it
+// dissolve over the last 400 m before this distance, so none pops up.
+// Between two views the pictures are blended, so a thing does not jump as the plane passes it
 // mk: a second sheet, half as big: where a house of the kit Suburban has its roof (red) and its walls (green), so each gets its own colours (13b)
-const IMP = { mk: null, N: 16, T: 64, W: 2048, H: 4096, el: 0.04, hz: 600, rt: null, e: new Map(), n: 0, mat: null, ms: 0 };
+const IMP = { mk: null, N: 16, T: 64, W: 2048, H: 4096, el: 0.04, rt: null, e: new Map(), n: 0, mat: null, ms: 0 };
 // the trees: photographed from 3 heights (ELS, radians: 2, 20 and 45 degrees up), one under the other on the sheet, 128 pictures each. The card
 // stands square to the look and each photo is stretched by its own angle, so a picture is as big as the real tree from any height (the
 // user, 31.12.2026: "the real trees are a little bigger than the pictures": with the one photo from 20 degrees they were 2 to 9 % taller from
 // 25 to 60 m up and 14 to 31 % from 130 m). bs: where the foot of the trunk is on a photo; near: nearer than this the plane sees real trees (25ub)
-const IMT = { N: 8, T: 128, W: 2048, H: 3072, ELS: [0.035, 0.35, 0.785], bs: 0.12, hz: 300, far: 1500, near: 120, rt: null, e: new Map(), n: 0, mat: null, ms: 0 };
+const IMT = { N: 8, T: 128, W: 2048, H: 3072, ELS: [0.035, 0.35, 0.785], bs: 0.12, far: 1500, near: 120, rt: null, e: new Map(), n: 0, mat: null, ms: 0 };
 // the cars (25l-flight-cars.js): any way round (yaw), nearer than 170 m the real ones are drawn
-const IMV = { N: 16, T: 64, W: 1024, H: 1024, el: 0.35, hz: 300, far: 700, near: 170, yaw: 1, rt: null, e: new Map(), n: 0, mat: null, ms: 0 };
+const IMV = { N: 16, T: 64, W: 1024, H: 1024, el: 0.35, far: 700, near: 170, yaw: 1, rt: null, e: new Map(), n: 0, mat: null, ms: 0 };
 const IMPC = { value: new THREE.Vector3() }, // the camera's place
   IMPS = { sc: null, oc: null }; // the studio
 // the pattern of a dissolve: a number 0 to 1 for each pixel (the same in the picture and in the real tree, 17c)
@@ -40,7 +40,7 @@ function impInit(K) {
     IMPS.oc = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01, 1000);
   }
   const m = (K.mat = new THREE.MeshBasicMaterial({ map: K.rt.texture, vertexColors: true, alphaTest: 0.4, side: THREE.DoubleSide }));
-  m.customProgramCacheKey = () => "imp" + [K.N, K.T, K.W, K.H, K.hz, K.near, K.far, K.yaw, K === IMP].join("_");
+  m.customProgramCacheKey = () => "imp" + [K.N, K.T, K.W, K.H, K.near, K.far, K.yaw, K === IMP].join("_");
   m.onBeforeCompile = (sh) => {
     hillU(sh);
     if (K.ELS) impEls(sh, K); // (first: the next line takes the place of three's own text)
@@ -50,12 +50,10 @@ function impInit(K) {
       "vec4 mvPosition=modelViewMatrix*vec4(transformed,1.);mvPosition.xyz+=hillAt((modelMatrix*vec4(position,1.)).xz)*viewMatrix[1].xyz;gl_Position=projectionMatrix*mvPosition;",
     );
     sh.uniforms.uCam = IMPC;
-    sh.uniforms.uEnv = GENV;
-    sh.uniforms.uHz = GHZ;
     if (K === IMP) (sh.uniforms.uEx = IMPE.u), (sh.uniforms.uMk = { value: K.mk.texture });
     sh.uniforms.uNr = K.un = K.un || { value: K.near || 0 }; // (the near cut: in flight only, impUpd)
     sh.vertexShader = sh.vertexShader
-      .replace("#include <common>", "#include <common>\nattribute vec4 imp;" + (K === IMP ? "attribute vec3 rof;varying vec3 vRof;uniform highp sampler2D uEx;" : "") + "uniform vec3 uCam,uEnv,uHz;uniform float uNr;varying vec2 vU2;varying vec2 vWL;varying vec4 vHz;varying float vGl;")
+      .replace("#include <common>", "#include <common>\nattribute vec4 imp;" + (K === IMP ? "attribute vec3 rof;varying vec3 vRof;uniform highp sampler2D uEx;" : "") + "uniform vec3 uCam;uniform float uNr;varying vec2 vU2;varying vec2 vWL;varying float vGl;")
       .replace("#include <uv_vertex>", "")
       .replace(
         "#include <begin_vertex>",
@@ -66,16 +64,15 @@ float iL=length(iD);iD/=max(iL,.01);vGl=${K.yaw || K === IMP ? "0." : K.ELS ? `u
 ${
           // houses: a photo is up to 11 degrees off, so its house was 8 % narrower to 20 % wider than the real one from that
           // side. IMPE holds how far each photo's house goes to the left and to the right; between two photos the real edge
-          // is found from both (exact while the same corner is outermost). The card ends there and the photo is stretched to it
+          // is found from both (exact while the same corner is outermost). The card ends there and the photo is stretched to it;
+          // from the plane one sees more of the roof: the card gets higher (IMPE.a z: how much at the angle E; user, 1.1.2027: "the real houses are a little bigger")
           K === IMP
             ? `float iS=${((2 * Math.PI) / K.N).toFixed(6)},iT=(iA-iF)*iS;vec4 eN=texture2D(uEx,vec2((mod(iF,${K.N}.)+.5)/${K.N}.,(iB/${K.N}.+.5)/${IMPE.R}.)),eM=texture2D(uEx,vec2((mod(iF+1.,${K.N}.)+.5)/${K.N}.,(iB/${K.N}.+.5)/${IMPE.R}.));
 float iG=sign(imp.x)*1.04,eA=imp.x<0.?eN.x:eN.y,eB=imp.x<0.?eM.x:eM.y;
-float iQ=iG*(eA*sin(iS-iT)+eB*sin(iT))/sin(iS),iU=iG*eA,iV=iG*eB;`
-            : "float iQ=imp.x,iU=imp.x,iV=imp.x;"
+float iQ=iG*(eA*sin(iS-iT)+eB*sin(iT))/sin(iS),iU=iG*eA,iV=iG*eB,iH=1.+(mix(eN.z,eM.z,iT/iS)-1.)*(clamp(uCam.y/iL,0.,.35)-.04)*${(1 / (IMPE.E - 0.04)).toFixed(3)};`
+            : "const float iH=1.;float iQ=imp.x,iU=imp.x,iV=imp.x;"
         }
-vec3 transformed=position${K === IMP ? "+vec3(iD.x,0.,iD.y)*fract(imp.w)*64." : ""}+vec3(iD.y*iQ,imp.y-.08,-iD.x*iQ)*imp.z${K.far ? `*step(iL,${K.far}.)` : ""}${K.near ? `*step(uNr,iL)` : ""};vWL=vec2(${K === IMP ? "smoothstep(.4,.6,iA-iF)" : "smoothstep(.3,.7,iA-iF)"},iL);
-float h1=.32*smoothstep(${K.hz}.,1300.,iL),h2=.45*smoothstep(1100.,1900.,iL),h3=.8*smoothstep(1500.,2250.,iL);
-vHz=vec4(mix(mix(vec3(.66,.76,.58)*uEnv*h1,vec3(.78,.87,.7)*uEnv,h2),uHz,h3),(1.-h1)*(1.-h2)*(1.-h3));
+vec3 transformed=position${K === IMP ? "+vec3(iD.x,0.,iD.y)*fract(imp.w)*64." : ""}+vec3(iD.y*iQ,(imp.y-.08)*iH,-iD.x*iQ)*imp.z${K.far ? `*step(iL,${K.far}.)` : ""}${K.near ? `*step(uNr,iL)` : ""};vWL=vec2(${K === IMP ? "smoothstep(.4,.6,iA-iF)" : "smoothstep(.3,.7,iA-iF)"},iL);
 float iP=${(K.W / K.T).toFixed(1)};
 vUv=(vec2(mod(iN,iP),floor(iN/iP))+vec2(iU+.5,imp.y))/vec2(iP,${(K.H / K.T).toFixed(1)});
 vU2=(vec2(mod(iM,iP),floor(iM/iP))+vec2(iV+.5,imp.y))/vec2(iP,${(K.H / K.T).toFixed(1)});`,
@@ -83,20 +80,14 @@ vU2=(vec2(mod(iM,iP),floor(iM/iP))+vec2(iV+.5,imp.y))/vec2(iP,${(K.H / K.T).toFi
     // (the empty part of a picture is black: divided out, so the edges do not darken)
     if (K === IMP) sh.fragmentShader = sh.fragmentShader.replace("#include <color_fragment>", "").replace("#include <common>", "#include <common>\nvarying vec3 vRof;uniform sampler2D uMk;");
     sh.fragmentShader = sh.fragmentShader
-      .replace("#include <common>", "#include <common>\nvarying vec2 vU2;varying vec2 vWL;varying vec4 vHz;varying float vGl;")
+      .replace("#include <common>", "#include <common>\nvarying vec2 vU2;varying vec2 vWL;varying float vGl;")
       .replace("#include <map_pars_fragment>", "#include <map_pars_fragment>\n" + (K.ELS ? impElsF(K) : ""))
       .replace(
         "#include <map_fragment>",
         (K.far ? `if(vWL.y>${K.far - 400}.&&(vWL.y-${K.far - 400}.)/400.>fract(52.98*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584)))))discard;\n` : "") +
           (K.ELS ? "if(vGl>0.&&" + FDN + "<vGl)discard;\n" : "") +
           (K.ELS ? "vec4 iT=elT();diffuseColor*=vec4(iT.rgb/max(iT.a,.02),iT.a);" : "vec4 iT;if(vWL.x<.01)iT=texture2D(map,vUv);else if(vWL.x>.99)iT=texture2D(map,vU2);else iT=mix(texture2D(map,vUv),texture2D(map,vU2),vWL.x);diffuseColor*=vec4(iT.rgb/max(iT.a,.02),iT.a);") +
-          (K === IMP ? "vec4 iK=vWL.x<.5?texture2D(uMk,vUv):texture2D(uMk,vU2);iK.rg/=max(iK.a,.02);diffuseColor.rgb*=mix(vec3(1.),vRof,iK.r)*mix(vec3(1.),vColor,iK.g);" : ""),
-      )
-      // as pale with distance as the land around them (25j)
-      .replace(
-        "#include <fog_fragment>",
-        // + the autumn glow of a tree (the real one: emissive in tintObj, 17): in the fraction of imp.w, treeGlow
-        "gl_FragColor.rgb=(gl_FragColor.rgb" + (K.ELS ? "" : "+vec3(.22,.2,0.)*vGl") + ")*vHz.a+vHz.rgb;\n#include <fog_fragment>",
+          (K === IMP ? "vec4 iK=vWL.x<.5?texture2D(uMk,vUv):texture2D(uMk,vU2);iK.rg/=max(iK.a,.02);diffuseColor.rgb*=mix(vec3(1.),2.*vRof,iK.r)*mix(vec3(1.),2.*vColor,iK.g);" : ""),
       );
   };
 }
@@ -169,12 +160,13 @@ function impShot(name, v, ry, K = IMP) {
   K.ms += performance.now() - t0;
   e = { first: K.n * K.N - K.N, S, k: S / Math.max(s.x, s.z, 0.01), mn: Math.min(s.x, s.z) / Math.max(s.x, s.z, 0.01), kx: S / Math.max(s.z > s.x * 1.2 && !pf ? s.z : s.x, 0.01) }; // kx: for a width as kc() takes it
   K.e.set(key, e);
-  if (K === IMP) impEdges(w, S, K.n - 1);
+  if (K === IMP) impEdges(w, S, K.n - 1, 0.125 * (s.x + s.z));
   return e;
 }
 // how far a house goes to the left and to the right of its middle in each of its 16 photos (in parts of S)
-const IMPE = { R: IMP.H / IMP.T / (IMP.N / (IMP.W / IMP.T)), a: null, u: { value: null } };
-function impEdges(w, S, row) {
+// E: the sine of the angle from above at which the height is measured too (z = how many times higher than on the photo)
+const IMPE = { E: 0.16, R: IMP.H / IMP.T / (IMP.N / (IMP.W / IMP.T)), a: null, u: { value: null } };
+function impEdges(w, S, row, off) {
   if (!IMPE.a) {
     IMPE.a = new Float32Array(IMP.N * IMPE.R * 4);
     const t = (IMPE.u.value = new THREE.DataTexture(IMPE.a, IMP.N, IMPE.R, THREE.RGBAFormat, THREE.FloatType));
@@ -185,20 +177,26 @@ function impEdges(w, S, row) {
   w.updateMatrixWorld(true);
   w.traverse((o) => {
     const p = o.isMesh && o.geometry.attributes.position;
-    if (p) for (let i = 0; i < p.count; i++) v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld), X.push(v.x, v.z);
+    if (p) for (let i = 0; i < p.count; i++) v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld), X.push(v.x, v.z, v.y);
   });
   for (let i = 0; i < IMP.N; i++) {
     const a = (i / IMP.N) * 2 * Math.PI,
       c = Math.cos(a) / S,
       s = Math.sin(a) / S;
     let l = 0,
-      r = 0;
-    for (let j = 0; j < X.length; j += 2) {
-      const x = X[j] * c - X[j + 1] * s;
+      r = 0,
+      t0 = 0,
+      t1 = 0;
+    for (let j = 0; j < X.length; j += 3) {
+      const x = X[j] * c - X[j + 1] * s,
+        b = -X[j] * s - X[j + 1] * c, // how far behind the middle (the eye of photo i stands towards sin a, cos a)
+        y = X[j + 2] / S;
+      t0 = Math.max(t0, y * Math.cos(IMP.el) + b * Math.sin(IMP.el));
+      t1 = Math.max(t1, y + ((b + off / S) * IMPE.E) / Math.sqrt(1 - IMPE.E * IMPE.E));
       if (x > r) r = x;
       else if (-x > l) l = -x;
     }
-    IMPE.a.set([l, r, 0, 0], (row * IMP.N + i) * 4);
+    IMPE.a.set([l, r, t1 / Math.max(t0, 0.01), 0], (row * IMP.N + i) * 4);
   }
   IMPE.u.value.needsUpdate = true;
 }

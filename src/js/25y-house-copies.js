@@ -2,10 +2,12 @@
 // A house picture (25i) is one of 16 photos, up to 11 degrees off: 110-155 m away it was 8 % narrower to 20 % wider than the
 // real house and up to 10 % taller, so the house changed when the real one took over. Nearer than HCP.R metres a house is
 // therefore not a picture but a copy: the same model at the same place, size, turn and tint as the real one, so nothing on
-// the screen changes when the real place comes. At HCP.R itself a house is ~25 px and its picture has the right size (25i: IMPE).
+// the screen changes when the real place comes. At HCP.R itself a house is ~18 px and its picture has the right size (25i: IMPE).
 // All copies of one model are one InstancedMesh, two of them: those past the near reach go to the far pass (layer 2), those
 // within it to the near pass (layer 4), a house on the border to both (25x). Which houses: farHide; what is seen: hcDraw
-const HCP = { R: 350, B: 25, CAP: 32, K: new Map(), L: [], fresh: 0, n: 0, tri: 0, white: null };
+// In flight too (user, 1.1.2027: "the real houses are a little bigger than the pictures and of another colour"): to RF metres, in one set
+// for the plane's single pass; the real place, there from 500 m on, looks the same
+const HCP = { R: 500, RF: 750, B: 25, CAP: 32, K: new Map(), L: [], fresh: 0, n: 0, tri: 0, white: null };
 // one model: its pieces as InstancedMeshes (v: the other colours of the commercial buildings); null: not loaded yet
 function hcKind(name, v) {
   const key = name + (v ? "+" : "");
@@ -66,7 +68,7 @@ function hcSet(k, near, cap) {
     im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     im.frustumCulled = false; // (hcDraw leaves out what is not seen)
     im.matrixAutoUpdate = false;
-    im.layers.set(near ? 4 : 2);
+    im.layers.set(near ? 4 : FLYING ? 0 : 2);
     im.count = 0;
     im.visible = false;
     scene.add(im);
@@ -114,6 +116,10 @@ function hcDraw() {
     dn = l - up * tv, // looking up or down the view is wider at the horizon
     sl = dn > 0.15 ? ((tv * cam.aspect) / dn) * 1.08 : 1e9;
   for (const k of HCP.K.values()) for (const o of k.set) if (o) o.j = 0;
+  if (HCP.fl !== FLYING) {
+    HCP.fl = FLYING;
+    for (const k of HCP.K.values()) if (k.set[0]) for (const im of k.set[0].I) im.layers.set(FLYING ? 0 : 2);
+  }
   let n = 0,
     tri = 0;
   for (const h of HCP.L) {
@@ -124,7 +130,7 @@ function hcDraw() {
     const d = Math.hypot(dx, dz);
     n++;
     for (let near = 0; near < 2; near++) {
-      if (near ? d - h.r > R : d + h.r < R - 3) continue;
+      if (FLYING ? near : near ? d - h.r > R : d + h.r < R - 3) continue;
       let o = h.k.set[near];
       if (!o || o.j >= o.cap) {
         const j = o ? o.j : 0,

@@ -27,7 +27,7 @@ function subPx() {
   for (let j = 0; j < 128; j++) for (let i = 0; i < 16; i++) for (let k = 0; k < 4; k++) o[(j * 16 + i) * 4 + k] = d[((j * 4 + 2) * 512 + i * 32 + 16) * 4 + k];
   return (SUBC.px = o);
 }
-// s: roof * 8 + wall; "n" = both white (for the pictures); "m" = where they are: red the roof, green the walls
+// s: roof * 8 + wall; "n" = both half white (for the pictures); "m" = where they are: red the roof, green the walls
 function subTex(s) {
   let t = SUBC.t.get(s);
   if (t) return t;
@@ -42,7 +42,13 @@ function subTex(s) {
     for (let i = 0; i < o.length; i += 4) o.set([0, 0, 0, 255], i);
     put(SUBC.R[0], () => [255, 0, 0, 255]);
     put(SUBC.W[0], () => [0, 255, 0, 255]);
-  } else if (s === "n") put(SUBC.R[0], from(SUBC.W[0]));
+  } else if (s === "n") {
+    // half as light as white (the picture's shader doubles it, 25i): a roof in the sun is lighter than 1, on the photo it was cut off there, so
+    // the roofs of the pictures were darker than the real ones (user, 1.1.2027)
+    const w = (i, j) => from(SUBC.W[0])(i, j).map((v, k) => (k < 3 ? v / 2 : v));
+    put(SUBC.R[0], w);
+    put(SUBC.W[0], w);
+  }
   else {
     put(SUBC.R[0], from(SUBC.R[s >> 3]));
     put(SUBC.W[0], from(SUBC.W[s & 7]));

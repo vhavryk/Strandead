@@ -114,27 +114,18 @@ function roadShot() {
 }
 // far roads flickered (the user, 1.1.2027): white kerbs and dashes thinner than a pixel came and went from frame to frame, and the dark road stood out
 // against the pale land at the horizon. Where a pixel covers more than half a metre across the road the picture turns into its mean colour (the grey
-// of before), all of it from 1.3 m on; and the road gets as pale with distance as the land (fgMat, 25j)
+// of before), all of it from 1.3 m on
 function roadShade(m) {
   m.onBeforeCompile = (sh) => {
     hillU(sh);
-    sh.uniforms.uEnv = GENV;
-    sh.uniforms.uHz = GHZ;
-    sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying float vBD;").replace("#include <project_vertex>", "#include <project_vertex>\nvBD=length(mvPosition.xyz);");
-    sh.fragmentShader = sh.fragmentShader
-      .replace("#include <common>", "#include <common>\nvarying float vBD;uniform vec3 uEnv,uHz;")
-      .replace(
-        "#include <map_fragment>",
-        // (metres a pixel along u and v; a straight tile has its kerbs along u only)
-        `vec2 gA=vec2(${((RTP.W * RC) / RTP.I).toFixed(2)},${((RTP.H * RC) / RTP.I).toFixed(2)}),gX=dFdx(vUv)*gA,gY=dFdy(vUv)*gA;
+    sh.fragmentShader = sh.fragmentShader.replace(
+      "#include <map_fragment>",
+      // (metres a pixel along u and v; a straight tile has its kerbs along u only)
+      `vec2 gA=vec2(${((RTP.W * RC) / RTP.I).toFixed(2)},${((RTP.H * RC) / RTP.I).toFixed(2)}),gX=dFdx(vUv)*gA,gY=dFdy(vUv)*gA;
 float gF=length(vec2(gX.y,gY.y));if(vUv.x>.25||vUv.y>.5)gF=max(gF,length(vec2(gX.x,gY.x)));
 #include <map_fragment>
 diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.451,.4745,.5686),smoothstep(.5,1.3,gF));`,
-      )
-      .replace(
-        "#include <fog_fragment>",
-        "gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.66,.76,.58)*uEnv,.04+.2*smoothstep(150.,1300.,vBD));gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.78,.87,.7)*uEnv,.45*smoothstep(1100.,1900.,vBD));gl_FragColor.rgb=mix(gl_FragColor.rgb,uHz,.8*smoothstep(1500.,2250.,vBD));\n#include <fog_fragment>",
-      );
+    );
   };
   m.customProgramCacheKey = () => "farroad";
   m.needsUpdate = true;

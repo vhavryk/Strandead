@@ -790,7 +790,7 @@ function streamIn() {
     const F = [
         [30, 100, farOk() ? 120 : 105], // (with the far view the near world fades out at 100-120 m: 25x)
         [58, 160, 165],
-        [1750, 2250, 2310], // flight: fog only at the very edge; the ground shader lightens the far land itself
+        [150, 2250, 2310], // flight: as in polya-flight (50 to 2130 m there)
       ][fm],
       k = 0.03,
       fg = scene.fog;

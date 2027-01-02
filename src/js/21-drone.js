@@ -276,7 +276,7 @@ function droneUpd(dt) {
     KILLP.length = 0;
     KILLS = 0;
   }
-  // in a building (its rooms lie elsewhere on the map) or under the cloak: it looks for him 20 to 30 s, then flies away
+  // in a building (its rooms lie elsewhere on the map) or under the cloak: it looks for him 5 to 10 s, then flies away
   if (hid && !D.leave) {
     if (!drSearch(D, dt)) return;
     D.leave = 1;
@@ -365,7 +365,7 @@ function drView(m, t, dt, slow) {
   drTurn(m, dt, slow);
 }
 // ---- the hero is hidden (in a building or under the cloak): the drone does not give up at once. It comes to the place where it saw him last
-// and circles there for 20 to 30 s, round the house if he went into one, then it flies away; who shows himself before that is hunted on
+// and circles there for 5 to 10 s (20 to 30 before: the user, 2.1.2027), round the house if he went into one, then it flies away; who shows himself before that is hunted on
 // (the user, 1.1.2027; before, it flew away in the same moment). The same for all three drones ----
 const DRW = { x: 0, z: 0, r: 9, b: null, on: 0 }; // where he was seen last; r: how wide the circle is; b: the building beside him
 // each frame while there is a drone: where the hero is, as long as he is outside. The building is looked up before he goes in: in the same
@@ -397,10 +397,10 @@ function drSearch(D, dt) {
     dz = m.position.z - DRW.z,
     d = Math.hypot(dx, dz);
   lzOff(m);
-  if (!(D.wait > 0)) (D.wait = 20 + R() * 10), (D.wa = null);
+  if (!(D.wait > 0)) (D.wait = 5 + R() * 5), (D.wa = null);
   m.visible = !drIndoor(); // (from a room one does not see it)
   if (D.wa == null) {
-    // on its way: 30 m/s, the 20 to 30 s begin when it is there
+    // on its way: 30 m/s, the 5 to 10 s begin when it is there
     if (d > DRW.r + 12) {
       drGo(m, DRW.x, DRW.z, 30 * dt, dt);
       drBanner("Hidden: drone on its way");

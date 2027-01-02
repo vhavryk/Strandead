@@ -186,6 +186,7 @@ if (!kl) {
               }
             });
           kmodels[k] = g.scene;
+          pfDark(k, g.scene); // (17c)
           kanim[k] = g.animations;
           kok++;
           kdone();
@@ -900,6 +901,11 @@ function poiFar0(p, L) {
       km = kmodels[e.m],
       f0 = e.face || [-1, 0];
     if (!km) return undefined;
+    // the red cross on the hospital's roof and the board of the demolition shop: they came only with the real place (2.1.2027)
+    const up = (w, h, d, x, y, z, c) => (box(w, h, d, x, z, c), (g.children[g.children.length - 1].position.y = y)),
+      XD = extDims(id);
+    if (e.cross) up(0.6, 3, 1, 0, XD[1] + 2.2, 0, 0xff4038), up(0.6, 1, 3, 0, XD[1] + 2.2, 0, 0xff4038);
+    if (id == "demo") up(11.4, 2.6, 0.5, 0, 6.6, -Math.sign(f0[1] || 1) * (XD[2] / 2 + 0.25), 0xff9a30);
     if (impAdd(L, e.m, 0, 0, Math.atan2(f0[0], f0[1]) + (e.flip ? Math.PI : 0), e.fp, 0)) return g;
     const mm = km.clone(true);
     mm.updateMatrixWorld(true);

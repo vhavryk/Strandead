@@ -29,7 +29,7 @@ function parkTrees(k, dz, rnd) {
     if (Math.abs(x) < 5 && Math.sign(z) == dz) continue;
     const s = treeH(rnd(), 7, 13);
     const nm = PKT[(i * 5 + k) % 12],
-      q = Math.floor(rnd() * (LEAFY.includes(nm) ? 4 : 2)); // (turned as its picture was photographed)
+      q = Math.floor(rnd() * pfTurns(nm)); // (turned as its picture was photographed)
     L.push([x, z, (q * Math.PI) / 2, s, nm, i, q]);
   }
   return L;

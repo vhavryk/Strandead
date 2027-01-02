@@ -8,11 +8,11 @@
 // cuts of each strip; 4-12 = the fields (colour; which picture and which way the rows run); 13-16 = the place by each corner (its meadow).
 // FLD.ln: the lines.
 const FLD = { S: 496, N: 32, W: 17, R: 2600, J: 45, RF: 560, tx: null, ln: null, uB: { value: null }, uN: { value: null }, id: [], fly: 0, m: new Map() };
-// the kinds of trees that stand together, as in polya-flight: conifers, leafy ones, oaks with a pine among them. No birches: oaks stand
-// in their places; the bent pine (pf-pine2) only on slopes, elsewhere the straight one (user, 1.1.2027)
+// the kinds of trees that stand together, as in polya-flight: conifers, leafy ones (2 oaks to a birch), birches with a pine among them. The birch
+// is the user's new model (2.1.2027); the bent pine (pf-pine2) only on slopes, elsewhere the straight one (user, 1.1.2027)
 const FIRS = ["pf-spruce", "pf-pine", "pf-pine2", "pf-spruce2"],
-  LEAFY = ["pf-oak"],
-  ORANGE = ["pf-oak", "pf-oak", "pf-pine"];
+  LEAFY = ["pf-oak", "pf-oak", "pf-birch"],
+  ORANGE = ["pf-birch", "pf-birch", "pf-pine"];
 const treeW = (nm) => TW(nm);
 // crops: from the user's own game polya-flight (30.12.2026, "copy the ground and the river"): four kinds (young green, wheat, stubble,
 // green), each with its share and five tints; the pictures of the fields are in FLDT
@@ -292,7 +292,7 @@ function fldRows(i, j) {
     tree = (x, z, h, sort, rv) => {
       const k = pick(SORT[sort]),
         nm = k == "pf-pine2" && hillSlope(x, z) < 0.1 ? "pf-pine" : k,
-        q = Math.floor(r() * (LEAFY.includes(nm) ? 4 : 2)); // (so many of its turns are photographed: impAll, 25i)
+        q = Math.floor(r() * pfTurns(nm)); // (so many of its turns are photographed: impAll, 25i)
       if (x < B.x0 || x >= B.x1 || z < B.z0 || z >= B.z1) return;
       if (Math.hypot(x, z) < 60 || waterD(x, z) < rv || near.some((p) => Math.hypot(x - p.x, z - p.z) < (p.r || 0) + (/^park/.test(p.id) ? 30 : 12)) || onApproach(x, z)) return;
       if (onRoad(x, z) || onRoad(x + 4, z) || onRoad(x - 4, z) || onRoad(x, z + 4) || onRoad(x, z - 4)) return; // (4 m from the asphalt)
@@ -335,8 +335,7 @@ function fldRows(i, j) {
         for (let q = 6; q < len - 6; q += mode > 0.64 ? 8 : 13) {
           if (r() < (mode > 0.53 ? 0.15 : 0.48)) continue;
           const [x, z] = at(q + r() * 5, e0 + 14 + r() * 5 + 2 * Math.sin(q * 0.071));
-          tree(x, z, 6 + 9 * r(), sort, 18);
-          if (r() > 0.79) tree(x + 3 + r() * 3, z + 3, 3 + r() * 3, sort, 18);
+          tree(x, z, 8 + 7 * r(), sort, 18); // (no small trees, none under 8 m: the user, 2.1.2027)
         }
       if (hi - e1 < 1 && !fldRoad((side ? j : i) + 1, side)) E.push([e1 - 8, -1]);
       for (const [a, sd] of E) {
@@ -348,7 +347,7 @@ function fldRows(i, j) {
             n = sd ? (wv > 0.3 ? 2 : 1) : wv > 0.5 ? 3 : 2;
           for (let m = 0; m < n; m++) {
             const [x, z] = at(q + 3.5 * r(), a + (sd ? sd * m * 7 : (m - (n - 1) / 2) * 6.5) + 2.6 * (r() - 0.5) + 1.6 * Math.sin(q * 0.07 + ph)),
-              hh = 7.5 + r() * 8,
+              hh = 8 + r() * 7.5,
               so = r() < fir ? 1 : 0;
             if (r() < 0.88 && Math.abs(q - open) > 7) tree(x, z, hh, so, 18);
           }

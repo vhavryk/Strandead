@@ -1,7 +1,7 @@
 // ---- the real trees in batches (31.12.2026, with the woods of polya-flight): all trees of one kind are one InstancedMesh, one draw call;
 // before, each tree in view was one. The trees stay in the scene as they were (they lean, fall, sink), but their meshes are on layer 31,
 // which the camera does not draw; right before drawing the places of those in view are copied into the batches ----
-const TB = { M: new Map(), n: 0, d: new THREE.Vector3(), p: new THREE.Vector3(), q: new THREE.Quaternion(), s: new THREE.Vector3(), o: new THREE.Matrix4(), w: new THREE.Matrix4() };
+const TB = { M: new Map(), N: new Map(), n: 0, d: new THREE.Vector3(), p: new THREE.Vector3(), q: new THREE.Quaternion(), s: new THREE.Vector3(), o: new THREE.Matrix4(), w: new THREE.Matrix4() };
 // ---- a simpler copy of a tree further off (the user's own LODs of the trees of polya-flight, 1.1.2027; pf-*_1, tools/tree_lods.py): the tree
 // itself to TL.A metres from the eye, then the copy, then its picture (25x, 25i). One gives way to the other pixel by pixel in TL.T seconds,
 // never both in one pixel; in flight over 20 m. (First at 25 and 60 m, with a third shape, in 0.35 s: from the car one saw the trees change) ----
@@ -35,15 +35,17 @@ function tbAdd(n) {
 }
 // one more tree into its batch: el = its place, 16 numbers
 // fd < 1: it is just taking the place of its picture or of another copy; below 0: it is giving way, -fd of it is gone
-function tbPut(geo, mat, el, fd) {
+// far: into the far pass on the ground (25x)
+function tbPut(geo, mat, el, fd, far = 0) {
   if (fd < 1) mat = pfMat(1);
-  const k = geo.id * 65536 + mat.id;
+  const k = (geo.id * 65536 + mat.id) * 2 + far;
   let b = TB.M.get(k);
   if (!b || b.n >= b.cap) {
     const cap = b ? b.cap * 2 : 64,
       m = new THREE.InstancedMesh(geo, mat, cap);
     m.frustumCulled = false;
     m.matrixAutoUpdate = false;
+    if (far) m.layers.set(2);
     m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     if (fd < 1) (m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3)).setUsage(THREE.DynamicDrawUsage);
     if (b) {
@@ -60,6 +62,7 @@ function tbPut(geo, mat, el, fd) {
   if (fd < 1) b.m.instanceColor.array[b.n * 3] = fd;
   b.n++;
 }
+const tbKey = (x, z) => Math.round(x * 5) * 4e6 + Math.round(z * 5);
 function tbUpd() {
   const M = TB.M;
   for (const b of M.values()) b.n = 0;
@@ -81,30 +84,32 @@ function tbUpd() {
       h = dn > 0.15 ? Math.atan((th * cam.aspect) / dn) : 0,
       ch = Math.cos(h),
       sh = Math.sin(h),
-      // on the ground: past it stands its picture (25x); no pictures: to the corners of the view. In flight: as near as the pictures
-      // give way (IMT.near, 25i), 8 m overlap
-      lim = FLYING ? IMT.near + 8 : farOk() ? cam.far : cam.far * 1.5,
-      fo = farOk() && !!IMT.n,
+      // the real trees (nodes) to the camera's reach; past it, or where none stands yet, the same models straight from the list of the
+      // fields and the parks, to IMT.near + BT metres, where they dissolve into their pictures (25i)
+      NR = cam.far,
+      FR = IMT.near + IMT.BT,
       cx = cam.position.x,
       cz = cam.position.z,
-      out = (x, z, R) => {
+      out = (x, z, R, lim) => {
         const dx = x - cx,
           dz = z - cz,
           f = dx * fx + dz * fz,
-          D = lim + (FLYING ? 0 : R);
+          D = lim + R;
         return dx * dx + dz * dz > D * D || (h && (f < -R || Math.abs(dx * fz - dz * fx) * ch - f * sh > R));
       };
+    // how much of a tree d metres off is there against its picture
+    const share = (d) => Math.min(1, (FR - d) / IMT.BT);
     if (FLYING) {
-      // the trees near the plane are real ones (the user, 31.12.2026: "the trees jump": a picture has only 8 sides, and flying past at
-      // 25 m one saw them change). There are no nodes in flight: straight from the list of the fields and the parks
+      // (there are no nodes in flight)
       if (IMT.n)
-        treesRound(cx, cz, lim, (x, z, nm, s, q) => {
-          if (out(x, z, 3.2 * s + 4)) return;
+        treesRound(cx, cz, FR, (x, z, nm, s, q) => {
+          if (out(x, z, 3.2 * s + 4, FR)) return;
+          const d = Math.hypot(x - cx, z - cz),
+            fd = share(d);
+          if (fd <= 0) return;
           TB.n++;
-          // (where it takes the picture's place it is 2 % smaller, as the pictures come out, and grows to its size over 40 m)
-          TB.o.compose(TB.p.set(x, 0, z), TB.q.setFromAxisAngle(YB.up, (q * Math.PI) / 2), TB.s.setScalar(s * (1 - 0.02 * Math.max(0, Math.min(1, (Math.hypot(x - cx, z - cz) - 80) / 40)))));
-          const fd = Math.min(1, (IMT.near + 8 - Math.hypot(x - cx, z - cz)) / 16),
-            u = Math.max(0, Math.min(1, (Math.hypot(x - cx, z - cz, cam.position.y) - TL.A + 10) / 20));
+          TB.o.compose(TB.p.set(x, 0, z), TB.q.setFromAxisAngle(YB.up, (q * Math.PI) / 2), TB.s.setScalar(s));
+          const u = Math.max(0, Math.min(1, (Math.hypot(d, cam.position.y) - TL.A + 10) / 20));
           for (const [geo, mat, t] of ybParts(nm, treeW(nm))) {
             const L = tlGeo(geo),
               el = TB.w.multiplyMatrices(TB.o, t).elements;
@@ -112,16 +117,14 @@ function tbUpd() {
             if (u > 0) tbPut(L[1], mat, el, u < 1 ? u : fd);
           }
         });
-    } else
+    } else {
+      const N = TB.N; // the real trees by place
+      N.clear();
       for (const n of nodes) {
-        if (!n.tb || !n.m.visible || out(n.x, n.z, 3.2 * (n.bs || 1) + 1)) continue;
-        // its share against its picture (farHide, 25x). Not known: its picture still stands there; or there is none: shown after 2 s
-        let fd = 1;
-        if (fo && n.kd) {
-          if (n.fd === undefined && Math.hypot(n.x - cx, n.z - cz) < lim - 25) n.fc = (n.fc || 0) + 1;
-          fd = n.fd === undefined ? (n.fc > 120 ? 1 : 0) : n.fd;
-          if (!fd) continue;
-        }
+        if (!n.tb) continue;
+        if (n.kd) N.set(tbKey(n.x, n.z), n);
+        n.dr = 0;
+        if (!n.m.visible || out(n.x, n.z, 3.2 * (n.bs || 1) + 1, NR)) continue;
         let q = n.m,
           vis = true;
         while (q.parent) {
@@ -129,11 +132,12 @@ function tbUpd() {
           if (!q.visible) vis = false;
         }
         if (!vis || q !== scene) continue;
+        n.dr = 1;
         TB.n++;
         // the tree or its copy: 5 m nearer before it goes back. Just come into view or half a picture: at once
         const lo = n.lo || 0,
           w = Math.hypot(n.x - cx, n.z - cz) > TL.A - lo * 5 ? 1 : 0;
-        if (n.lf !== TL.f - 1 || fd < 1) (n.lo = w), (n.lt = 1);
+        if (n.lf !== TL.f - 1) (n.lo = w), (n.lt = 1);
         else if (n.lt < 1) n.lt += lst;
         else if (w !== lo) (n.lp = lo), (n.lo = w), (n.lt = 0.001);
         n.lf = TL.f;
@@ -141,9 +145,32 @@ function tbUpd() {
           const L = tlGeo(o.geometry),
             el = o.matrixWorld.elements;
           if (n.lt < 1) tbPut(L[n.lp], o.material, el, -n.lt), tbPut(L[n.lo], o.material, el, n.lt);
-          else tbPut(L[n.lo], o.material, el, fd);
+          else tbPut(L[n.lo], o.material, el, 1);
         }
       }
+      if (IMT.n && farOk())
+        treesRound(cx, cz, FR, (x, z, nm, s, q) => {
+          const R = 3.2 * s + 1;
+          if (out(x, z, R, FR)) return;
+          const d = Math.hypot(x - cx, z - cz),
+            fd = share(d);
+          if (fd <= 0) return;
+          // (a tree on the border of the two passes is in both: the near one ends at the camera's reach, hard)
+          const far = d + R > NR - 3,
+            n = d - R < NR + 60 ? N.get(tbKey(x, z)) : null;
+          if (n && n.t > 0) return; // (cut down)
+          const near = d - R < NR && !(n && n.dr);
+          if (!far && !near) return;
+          TB.n++;
+          TB.o.compose(TB.p.set(x, 0, z), TB.q.setFromAxisAngle(YB.up, (q * Math.PI) / 2), TB.s.setScalar(s));
+          for (const [geo, mat, t] of ybParts(nm, treeW(nm))) {
+            const g = tlGeo(geo)[d > TL.A ? 1 : 0],
+              el = TB.w.multiplyMatrices(TB.o, t).elements;
+            if (far) tbPut(g, mat, el, fd, 1);
+            if (near) tbPut(g, mat, el, fd);
+          }
+        });
+    }
   }
   for (const b of M.values()) {
     b.m.count = b.n;

@@ -10,11 +10,13 @@
 // Between two views the pictures are blended, so a thing does not jump as the plane passes it
 // mk: a second sheet, half as big: where a house of the kit Suburban has its roof (red) and its walls (green), so each gets its own colours (13b)
 const IMP = { mk: null, N: 16, T: 64, W: 2048, H: 4096, el: 0.04, rt: null, e: new Map(), n: 0, mat: null, ms: 0 };
-// the trees: photographed from 3 heights (ELS, radians: 2, 20 and 45 degrees up), one under the other on the sheet, 128 pictures each. The card
+// the trees: photographed from 3 heights (ELS, radians: 2, 20 and 45 degrees up), one under the other on the sheet, 160 pictures each. The card
 // stands square to the look and each photo is stretched by its own angle, so a picture is as big as the real tree from any height (the
 // user, 31.12.2026: "the real trees are a little bigger than the pictures": with the one photo from 20 degrees they were 2 to 9 % taller from
 // 25 to 60 m up and 14 to 31 % from 130 m). bs: where the foot of the trunk is on a photo; near: nearer than this the plane sees real trees (25ub)
-const IMT = { N: 8, T: 128, W: 2048, H: 3072, ELS: [0.035, 0.35, 0.785], bs: 0.12, far: 1500, near: 120, rt: null, e: new Map(), n: 0, mat: null, ms: 0 };
+// 16 sides (8 before, 2.1.2027: up to 22 degrees off, a pine was up to 17 % narrower than the real one and its crown lay elsewhere), and on
+// foot and in the car too only past near + BT metres; between the two it gives way pixel by pixel to the real model
+const IMT = { N: 16, T: 128, W: 2048, H: 3840, ELS: [0.035, 0.35, 0.785], bs: 0.12, far: 1500, near: 200, BT: 40, rt: null, e: new Map(), n: 0, mat: null, ms: 0 };
 // the cars (25l-flight-cars.js): any way round (yaw), nearer than 170 m the real ones are drawn
 const IMV = { N: 16, T: 64, W: 1024, H: 1024, el: 0.35, far: 700, near: 170, yaw: 1, rt: null, e: new Map(), n: 0, mat: null, ms: 0 };
 const IMPC = { value: new THREE.Vector3() }, // the camera's place
@@ -58,9 +60,9 @@ function impInit(K) {
       .replace(
         "#include <begin_vertex>",
         // imp: corner x (-0.5 / 0.5), corner y (0 / 1), size in metres, number of the first picture (+ the turn / 2 pi if K.yaw)
-        `${K === IMP ? "vRof=rof;" : ""}vec2 iD=uCam.xz-(modelMatrix*vec4(position,1.)).xz;
+        `${K === IMP ? "vRof=vec3(mod(rof.x,2.),rof.yz);" : ""}vec2 iD=uCam.xz-(modelMatrix*vec4(position,1.)).xz;
 float iB=floor(imp.w);float iA=atan(iD.x,iD.y)*${(K.N / (2 * Math.PI)).toFixed(6)}${K.yaw ? `-fract(imp.w)*${K.N}.` : ""},iF=floor(iA),iN=mod(iF,${K.N}.)+iB,iM=mod(iF+1.,${K.N}.)+iB;
-float iL=length(iD);iD/=max(iL,.01);vGl=${K.yaw || K === IMP ? "0." : K.ELS ? `uNr>0.?clamp((uNr+8.-iL)/16.,0.,1.):fract(imp.w)*1.0204` : "fract(imp.w)*2."};
+float iL=length(iD);iD/=max(iL,.01);vGl=${K === IMP ? "floor(rof.x*.5)*.05" : K.yaw ? "0." : K.ELS ? `uNr>0.?clamp((uNr+${K.BT}.-iL)/${K.BT}.,0.,1.):0.` : "fract(imp.w)*2."};
 ${
           // houses: a photo is up to 11 degrees off, so its house was 8 % narrower to 20 % wider than the real one from that
           // side. IMPE holds how far each photo's house goes to the left and to the right; between two photos the real edge
@@ -85,7 +87,7 @@ vU2=(vec2(mod(iM,iP),floor(iM/iP))+vec2(iV+.5,imp.y))/vec2(iP,${(K.H / K.T).toFi
       .replace(
         "#include <map_fragment>",
         (K.far ? `if(vWL.y>${K.far - 400}.&&(vWL.y-${K.far - 400}.)/400.>fract(52.98*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584)))))discard;\n` : "") +
-          (K.ELS ? "if(vGl>0.&&" + FDN + "<vGl)discard;\n" : "") +
+          (K.ELS || K === IMP ? "if(vGl>0.&&" + FDN + "<vGl)discard;\n" : "") +
           (K.ELS ? "vec4 iT=elT();diffuseColor*=vec4(iT.rgb/max(iT.a,.02),iT.a);" : "vec4 iT;if(vWL.x<.01)iT=texture2D(map,vUv);else if(vWL.x>.99)iT=texture2D(map,vU2);else iT=mix(texture2D(map,vUv),texture2D(map,vU2),vWL.x);diffuseColor*=vec4(iT.rgb/max(iT.a,.02),iT.a);") +
           (K === IMP ? "vec4 iK=vWL.x<.5?texture2D(uMk,vUv):texture2D(uMk,vU2);iK.rg/=max(iK.a,.02);diffuseColor.rgb*=mix(vec3(1.),2.*vRof,iK.r)*mix(vec3(1.),2.*vColor,iK.g);" : ""),
       );
@@ -110,11 +112,13 @@ vK=vec4(iN,iM,lv,1./cE);vQ=vec4(imp.x+.5,Y,vWL.x,el-lv);}
 #include <project_vertex>`,
     );
 }
+// (the numbers come from the corners and are not quite whole any more on the way to a pixel: 95.9999 took a row of another photo, so a tree seen from
+// the side of its first photo was in stripes and flickered; found 2.1.2027)
 function impElsF(K) {
   const P = K.W / K.T,
     C = K.ELS.map((v) => Math.cos(v).toFixed(5));
   return `varying vec4 vK,vQ;
-vec4 elP(float n,float l){float y=vQ.y*vK.w*(l<.5?${C[0]}:l<1.5?${C[1]}:${C[2]})+${K.bs};if(y<.002||y>.998)return vec4(0.);
+vec4 elP(float n,float l){n=floor(n+.5);l=floor(l+.5);float y=vQ.y*vK.w*(l<.5?${C[0]}:l<1.5?${C[1]}:${C[2]})+${K.bs};if(y<.002||y>.998)return vec4(0.);
 n+=l*${(K.H / K.T / 3) * P}.;return texture2D(map,(vec2(mod(n,${P}.),floor(n/${P}.))+vec2(vQ.x,y))/vec2(${P}.,${K.H / K.T}.));}
 vec4 elA(float l){return vQ.z<.01?elP(vK.x,l):vQ.z>.99?elP(vK.y,l):mix(elP(vK.x,l),elP(vK.y,l),vQ.z);}
 vec4 elT(){return vQ.w<.02?elA(vK.z):vQ.w>.98?elA(vK.z+1.):mix(elA(vK.z),elA(vK.z+1.),vQ.w);}
@@ -300,7 +304,7 @@ function impUpd() {
     if (K === IMT) for (const k in PFM) if (PFM[k]) PFM[k].color.setRGB(GENV.value.x, GENV.value.y, GENV.value.z); // the real trees (17c), those half there too (they shone in the dark; user, 1.1.2027)
     // the pictures of the parks' things and of the cars give way to the real ones within 170 m in flight; on foot the
     // real ones fade out at 100-120 m and the far pass starts there, so no cut (it left a gap: things vanished, 25x)
-    if (K.un) K.un.value = FLYING ? K.near || 0 : 0;
+    if (K.un) K.un.value = FLYING || K === IMT ? K.near || 0 : 0;
   }
 }
 function comVarAt(x, z) {
@@ -336,8 +340,8 @@ function impAll() {
     for (const q of r) for (const v of vs) impShot(nm, v, (q * Math.PI) / 2);
   };
   try {
-    // trees (25k-flight-trees.js), each turned 2 or 4 ways: those of a row are not all the same (16 places on the sheet: all taken)
-    for (const n of new Set([...FIRS, ...LEAFY])) for (let q = 0; q < (LEAFY.includes(n) ? 4 : 2); q++) impShot(n, 0, (q * Math.PI) / 2, IMT);
+    // trees (25k-flight-trees.js), each turned 2 or 4 ways: those of a row are not all the same (10 places on the sheet: all taken)
+    for (const n of new Set([...FIRS, ...LEAFY])) for (let q = 0; q < pfTurns(n); q++) impShot(n, 0, (q * Math.PI) / 2, IMT);
     for (const n in CARLEN) if (kmodels[n]) impShot(n, 0, 0, IMV);
     for (const n of PKB) if (kmodels[n]) impShot(n, 0, 0, IMK); // the parks (25p-park-flight.js)
     marketFar();

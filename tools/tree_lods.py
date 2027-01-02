@@ -6,7 +6,7 @@ different from the tree: one saw the change from the car (the user, 1.1.2027), s
 import json, os, struct, sys
 import numpy as np
 D = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'assets', 'models')
-NAMES = {'Oak': 'pf-oak', 'ScotsPine': 'pf-pine', 'WindPine': 'pf-pine2', 'Spruce': 'pf-spruce', 'SpruceYoung': 'pf-spruce2'}
+NAMES = {'Birch': 'pf-birch', 'Oak': 'pf-oak', 'ScotsPine': 'pf-pine', 'WindPine': 'pf-pine2', 'Spruce': 'pf-spruce', 'SpruceYoung': 'pf-spruce2'}
 DT = {5126: ('f4', 4), 5123: ('u2', 2), 5125: ('u4', 4), 5121: ('u1', 1)}
 K = {'SCALAR': 1, 'VEC3': 3, 'VEC4': 4}
 def rd(f):
@@ -44,8 +44,11 @@ def put(name, P, N, C, I):
     print(name, len(ix) // 3, 'triangles', n, 'corners', len(b), 'bytes')
 made = []
 for k, name in NAMES.items():
+    if not os.path.exists(os.path.join(sys.argv[1], k + '-low-poly.glb')): continue
     j, B = rd(os.path.join(sys.argv[1], k + '-low-poly.glb'))
     h = mesh(j, B, 0)[0][:, 1].max()
+    if name == 'pf-birch':  # (the user's new birch, 2.1.2027: 449 / 258 triangles; the tree itself comes from his file too)
+        P, N, C, I = mesh(j, B, 0); put(name, P / h, N, srgb(C), I); made.append(name)
     P, N, C, I = mesh(j, B, 0); P0, N0, C0, I0 = mesh(*rd(os.path.join(D, name + '.glb')), 0)
     print(name, 'LOD0 against ours: corners', np.abs(P[I] / h - P0[I0]).max().round(5) if len(I) == len(I0) else 'other order', 'colours', np.abs(srgb(C)[I].astype(int) - C0[I0]).max() if len(I) == len(I0) else '-')
     for l in (1,):

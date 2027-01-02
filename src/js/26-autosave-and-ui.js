@@ -1077,7 +1077,7 @@ function runBtn() {
   if (!RUNB) {
     const b = document.createElement("button");
     b.style.cssText =
-      "position:fixed;left:calc(18px + clamp(100px,max(25vh,15.6vw),228px));bottom:calc(env(safe-area-inset-bottom,0px) + 10px);z-index:50;width:clamp(56px,max(14vh,9vw),130px);height:clamp(56px,max(14vh,9vw),130px);padding:0;border:0;border-radius:50%;background:#ffcf5a;color:#2a1b45;font-weight:700;font-size:var(--tb);line-height:1;text-align:center;flex-direction:column;align-items:center;justify-content:center;padding:0;gap:0;display:none";
+      "position:fixed;left:calc(18px + clamp(130px,max(32.5vh,20.3vw),296px));bottom:calc(env(safe-area-inset-bottom,0px) + 10px);z-index:50;width:clamp(56px,max(14vh,9vw),130px);height:clamp(56px,max(14vh,9vw),130px);padding:0;border:0;border-radius:50%;background:#ffcf5a;color:#2a1b45;font-weight:700;font-size:var(--tb);line-height:1;text-align:center;flex-direction:column;align-items:center;justify-content:center;padding:0;gap:0;display:none";
     b.id = "run";
     // pointerdown like the other buttons: a click does not come while another finger holds the stick
     b.onpointerdown = (e) => {

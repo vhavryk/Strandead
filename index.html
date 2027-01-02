@@ -16,8 +16,8 @@ html,body{height:100%;margin:0;overflow:hidden;background:var(--bg);color:var(--
 canvas{display:block;touch-action:none}
 .tag{position:fixed;transform:translate(-50%,-100%);font:700 var(--tb) system-ui,sans-serif;background:var(--ui);padding:2px 8px;border-radius:8px;pointer-events:none;white-space:nowrap;display:none}
 /* the dialogue: at the bottom between the stick and the Hit button (the face of the one who talks stays visible); on a narrow screen above them */
-#dlg{left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 34px);transform:translateX(-50%);max-height:calc(100vh - 64px);max-height:calc(100dvh - 64px);overflow-y:auto;box-sizing:border-box;width:min(560px,calc(100vw - 2*(max(10px,12.4vw - clamp(100px,max(25vh,15.6vw),228px)/2) + clamp(100px,max(25vh,15.6vw),228px) + 10px)));display:none;z-index:5;line-height:1.4}
-@media (max-width:620px){#dlg{width:92vw;bottom:calc(env(safe-area-inset-bottom,0px) + clamp(100px,max(25vh,15.6vw),228px) + 24px)}}body.dl #bt button:not(#hit),body.dl #run{visibility:hidden}
+#dlg{left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 34px);transform:translateX(-50%);max-height:calc(100vh - 64px);max-height:calc(100dvh - 64px);overflow-y:auto;box-sizing:border-box;width:min(560px,calc(100vw - 2*(max(10px,12.4vw - clamp(130px,max(32.5vh,20.3vw),296px)/2) + clamp(130px,max(32.5vh,20.3vw),296px) + 10px)));display:none;z-index:5;line-height:1.4}
+@media (max-width:620px){#dlg{width:92vw;bottom:calc(env(safe-area-inset-bottom,0px) + clamp(130px,max(32.5vh,20.3vw),296px) + 24px)}}body.dl #bt button:not(#hit),body.dl #run{visibility:hidden}
 #dt{font-size:calc(var(--tb) + 2px)}#dlg b{color:var(--ac);font-size:var(--th)} #dlg small{display:block;opacity:.6;margin-top:4px}
 #end{position:fixed;inset:0;background:#000;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;font-size:var(--th);line-height:1.6;z-index:9;transition:opacity 2s;white-space:pre-line}
 #end{display:none;background:#0b1a0f;z-index:10}#dot{position:fixed;left:50%;top:50%;width:26px;height:26px;margin:-13px;pointer-events:none;opacity:.95;background:linear-gradient(#fff,#fff) center/3px 100% no-repeat,linear-gradient(#fff,#fff) center/100% 3px no-repeat;filter:drop-shadow(0 0 1px #000) drop-shadow(0 0 1.5px #000) drop-shadow(0 0 2px rgba(0,0,0,.6))}
@@ -30,7 +30,7 @@ button{font:inherit;color:var(--tx);background:var(--ui);border:2px solid var(--
 button:disabled{opacity:.4;border-color:#888}
 #craft,#dbg,#tpl,#rsp,#tkp{display:none;flex-direction:column;gap:6px}#dbg{position:static}#tpl,#rsp,#tkp{background:#0003;border-radius:10px;padding:6px}
 #exv{display:none;right:82px;bottom:calc(env(safe-area-inset-bottom,0px) + 10px);width:50px;height:50px;border-radius:50%;background:#d1292f;color:#fff;border:0;font-size:var(--tb)}#land{display:none;right:82px;bottom:calc(env(safe-area-inset-bottom,0px) + 66px);width:50px;height:50px;border-radius:50%;background:#2a9d4a;color:#fff;border:0;font-size:var(--tb)}#med{display:none;right:82px;bottom:calc(env(safe-area-inset-bottom,0px) + 10px);width:50px;height:50px;border-radius:50%;background:#d1292f;color:#fff;border:0;font-size:var(--tb);line-height:1.1;padding:0}#hit{right:14px;bottom:calc(env(safe-area-inset-bottom,0px) + 10px);width:58px;height:58px;border-radius:50%;background:var(--ac);color:#2a1b45;font-size:var(--th);border:0}#hit.sp{width:74px;height:74px;line-height:1.05;padding:0;background:radial-gradient(closest-side,var(--ac) 78%,#5e7f4e 79.5% 85%,transparent 86.5%),conic-gradient(var(--ac) calc(var(--p,100)*1%),#46603a 0)}#hit.sp b{display:block;font-weight:800;font-size:var(--th);letter-spacing:-.3px}#hit.sp i{display:block;font-style:normal;font-weight:700;font-size:var(--tb);margin-top:2px}
-#stick{--d:clamp(100px,max(25vh,15.6vw),228px);left:10px;bottom:calc(env(safe-area-inset-bottom,0px) + 10px);width:clamp(100px,max(25vh,15.6vw),228px);height:clamp(100px,max(25vh,15.6vw),228px);border-radius:50%;background:var(--ui);padding:0;opacity:.8}
+#stick{--d:clamp(130px,max(32.5vh,20.3vw),296px);left:10px;bottom:calc(env(safe-area-inset-bottom,0px) + 10px);width:clamp(130px,max(32.5vh,20.3vw),296px);height:clamp(130px,max(32.5vh,20.3vw),296px);border-radius:50%;background:var(--ui);padding:0;opacity:.8}
 @media (min-aspect-ratio:1/1){#stick{left:max(10px,calc(10.4vw - var(--d)/2));bottom:max(2px,calc(15.1vh - var(--d)/2))}}
 #knob{position:absolute;left:calc(50% - max(25px,19%));top:calc(50% - max(25px,19%));width:max(50px,38%);height:max(50px,38%);border-radius:50%;background:var(--ac)}
 #msg{left:50%;top:22%;transform:translateX(-50%);text-align:center;opacity:0;transition:opacity .3s;pointer-events:none;max-width:80%}
@@ -8637,13 +8637,15 @@ document.body.appendChild(hdb);
   st.textContent =
     "#bt{position:fixed;right:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 10px);display:flex;flex-direction:row-reverse;align-items:flex-end;gap:6px;z-index:5;pointer-events:none}#bt button{position:static!important;width:clamp(56px,max(14vh,9vw),130px)!important;height:clamp(56px,max(14vh,9vw),130px)!important;min-height:0!important;border-radius:50%!important;font-size:var(--tb)!important;line-height:1.1!important;padding:0!important;pointer-events:auto;right:auto!important;bottom:auto!important}#bt #hit{width:clamp(84px,max(21vh,13vw),190px)!important;height:clamp(84px,max(21vh,13vw),190px)!important;font-size:var(--th)!important}#bt button{opacity:.78}" + // a little see-through: the held tool shows under the buttons
     // a wide screen: the places of the user's picture (Call of Duty Mobile, 2000 x 1200): the middle of each button in % of the screen
-    // Run stands above the stick, their left edges in one line (--d: the stick's size, as in the template)
-    "#run{--d:clamp(100px,max(25vh,15.6vw),228px);--s:clamp(50px,7.3vw,110px);width:var(--s)!important;height:var(--s)!important;min-height:0;left:10px!important;bottom:calc(env(safe-area-inset-bottom,0px) + 22px + var(--d))!important}" +
-    "@media (min-aspect-ratio:1/1){#run{left:max(10px,calc(10.4vw - var(--d)/2))!important;bottom:calc(max(2px,calc(15.1vh - var(--d)/2)) + var(--d) + 12px)!important}}" +
+    // Run stands above the stick, their left edges in one line (--d: the stick's size, as in the template; the stick is 1.3 times as big and Run
+    // 12 px + 4 % of the height over it, not 12 px: the user, 2.1.2027)
+    "#run{--d:clamp(130px,max(32.5vh,20.3vw),296px);--s:clamp(50px,7.3vw,110px);width:var(--s)!important;height:var(--s)!important;min-height:0;left:10px!important;bottom:calc(env(safe-area-inset-bottom,0px) + 22px + var(--d))!important}" +
+    "@media (min-aspect-ratio:1/1){#run{left:max(10px,calc(10.4vw - var(--d)/2))!important;bottom:calc(max(2px,calc(15.1vh - var(--d)/2)) + var(--d) + 12px + 4vh)!important}}" +
     "@media (min-aspect-ratio:1/1){#bt{display:contents}#bt button{--s:clamp(50px,7.3vw,110px);--x:77.25vw;--y:88vh;position:fixed!important;width:var(--s)!important;height:var(--s)!important;" +
     "left:min(calc(var(--x) - var(--s)/2),calc(100vw - var(--s) - 6px))!important;top:min(calc(var(--y) - var(--s)/2),calc(100vh - var(--s) - 6px))!important;z-index:5}" +
-    // Hit (Talk, Take, Spray...) always 120 px over the row of Heal, from edge to edge (the user, 19.12.2026); on a very low screen less, so as not to touch Debug
-    "body.nodbg{--dbt:68px}body.nodbg #dbgb,body.nodbg #dbg{display:none!important}#bt #hit{--x:88.15vw;top:max(env(safe-area-inset-top,0px) + var(--dbt,124px),min(88vh - var(--s)/2,100vh - var(--s) - 6px) - 120px - var(--s))!important;width:var(--s)!important;height:var(--s)!important;font-size:var(--tb)!important}#bt #hit.sp b,#bt #hit.sp i{font-size:var(--tb);letter-spacing:-.02em}" +
+    // Hit (Talk, Take, Spray...) 120 px + 7 % of the height over the row of Heal, from edge to edge (the user, 19.12.2026; higher on every device:
+    // 2.1.2027, so Debug went from under the menu button to the left of the full screen button, where it is in nobody's way)
+    "#dbgb{position:absolute;right:116px;top:0}body.nodbg #dbgb,body.nodbg #dbg{display:none!important}#bt #hit{--x:88.15vw;top:max(env(safe-area-inset-top,0px) + 68px,min(88vh - var(--s)/2,100vh - var(--s) - 6px) - 120px - 7vh - var(--s))!important;width:var(--s)!important;height:var(--s)!important;font-size:var(--tb)!important}#bt #hit.sp b,#bt #hit.sp i{font-size:var(--tb);letter-spacing:-.02em}" +
     // the row: at least 12 px between the buttons on every screen (on a small phone they ran into each other)
     "#bt button{--st:max(8vw,var(--s) + 12px)}#bt #med{--x:calc(77.25vw - var(--st))}#bt #land,#bt #hd{--x:calc(77.25vw + var(--st))}}";
   document.head.appendChild(st);
@@ -22946,7 +22948,7 @@ function whereTxt() {
   try {
     h = location.host || location.protocol;
   } catch (e) {}
-  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build 494cbc";
+  return "WHERE: " + (self === top ? "own tab" : "INSIDE ANOTHER PAGE (jerks with a finger on the screen are expected here)") + ", " + h + ", build 863027";
 }
 function steerTxt() {
   const st = Math.min(1, Math.hypot(jx, jz));
@@ -29441,7 +29443,7 @@ function runBtn() {
   if (!RUNB) {
     const b = document.createElement("button");
     b.style.cssText =
-      "position:fixed;left:calc(18px + clamp(100px,max(25vh,15.6vw),228px));bottom:calc(env(safe-area-inset-bottom,0px) + 10px);z-index:50;width:clamp(56px,max(14vh,9vw),130px);height:clamp(56px,max(14vh,9vw),130px);padding:0;border:0;border-radius:50%;background:#ffcf5a;color:#2a1b45;font-weight:700;font-size:var(--tb);line-height:1;text-align:center;flex-direction:column;align-items:center;justify-content:center;padding:0;gap:0;display:none";
+      "position:fixed;left:calc(18px + clamp(130px,max(32.5vh,20.3vw),296px));bottom:calc(env(safe-area-inset-bottom,0px) + 10px);z-index:50;width:clamp(56px,max(14vh,9vw),130px);height:clamp(56px,max(14vh,9vw),130px);padding:0;border:0;border-radius:50%;background:#ffcf5a;color:#2a1b45;font-weight:700;font-size:var(--tb);line-height:1;text-align:center;flex-direction:column;align-items:center;justify-content:center;padding:0;gap:0;display:none";
     b.id = "run";
     // pointerdown like the other buttons: a click does not come while another finger holds the stick
     b.onpointerdown = (e) => {

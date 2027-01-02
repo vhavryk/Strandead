@@ -378,13 +378,15 @@ document.body.appendChild(hdb);
   st.textContent =
     "#bt{position:fixed;right:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 10px);display:flex;flex-direction:row-reverse;align-items:flex-end;gap:6px;z-index:5;pointer-events:none}#bt button{position:static!important;width:clamp(56px,max(14vh,9vw),130px)!important;height:clamp(56px,max(14vh,9vw),130px)!important;min-height:0!important;border-radius:50%!important;font-size:var(--tb)!important;line-height:1.1!important;padding:0!important;pointer-events:auto;right:auto!important;bottom:auto!important}#bt #hit{width:clamp(84px,max(21vh,13vw),190px)!important;height:clamp(84px,max(21vh,13vw),190px)!important;font-size:var(--th)!important}#bt button{opacity:.78}" + // a little see-through: the held tool shows under the buttons
     // a wide screen: the places of the user's picture (Call of Duty Mobile, 2000 x 1200): the middle of each button in % of the screen
-    // Run stands above the stick, their left edges in one line (--d: the stick's size, as in the template)
-    "#run{--d:clamp(100px,max(25vh,15.6vw),228px);--s:clamp(50px,7.3vw,110px);width:var(--s)!important;height:var(--s)!important;min-height:0;left:10px!important;bottom:calc(env(safe-area-inset-bottom,0px) + 22px + var(--d))!important}" +
-    "@media (min-aspect-ratio:1/1){#run{left:max(10px,calc(10.4vw - var(--d)/2))!important;bottom:calc(max(2px,calc(15.1vh - var(--d)/2)) + var(--d) + 12px)!important}}" +
+    // Run stands above the stick, their left edges in one line (--d: the stick's size, as in the template; the stick is 1.3 times as big and Run
+    // 12 px + 4 % of the height over it, not 12 px: the user, 2.1.2027)
+    "#run{--d:clamp(130px,max(32.5vh,20.3vw),296px);--s:clamp(50px,7.3vw,110px);width:var(--s)!important;height:var(--s)!important;min-height:0;left:10px!important;bottom:calc(env(safe-area-inset-bottom,0px) + 22px + var(--d))!important}" +
+    "@media (min-aspect-ratio:1/1){#run{left:max(10px,calc(10.4vw - var(--d)/2))!important;bottom:calc(max(2px,calc(15.1vh - var(--d)/2)) + var(--d) + 12px + 4vh)!important}}" +
     "@media (min-aspect-ratio:1/1){#bt{display:contents}#bt button{--s:clamp(50px,7.3vw,110px);--x:77.25vw;--y:88vh;position:fixed!important;width:var(--s)!important;height:var(--s)!important;" +
     "left:min(calc(var(--x) - var(--s)/2),calc(100vw - var(--s) - 6px))!important;top:min(calc(var(--y) - var(--s)/2),calc(100vh - var(--s) - 6px))!important;z-index:5}" +
-    // Hit (Talk, Take, Spray...) always 120 px over the row of Heal, from edge to edge (the user, 19.12.2026); on a very low screen less, so as not to touch Debug
-    "body.nodbg{--dbt:68px}body.nodbg #dbgb,body.nodbg #dbg{display:none!important}#bt #hit{--x:88.15vw;top:max(env(safe-area-inset-top,0px) + var(--dbt,124px),min(88vh - var(--s)/2,100vh - var(--s) - 6px) - 120px - var(--s))!important;width:var(--s)!important;height:var(--s)!important;font-size:var(--tb)!important}#bt #hit.sp b,#bt #hit.sp i{font-size:var(--tb);letter-spacing:-.02em}" +
+    // Hit (Talk, Take, Spray...) 120 px + 7 % of the height over the row of Heal, from edge to edge (the user, 19.12.2026; higher on every device:
+    // 2.1.2027, so Debug went from under the menu button to the left of the full screen button, where it is in nobody's way)
+    "#dbgb{position:absolute;right:116px;top:0}body.nodbg #dbgb,body.nodbg #dbg{display:none!important}#bt #hit{--x:88.15vw;top:max(env(safe-area-inset-top,0px) + 68px,min(88vh - var(--s)/2,100vh - var(--s) - 6px) - 120px - 7vh - var(--s))!important;width:var(--s)!important;height:var(--s)!important;font-size:var(--tb)!important}#bt #hit.sp b,#bt #hit.sp i{font-size:var(--tb);letter-spacing:-.02em}" +
     // the row: at least 12 px between the buttons on every screen (on a small phone they ran into each other)
     "#bt button{--st:max(8vw,var(--s) + 12px)}#bt #med{--x:calc(77.25vw - var(--st))}#bt #land,#bt #hd{--x:calc(77.25vw + var(--st))}}";
   document.head.appendChild(st);

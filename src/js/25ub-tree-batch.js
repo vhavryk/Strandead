@@ -70,6 +70,10 @@ function tbUpd() {
   const now = performance.now() / 1000,
     lst = Math.min(0.1, now - TL.t) / TL.T;
   TL.t = now;
+  // where the pictures begin: 200 m in flight, 180 in the car (past the reach of its near view), 130 on foot (200 for all before, the user's dump of
+  // 2.1.2027: the far pass had 126 000 triangles instead of 53 000 and a frame on foot was a third longer). It moves there, 60 m a second
+  const nt = FLYING ? 200 : DRIVE ? 180 : 130;
+  IMT.near += Math.max(-1, Math.min(1, nt - IMT.near));
   TL.f++;
   if (cam.position.y > -100) {
     // the view from above: a tree is left out when it is wholly beside it, behind it or past the reach. Looking up or down

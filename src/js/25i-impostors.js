@@ -42,7 +42,7 @@ function impInit(K) {
     IMPS.oc = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01, 1000);
   }
   const m = (K.mat = new THREE.MeshBasicMaterial({ map: K.rt.texture, vertexColors: true, alphaTest: 0.4, side: THREE.DoubleSide }));
-  m.customProgramCacheKey = () => "imp" + [K.N, K.T, K.W, K.H, K.near, K.far, K.yaw, K === IMP].join("_");
+  m.customProgramCacheKey = () => "imp" + [K.N, K.T, K.W, K.H, !!K.near, K.far, K.yaw, K === IMP].join("_");
   m.onBeforeCompile = (sh) => {
     hillU(sh);
     if (K.ELS) impEls(sh, K); // (first: the next line takes the place of three's own text)

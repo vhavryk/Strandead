@@ -24,9 +24,10 @@ function pfDark(nm, g) {
 const isPf = (nm) => PFW[nm] !== undefined;
 const PFM = { m: null, f: null };
 // fd: the material of a tree that is just taking the place of its picture: drawn in a share of the pixels, instanceColor.x (25ub, 25x)
+// (front sides only, 2.1.2027: the crowns are closed, the outline is the same to the pixel, and the chip has half the triangles to fill)
 function pfMat(fd) {
   if (fd ? PFM.f : PFM.m) return fd ? PFM.f : PFM.m;
-  const m = (PFM[fd ? "f" : "m"] = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+  const m = (PFM[fd ? "f" : "m"] = new THREE.MeshBasicMaterial({ vertexColors: true }));
   m.defines = { HRIG: 1 }; // (17d: a tree stands upright on a slope)
   m.customProgramCacheKey = () => (fd ? "pftreef" : "pftree");
   m.onBeforeCompile = (sh) => {

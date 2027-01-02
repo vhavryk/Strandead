@@ -275,6 +275,7 @@ function fldUpd() {
 // (25k). Planted as in polya-flight (the user, 31.12.2026, "make the trees as there"; its treesFor): one loose wavy row at the edge of a
 // field, of one sort, dense or with gaps, a small tree beside every fifth; woods of up to 35 trees in the corners of fields; along the river
 // belts of 2 to 4 rows. Before: three even rows of mixed trees at each dirt road, no woods
+const BELT = { G: 8.5 }; // metres between two trees of a row in the belts between the fields
 function fldRows(i, j) {
   const key = i + "," + j;
   let L = FLD.m.get(key);
@@ -296,6 +297,7 @@ function fldRows(i, j) {
       if (Math.hypot(x, z) < 60 || waterD(x, z) < rv || near.some((p) => Math.hypot(x - p.x, z - p.z) < (p.r || 0) + (/^park/.test(p.id) ? 30 : 12)) || onApproach(x, z)) return;
       if (onRoad(x, z) || onRoad(x + 4, z) || onRoad(x - 4, z) || onRoad(x, z + 4) || onRoad(x, z - 4)) return; // (4 m from the asphalt)
       if (x - B.x0 < 4.5 || B.x1 - x < 4.5 || z - B.z0 < 4.5 || B.z1 - z < 4.5) return; // (the dirt road)
+      if (rv == 18) for (const t of L) if ((t[0] - x) * (t[0] - x) + (t[1] - z) * (t[1] - z) < 9) return; // (not in another tree: where belts and woods meet)
       L.push([x, z, nm, h / 5, q]);
     };
   // the banks of the river: belts of 2 to 4 rows, the inner ones mostly conifers
@@ -312,21 +314,45 @@ function fldRows(i, j) {
         }
       }
   lakeTrees(B, r, tree); // (17e)
-  // two edges of each field (by a dirt road: 8 m from it, by a real road: 14 m; between two fields: now and then nothing, else right on the edge)
+  // between the fields dense belts as along the river and round the lakes (user, 2.1.2027; before, one loose row, and a quarter of the edges had
+  // none): 2 or 3 rows right on the edge between two fields, 1 or 2 on each side of a dirt road, one opening of 14 m in each belt to walk or
+  // drive through. Along the real roads the loose row stays (the view from the car)
   for (const [fx, fz, w, h] of B.F)
     for (const side of [0, 1]) {
       const len = side ? w : h,
-        edge = side ? fz === B.z0 : fx === B.x0,
+        lo = side ? B.z0 : B.x0,
+        hi = side ? B.z1 : B.x1,
+        e0 = side ? fz : fx,
+        e1 = e0 + (side ? h : w),
+        at = (q, a) => (side ? [fx + q, a] : [a, fz + q]), // q along the edge, a = the place across it
         mode = r(),
-        sort = pick([0, 0, 0, 0, 1, 2]),
-        off = !edge ? 2 : fldRoad(side ? j : i, side) ? 14 : 8;
-      if (mode < 0.26 && !edge) continue;
-      for (let q = 6; q < len - 6; q += mode > 0.64 ? 8 : 13) {
-        if (r() < (mode > 0.53 ? 0.15 : 0.48)) continue;
-        const x = fx + (side ? q : off) + r() * 5 + 2 * Math.sin(q * 0.071),
-          z = fz + (side ? off : q) + r() * 5 + 2 * Math.cos(q * 0.067);
-        tree(x, z, 6 + 9 * r(), sort, 18);
-        if (r() > 0.79) tree(x + 3 + r() * 3, z + 3, 3 + r() * 3, sort, 18);
+        sort = pick([0, 0, 0, 0, 1, 2]);
+      // (the far edge of the square: its dirt road has a belt on this side too)
+      const E = [];
+      if (e0 - lo > 1) E.push([e0, 0]);
+      else if (!fldRoad(side ? j : i, side)) E.push([e0 + 8, 1]);
+      else
+        for (let q = 6; q < len - 6; q += mode > 0.64 ? 8 : 13) {
+          if (r() < (mode > 0.53 ? 0.15 : 0.48)) continue;
+          const [x, z] = at(q + r() * 5, e0 + 14 + r() * 5 + 2 * Math.sin(q * 0.071));
+          tree(x, z, 6 + 9 * r(), sort, 18);
+          if (r() > 0.79) tree(x + 3 + r() * 3, z + 3, 3 + r() * 3, sort, 18);
+        }
+      if (hi - e1 < 1 && !fldRoad((side ? j : i) + 1, side)) E.push([e1 - 8, -1]);
+      for (const [a, sd] of E) {
+        const ph = r() * 9,
+          open = 20 + r() * Math.max(1, len - 54),
+          fir = r() < 0.35 ? 0.65 : 0.2; // (a belt mostly of conifers or of oaks)
+        for (let q = 4; q < len - 4; q += BELT.G) {
+          const wv = Math.sin(q * 0.028 + ph) + Math.sin(q * 0.009 + 2 * ph),
+            n = sd ? (wv > 0.3 ? 2 : 1) : wv > 0.5 ? 3 : 2;
+          for (let m = 0; m < n; m++) {
+            const [x, z] = at(q + 3.5 * r(), a + (sd ? sd * m * 7 : (m - (n - 1) / 2) * 6.5) + 2.6 * (r() - 0.5) + 1.6 * Math.sin(q * 0.07 + ph)),
+              hh = 7.5 + r() * 8,
+              so = r() < fir ? 1 : 0;
+            if (r() < 0.88 && Math.abs(q - open) > 7) tree(x, z, hh, so, 18);
+          }
+        }
       }
     }
   // two woods in every square, each at the north edge of a field; not by a place
